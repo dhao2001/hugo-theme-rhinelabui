@@ -1,3 +1,4 @@
+import { comments } from "./features/comments";
 import { searchPage } from "./features/search-page";
 import { mermaid } from "./features/mermaid";
 import { math } from "./features/math";
@@ -18,6 +19,7 @@ function extensions(settings: Settings, router: Router, archive: Archive, modals
   const getTheme = (): "dark" | "light" => settings.dark ? "dark" : "light";
   const lifecycle = new PageLifecycle(getTheme);
   lifecycle.registerFeature(new Reader(settings, archive));
+  lifecycle.registerFeature(comments);
   lifecycle.registerFeature(searchPage(modals.search, router, settings.config.i18n));
   lifecycle.registerFeature(mermaid);
   lifecycle.registerFeature(math);

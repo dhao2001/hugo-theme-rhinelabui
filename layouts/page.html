@@ -43,5 +43,6 @@
     {{ with .PrevInSection }}<a href="{{ .RelPermalink }}"><small>← {{ i18n "previous" }}</small><span>{{ .Title }}</span></a>{{ end }}
     {{ with .NextInSection }}<a href="{{ .RelPermalink }}"><small>{{ i18n "next" }} →</small><span>{{ .Title }}</span></a>{{ end }}
   </nav>{{ end }}
+  {{ partial "rhine/comments/include.html" . }}
 </article>
 {{ end }}

@@ -115,3 +115,6 @@ html .pswp { z-index: var(--rl-z-viewer); }
 .rl-embed iframe { aspect-ratio: 16 / 9; height: auto; }
 
 .rl-languages { display: inline-flex; flex-wrap: wrap; gap: 10px; color: var(--rl-accent); }
+
+.rl-comments { margin-top: 36px; padding: clamp(12px, 2vw, 24px); background: rgba(var(--rl-field-rgb),.48); border: 1px solid var(--rl-line); }
+.rl-comments iframe { display: block; width: 100%; border: 0; }

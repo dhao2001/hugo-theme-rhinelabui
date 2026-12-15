@@ -41,6 +41,17 @@ export class ResourceLoader {
     });
   }
 
+  // Widget scripts read currentScript and must execute once per mounted container.
+  mountScript(parent: HTMLElement, url: string, attributes: Record<string, string>) {
+    const script = document.createElement("script");
+    script.src = url;
+    script.async = true;
+    script.crossOrigin = "anonymous";
+    Object.assign(script.dataset, attributes);
+    parent.append(script);
+    return script;
+  }
+
   loadStyle(url: string, options: ResourceOptions = {}) {
     return this.load("style", url, href => {
       const link = document.createElement("link");

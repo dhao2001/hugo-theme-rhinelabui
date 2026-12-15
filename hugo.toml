@@ -115,3 +115,23 @@
 [params.rhine.dateFormat]
   published = "2006-01-02"
   updated = "2006-01-02"
+
+[params.rhine.comments]
+  enabled = false
+  provider = "giscus"
+  lazy = true
+
+[params.rhine.comments.giscus]
+  repo = ""
+  repoID = ""
+  category = ""
+  categoryID = ""
+  mapping = "pathname"
+  strict = "0"
+  reactionsEnabled = "1"
+  emitMetadata = "0"
+  inputPosition = "top"
+  lightTheme = "light"
+  darkTheme = "dark_dimmed"
+  lang = ""
+  script = "https://giscus.app/client.js"
