@@ -1,0 +1,8 @@
+{{- $data := partialCached "rhine/archive-data.html" . site.Language.Lang -}}
+{{- $entries := slice -}}
+{{- range site.RegularPages.ByDate.Reverse -}}
+  {{- $page := . -}}{{- $id := "" -}}{{- $column := "" -}}
+  {{- with index $data.byPage .RelPermalink -}}{{- $id = .id -}}{{- $column = (index $data.columns .column).name -}}{{- end -}}
+  {{- $entries = $entries | append (dict "id" $id "url" .RelPermalink "title" .Title "subtitle" (.Params.subtitle | default "") "column" $column "tags" (.Params.tags | default slice) "date" (.Date.Format "2006-01-02") "summary" (.Summary | plainify | htmlUnescape) "text" (substr .Plain 0 3000)) -}}
+{{- end -}}
+{{- $entries | jsonify -}}

@@ -1,0 +1,153 @@
+import { announce } from "./settings";
+import type { Settings } from "./settings";
+import { currentScrollElement } from "./scrollbar";
+
+type Position = { x: number; y: number };
+type Entry = { id: string; scroll: Position };
+const resource = /\.(?:xml|json|pdf|zip|gz|png|jpe?g|gif|webp|svg|ico|avif|glb|mp[34]|ogg|wav|css|[cm]?js|woff2?|ttf|txt|csv)(?:$|\/)/i;
+export class Router {
+  private cache = new Map<string, Promise<string>>();
+  private controller?: AbortController;
+  private revision = 0;
+  private entry: Entry;
+  private currentURL = location.href;
+  private scriptURL = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
+  private requestedURL?: string;
+  constructor(private settings: Settings) {
+    this.entry = history.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: scrollX, y: scrollY } };
+    history.replaceState({ ...history.state, rl: this.entry }, "");
+    history.scrollRestoration = "manual";
+    let scheduled = false;
+    document.addEventListener("scroll", event => {
+      const target = currentScrollElement();
+      if (event.target !== target && !(event.target === document && target === document.scrollingElement)) return;
+      if (scheduled) return;
+      scheduled = true;
+      requestAnimationFrame(() => { scheduled = false; this.remember(); });
+    }, { capture: true, passive: true });
+    addEventListener("pagehide", () => this.remember());
+    addEventListener("hashchange", () => {
+      const target = currentScrollElement();
+      this.entry = { id: crypto.randomUUID(), scroll: target === document.scrollingElement ? { x: scrollX, y: scrollY } : { x: target.scrollLeft, y: target.scrollTop } };
+      this.currentURL = location.href;
+      history.replaceState({ ...history.state, rl: this.entry }, "");
+    });
+    document.addEventListener("click", event => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+      if (!link || !this.eligible(link)) return;
+      event.preventDefault();
+      void this.navigate(link.href);
+    });
+    const prefetch = (event: Event) => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+      if (link && this.eligible(link)) this.fetchPage(link.href).catch(() => {});
+    };
+    document.addEventListener("pointerover", prefetch, { passive: true });
+    document.addEventListener("touchstart", prefetch, { passive: true });
+    addEventListener("popstate", event => {
+      const entry: Entry = event.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: 0, y: 0 } };
+      if (new URL(this.currentURL).pathname === location.pathname && new URL(this.currentURL).search === location.search) {
+        ++this.revision; this.controller?.abort();
+        document.documentElement.classList.remove("rl-swapping");
+        this.entry = entry; this.currentURL = location.href;
+        currentScrollElement().scrollTo({ left: entry.scroll.x, top: entry.scroll.y, behavior: "instant" }); return;
+      }
+      void this.navigate(location.href, entry);
+    });
+  }
+  private eligible(link: HTMLAnchorElement) {
+    const url = new URL(link.href);
+    return url.origin === location.origin && /^https?:$/.test(url.protocol) && !link.hasAttribute("download") && !link.hasAttribute("target") && !link.hasAttribute("data-rl-no-pjax") && !resource.test(url.pathname) && !(url.pathname === location.pathname && url.search === location.search && (url.hash || location.hash || url.href === location.href));
+  }
+  private remember() {
+    // A pending popstate already points history at the destination entry.
+    if (history.state?.rl?.id !== this.entry.id) return;
+    const target = currentScrollElement();
+    this.entry.scroll = target === document.scrollingElement ? { x: scrollX, y: scrollY } : { x: target.scrollLeft, y: target.scrollTop };
+    history.replaceState({ ...history.state, rl: this.entry }, "");
+  }
+  private fetchPage(href: string, signal?: AbortSignal): Promise<string> {
+    const url = new URL(href, location.href); url.hash = "";
+    const key = url.href;
+    const cached = this.cache.get(key);
+    if (cached) return cached;
+    const request = fetch(key, { signal, headers: { Accept: "text/html", "X-Rhine-Navigation": "1" } }).then(async response => {
+      if (!response.ok || !response.headers.get("content-type")?.includes("text/html") || (response.redirected && new URL(response.url).origin !== location.origin)) throw new Error("Not a shell page");
+      return response.text();
+    }).catch(error => { this.cache.delete(key); throw error; });
+    this.cache.set(key, request);
+    if (this.cache.size > 16) this.cache.delete(this.cache.keys().next().value!);
+    return request;
+  }
+  async navigate(href: string, restore?: Entry) {
+    href = new URL(href, location.href).href;
+    const revision = ++this.revision;
+    if (this.controller && !this.controller.signal.aborted) {
+      this.controller.abort();
+      if (this.requestedURL) this.cache.delete(this.requestedURL);
+    }
+    const controller = this.controller = new AbortController();
+    const requestURL = new URL(href); requestURL.hash = "";
+    this.requestedURL = requestURL.href;
+    if (!restore) this.remember();
+    try {
+      const source = await this.fetchPage(href, controller.signal);
+      if (controller.signal.aborted || revision !== this.revision) return;
+      const page = new DOMParser().parseFromString(source, "text/html");
+      const next = page.querySelector<HTMLElement>("#rl-swap");
+      const current = document.querySelector<HTMLElement>("#rl-swap");
+      const script = page.querySelector<HTMLScriptElement>('script[type="module"][src]');
+      if (!next || !current || !script || new URL(script.getAttribute("src")!, href).href !== this.scriptURL) throw new Error("Shell changed");
+      document.documentElement.classList.add("rl-swapping");
+      if (!this.settings.reduced) await document.documentElement.animate([], { duration: 180 }).finished;
+      if (revision !== this.revision) return;
+      document.dispatchEvent(new CustomEvent("rl:beforeswap", { detail: { url: href } }));
+      if (!restore) {
+        this.entry = { id: crypto.randomUUID(), scroll: { x: 0, y: 0 } };
+        history.pushState({ rl: this.entry }, "", href);
+      } else this.entry = restore;
+      this.currentURL = location.href;
+      document.title = page.title;
+      for (const selector of ['meta[name="description"]', 'link[rel="canonical"]', 'meta[property^="og:"]', 'meta[name^="twitter:"]']) {
+        document.head.querySelectorAll(selector).forEach(node => node.remove());
+        page.head.querySelectorAll(selector).forEach(node => document.head.append(document.importNode(node, true)));
+      }
+      // The header persists across swaps; take each menu link's current state from the fetched page's nav.
+      const nextLinks = page.querySelectorAll(".rl-nav a");
+      document.querySelectorAll(".rl-nav a").forEach((link, index) => {
+        const state = nextLinks[index]?.getAttribute("aria-current");
+        if (state) link.setAttribute("aria-current", state); else link.removeAttribute("aria-current");
+      });
+      current.replaceWith(document.importNode(next, true));
+      const swapped = document.querySelector<HTMLElement>("#rl-swap")!;
+      document.documentElement.dataset.rlKind = swapped.dataset.rlKind;
+      for (const old of swapped.querySelectorAll("script")) {
+        const fresh = document.createElement("script");
+        for (const attribute of old.attributes) fresh.setAttribute(attribute.name, attribute.value);
+        if (old.src) fresh.src = new URL(old.getAttribute("src")!, href).href;
+        fresh.textContent = old.textContent;
+        old.replaceWith(fresh);
+      }
+      // Let the browser commit the outgoing state naturally. The second RAF is
+      // after that layout/paint, so focus and scroll do not flush the DOM swap.
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (revision !== this.revision) return;
+      document.querySelector<HTMLElement>("#rl-main")?.focus({ preventScroll: true });
+      // Page changes jump; html's `scroll-behavior: smooth` is meant for in-page anchors only.
+      if (restore) currentScrollElement().scrollTo({ left: restore.scroll.x, top: restore.scroll.y, behavior: "instant" });
+      else if (new URL(href).hash) {
+        let id = new URL(href).hash.slice(1);
+        try { id = decodeURIComponent(id); } catch { /* Preserve literal malformed hashes. */ }
+        document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
+      } else currentScrollElement().scrollTo({ left: 0, top: 0, behavior: "instant" });
+      document.documentElement.classList.remove("rl-swapping");
+      announce(document.title);
+      document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: swapped.dataset.rlKind } }));
+    } catch (error) {
+      if (revision === this.revision && !controller.signal.aborted) location.assign(href);
+    } finally {
+      if (revision === this.revision) document.documentElement.classList.remove("rl-swapping");
+    }
+  }
+}

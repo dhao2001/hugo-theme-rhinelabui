@@ -1,0 +1,10 @@
+{{- $kind := "page" -}}
+{{- if .IsHome -}}{{- $kind = "home" -}}
+{{- else if eq .Kind "404" -}}{{- $kind = "404" -}}
+{{- else if eq .Kind "section" -}}{{- $kind = "list" -}}
+{{- else if in (slice "taxonomy" "term") .Kind -}}{{- $kind = "taxonomy" -}}
+{{- else -}}
+  {{- $data := partialCached "rhine/archive-data.html" . site.Language.Lang -}}
+  {{- if isset $data.byPage .RelPermalink -}}{{- $kind = "post" -}}{{- end -}}
+{{- end -}}
+{{- return $kind -}}

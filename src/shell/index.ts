@@ -1,0 +1,122 @@
+import { Settings, kind, roll, pad } from "./settings";
+import type { Config } from "./settings";
+import { Router } from "./router";
+import { Archive } from "./archive";
+import { SceneManager } from "./scene";
+import { Modals } from "./modals";
+import { Reader } from "./reader";
+import { Scrollbar, currentScrollElement } from "./scrollbar";
+
+const configNode = document.querySelector("#rl-config");
+if (configNode?.textContent) {
+  let headerObserver: ResizeObserver | undefined;
+  try {
+    const config = JSON.parse(configNode.textContent) as Config;
+    const settings = new Settings(config);
+    const archive = new Archive(settings);
+    const router = new Router(settings);
+    const scene = new SceneManager(settings, archive);
+    const modals = new Modals(settings, archive, scene);
+    const reader = new Reader(settings, archive);
+    const html = document.documentElement;
+    const header = document.querySelector<HTMLElement>("#rl-hud-top");
+    if (header) {
+      html.style.setProperty("--rl-header-height", `${header.getBoundingClientRect().height}px`);
+      headerObserver = new ResizeObserver(entries => {
+        const size = entries[0]?.borderBoxSize[0];
+        if (size) html.style.setProperty("--rl-header-height", `${size.blockSize}px`);
+      });
+      headerObserver.observe(header, { box: "border-box" });
+    }
+    html.classList.replace("no-js", "js"); html.classList.add("js");
+    new Scrollbar();
+    archive.onSelect = selection => scene.controller?.select(selection);
+    const open = () => {
+      if (scene.blocked || kind() !== "home") return;
+      const record = archive.current;
+      if (!record) return;
+      void scene.controller?.setMode("detail");
+      void router.navigate(record.url);
+    };
+    scene.onActivate = open;
+    scene.onQuality = () => modals.updateSettings();
+    modals.onReplay = () => { if (kind() === "home") void scene.start(true); };
+    settings.onChange = () => { scene.updateSettings(); modals.updateSettings(); archive.render(); };
+    const arrived = () => {
+      settings.applyView(); archive.render(); archive.syncArticle(); reader.mount();
+      void scene.start();
+    };
+    document.addEventListener("rl:navigate", arrived);
+    document.addEventListener("rl:beforeswap", () => { settings.applyView(); scene.cancelBoot(); void modals.close(false); });
+    // Capture prevents the generic PJAX listener from stealing archive activation.
+    document.addEventListener("click", event => {
+      const target = (event.target as Element).closest<HTMLElement>("[data-rl-action], [data-rl-row]");
+      if (!target || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const action = target.dataset.rlAction;
+      if (html.classList.contains("rl-booting")) return;
+      if (action === "open" && archive.current && kind() === "home") { event.preventDefault(); open(); return; }
+      if (action === "search" || action === "saved" || action === "settings") { event.preventDefault(); void modals.open(action); return; }
+      if (action === "save") {
+        const id = target.closest<HTMLElement>("[data-rl-id]")?.dataset.rlId;
+        if (id) { event.preventDefault(); archive.toggleSaved(id); } return;
+      }
+      if (action === "reinit") {
+        event.preventDefault();
+        if (kind() === "home") void scene.start(true);
+        else void router.navigate(config.homeURL).then(() => { if (kind() === "home") void scene.start(true); });
+        return;
+      }
+      if (kind() !== "home" || modals.opened) return;
+      if (action === "prev") { event.preventDefault(); archive.stepFile(-1); }
+      if (action === "next") { event.preventDefault(); archive.stepFile(1); }
+      if (action === "column-prev") { event.preventDefault(); archive.stepColumn(-1); }
+      if (action === "column-next") { event.preventDefault(); archive.stepColumn(1); }
+      if (action === "listview") { event.preventDefault(); settings.update({ listView: !settings.listView }); }
+      if (target.dataset.rlRow !== undefined) { event.preventDefault(); archive.select({ column: archive.selection.column, row: Number(target.dataset.rlRow) }); }
+    }, true);
+    document.addEventListener("keydown", event => {
+      if (event.defaultPrevented || html.classList.contains("rl-booting") || modals.opened || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const target = event.target as HTMLElement;
+      if (target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]')) return;
+      if (event.key === "/") { event.preventDefault(); void modals.open("search"); return; }
+      if (event.key === "Escape" && kind() !== "home") {
+        event.preventDefault();
+        const parent = document.querySelector<HTMLAnchorElement>('[data-rl-action="back"]');
+        void router.navigate(parent?.href ?? config.homeURL); return;
+      }
+      if (kind() !== "home") return;
+      const cardView = !settings.listView && currentScrollElement() === document.scrollingElement;
+      if (cardView && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+        if (target.closest("a,button") && !target.closest(".rl-archive-controls")) return;
+        event.preventDefault();
+        if (event.key === "ArrowLeft") archive.stepColumn(-1);
+        if (event.key === "ArrowRight") archive.stepColumn(1);
+        if (event.key === "ArrowUp") archive.stepFile(-1);
+        if (event.key === "ArrowDown") archive.stepFile(1);
+      }
+      if (event.key.toLowerCase() === "l") { event.preventDefault(); settings.update({ listView: !settings.listView }); }
+      if (cardView && event.key === "Enter" && (!target.closest("a,button") || target.closest(".rl-archive-controls"))) { event.preventDefault(); open(); }
+    });
+    const clock = document.querySelector<HTMLElement>(".rl-clock");
+    if (clock) {
+      clock.setAttribute("role", "timer");
+      clock.replaceChildren();
+      const parts = [0, 1, 2].map((_, index) => { const part = document.createElement("span"); part.setAttribute("aria-hidden", "true"); if (index) clock.append(":"); clock.append(part); return part; });
+      const tick = () => {
+        const date = new Date(); const values = [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad);
+        clock.setAttribute("aria-label", values.join(":"));
+        if (clock instanceof HTMLTimeElement) clock.dateTime = values.join(":");
+        values.forEach((value, index) => roll(parts[index], value, settings.reduced, 460));
+      };
+      tick(); setInterval(tick, 1000);
+    }
+    void archive.load().then(() => { archive.syncArticle(); archive.render(); }).catch(() => {});
+    document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: kind() } }));
+  } catch (error) {
+    headerObserver?.disconnect();
+    // Keep server-rendered navigation and archive links usable if initialization fails.
+    document.documentElement.classList.remove("js", "rl-scrollbar", "rl-booting", "rl-boot-pending", "rl-modal-open");
+    document.documentElement.classList.add("no-js");
+    console.error("Rhine shell could not start", error);
+  }
+}

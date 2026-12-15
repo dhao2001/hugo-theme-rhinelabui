@@ -1,0 +1,52 @@
+# Theme defaults. Sites MUST also declare `outputs.home` and `markup.highlight`
+# (Hugo does not merge those categories from themes); see exampleSite/hugo.toml.
+
+[module.hugoVersion]
+  extended = false
+  min = "0.158.0"
+
+[outputFormats.ArchiveIndex]
+  mediaType = "application/json"
+  baseName = "archive"
+  isPlainText = true
+  notAlternative = true
+
+[outputFormats.SearchIndex]
+  mediaType = "application/json"
+  baseName = "search"
+  isPlainText = true
+  notAlternative = true
+
+[params.rhine]
+  # "dark" | "light" | "auto" (follows prefers-color-scheme)
+  theme = "dark"
+  # Columns of the 3D archive array: "sections" (params.mainSections) or "categories".
+  columns = "sections"
+  # Live WebGL background: "home" (animate on home, freeze elsewhere), "all", "off".
+  liveBackground = "home"
+  # Opening sequence: "session" (first home visit per browser session), "always", "off".
+  boot = "session"
+  # Default render quality: "auto" | "high" | "medium" | "low".
+  quality = "auto"
+  # Optional stylesheet URL that provides extra webfonts. Empty = system font stack.
+  fontCSS = ""
+  # Shown in the footer HUD next to the clock.
+  operator = "JOYCE MOORE"
+  # File number prefix: X-001, X-002 ...
+  filePrefix = "X-"
+
+[params.rhine.toc]
+  # Show the article TOC. Front matter `toc` overrides this, including false.
+  enable = true
+  # Add multi-level numbers (1.2.3.) to TOC entries; front matter: `tocNumbered`.
+  numbered = false
+  # Number in-range article headings even with the TOC hidden; front matter: `numberHeadings`.
+  numberHeadings = false
+  # Heading levels and list type remain controlled by markup.tableOfContents.
+
+[params.rhine.brand]
+  name = "RHINE LAB"
+  tagline = "SYNTHESIZE INFORMATION"
+  system = "ANALYSIS"
+  systemMark = "OS"
+  poweredBy = "RHINE LAB"

@@ -1,0 +1,8 @@
+{{ define "main" }}
+<section class="rl-home" aria-label="Archive terminal">
+  {{ partial "rhine/home-hud.html" . }}
+  <div class="rl-fallback">
+    {{ partial "rhine/record-list.html" . }}
+  </div>
+</section>
+{{ end }}

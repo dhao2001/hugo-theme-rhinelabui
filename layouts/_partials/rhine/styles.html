@@ -1,0 +1,10 @@
+{{- $styles := slice -}}
+{{- range slice "tokens" "base" "frame" "home" "reader" "lists" "syntax" "modals" "scroll" "transitions" "boot" "responsive" -}}
+  {{- with resources.Get (printf "rhine/css/%s.css" .) -}}{{- $styles = $styles | append . -}}{{- end -}}
+{{- end -}}
+{{- with $styles -}}
+  {{- $css := resources.Concat "rhine/css/rhine.css" . -}}
+  {{- if hugo.IsProduction -}}{{- $css = $css | minify -}}{{- end -}}
+  {{- $css = $css | fingerprint -}}
+  <link rel="stylesheet" href="{{ $css.RelPermalink }}" integrity="{{ $css.Data.Integrity }}" crossorigin="anonymous">
+{{- end -}}

@@ -1,0 +1,38 @@
+#rl-swap{opacity:1;transform:none;transition:opacity .3s var(--rl-ease),transform .3s var(--rl-ease)}
+html.rl-swapping #rl-swap{opacity:0;transform:translateY(8px);transition-duration:.18s;pointer-events:none}
+#rl-veil{transition:opacity .6s var(--rl-ease)}
+#rl-hud-top .rl-brand{transition:transform .5s var(--rl-ease),opacity .3s}
+.rl-archive-callout,.rl-archive-counter,.rl-archive-navigation,.rl-column-navigation{animation:rl-hud-in .6s var(--rl-ease) both}
+.rl-archive-counter{animation-delay:.08s}.rl-column-navigation{animation-delay:.12s}
+/* Only the target view owns input; the outgoing view stays painted until its exit completes. */
+@property --rl-view-reveal{syntax:"<number>";inherits:true;initial-value:0}
+.js .rl-home{--rl-view-reveal:0}
+.js:is(.rl-listview,:not(.rl-live):not(.rl-lite)) .rl-home{--rl-view-reveal:1}
+.js .rl-home::before{clip-path:inset(0 0 calc((1 - var(--rl-view-reveal))*100%) 0)}
+html[data-rl-view-change] .rl-home{transition:--rl-view-reveal .35s var(--rl-ease) .05s}
+html[data-rl-view-change=card] .rl-home{transition-delay:0s}
+html.js[data-rl-view-change]:is(.rl-live,.rl-lite) :is(.rl-archive-hud,.rl-fallback){display:block}
+html[data-rl-view-change] .rl-archive-hud{opacity:1;transform:translateY(0);transition:opacity .18s var(--rl-ease),transform .18s var(--rl-ease)}
+html[data-rl-view-change=list] .rl-archive-hud{opacity:0;transform:translateY(6px)}
+html[data-rl-view-change=card] .rl-archive-hud{transition-delay:.15s}
+@starting-style{html[data-rl-view-change=card] .rl-archive-hud{opacity:0;transform:translateY(6px)}}
+html[data-rl-view-change] .rl-fallback{opacity:1;transition:opacity .15s var(--rl-ease)}
+html[data-rl-view-change=card] .rl-fallback{opacity:0}
+html[data-rl-view-change] [inert],html[data-rl-view-change] [inert] :is(a,button){pointer-events:none}
+html[data-rl-view-change] [data-rl-view-row]{animation:rl-view-row-in .095s var(--rl-ease) calc(.26s + var(--rl-view-row)*.035s) both}
+html[data-rl-view-change] .rl-home::after{content:"";position:fixed;left:var(--rl-edge);right:var(--rl-edge);top:calc(var(--rl-header-height,92px) - 3px);height:6px;pointer-events:none;z-index:1;background:linear-gradient(var(--rl-ink),var(--rl-ink)) left top/6px 6px no-repeat,linear-gradient(var(--rl-ink),var(--rl-ink)) left 3px/100% 1px no-repeat;transform:translateY(clamp(0px,calc(var(--rl-view-reveal)*100svh - var(--rl-header-height,92px)),calc(100svh - var(--rl-header-height,92px) - var(--rl-list-bottom,0px) - 3px)));opacity:clamp(0,calc(min(var(--rl-view-reveal),calc(1 - var(--rl-view-reveal)))*12),.82)}
+@keyframes rl-view-row-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:599px),(orientation:landscape) and (max-height:599px){
+  html.js[data-rl-view-change] .rl-home{background:transparent}
+  html[data-rl-view-change] .rl-home::before{content:"";position:fixed;inset:0;background:var(--rl-paper);z-index:-1;pointer-events:none}
+  html[data-rl-view-change] .rl-fallback{background:transparent}
+  html[data-rl-view-change=card] .rl-fallback{position:fixed;left:0;right:0;top:var(--rl-view-list-top,0px);height:var(--rl-view-list-height,100svh)}
+}
+@keyframes rl-hud-in{from{opacity:0}to{opacity:1}}
+html.rl-booting .rl-archive-hud,html.rl-booting .rl-list-toggle{opacity:0;pointer-events:none}
+html.rl-booting .rl-archive-hud :is(a,button){pointer-events:none}
+@media(prefers-reduced-motion:reduce){#rl-swap,#rl-veil,#rl-hud-top .rl-brand,.rl-fallback,.rl-archive-hud,.rl-archive-hud *,.rl-terminal-modal *{animation:none!important;transition:none!important}}
+html[data-rl-motion=reduced] #rl-swap,html[data-rl-motion=reduced] #rl-veil,html[data-rl-motion=reduced] #rl-hud-top .rl-brand,html[data-rl-motion=reduced] .rl-fallback,html[data-rl-motion=reduced] .rl-archive-hud,html[data-rl-motion=reduced] .rl-archive-hud *,html[data-rl-motion=reduced] .rl-terminal-modal *{animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){.rl-home{transition:none!important}.rl-home::after{display:none!important}}
+html[data-rl-motion=reduced] .rl-home{transition:none!important}
+html[data-rl-motion=reduced] .rl-home::after{display:none!important}

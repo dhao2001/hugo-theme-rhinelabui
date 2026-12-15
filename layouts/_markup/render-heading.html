@@ -1,0 +1,1 @@
+<h{{ .Level }} id="{{ .Anchor }}"{{ with .Attributes.class }} class="{{ . }}"{{ end }}>{{ .Text | safeHTML }} <a class="rl-anchor" href="#{{ .Anchor }}" aria-label="{{ i18n "headingLink" }}: {{ .PlainText }}">#</a></h{{ .Level }}>

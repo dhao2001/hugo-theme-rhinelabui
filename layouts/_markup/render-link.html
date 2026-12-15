@@ -1,0 +1,8 @@
+{{- $url := .Destination -}}
+{{- $parsed := urls.Parse $url -}}
+{{- $external := and $parsed.Host (ne $parsed.Host (urls.Parse site.BaseURL).Host) -}}
+{{- if and (not $parsed.IsAbs) (not (strings.HasPrefix $url "#")) -}}
+  {{- with .Page.GetPage $parsed.Path -}}{{- $url = .RelPermalink -}}{{- with $parsed.Fragment -}}{{- $url = printf "%s#%s" $url . -}}{{- end -}}
+  {{- else -}}{{- if strings.HasPrefix $url "/" -}}{{- $url = $url | relURL -}}{{- end -}}{{- end -}}
+{{- end -}}
+<a href="{{ $url | safeURL }}"{{ with .Title }} title="{{ . }}"{{ end }}{{ if $external }} target="_blank" rel="noopener"{{ end }}>{{ .Text | safeHTML }}</a>{{- "" -}}

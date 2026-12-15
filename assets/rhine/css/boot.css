@@ -1,0 +1,89 @@
+/* Preflight owns only the gap before the boot module creates its authored DOM. */
+html.rl-boot-pending { background: #fff; }
+html.rl-boot-pending::before { content: ""; position: fixed; inset: 0; z-index: var(--rl-z-boot, 60); background: #fff; }
+html.rl-boot-pending body > * { visibility: hidden; }
+/* RhineLabUI's measured 1920 × 1080 opening; the paper palette stays light. */
+#rl-boot {
+  --rl-ink: #080a08;
+  --rl-paper: #eeede8;
+  --rl-accent: #ed821b;
+  --rl-boot-scale: min(calc(100vw / 1920px), calc(100vh / 1080px));
+  position: fixed;
+  inset: 0;
+  z-index: var(--rl-z-boot, 60);
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--rl-ink);
+  font-family: var(--rl-font-sans, "Noto Sans CJK SC", sans-serif);
+  line-height: 1;
+  user-select: none;
+}
+#rl-boot:empty { display: none; }
+#rl-boot *, #rl-boot *::before, #rl-boot *::after { box-sizing: border-box; }
+#rl-boot svg { display: block; }
+#rl-boot text { font-family: var(--rl-font-sans, "Noto Sans CJK SC", sans-serif); }
+#rl-boot .rl-boot-background {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 51% 48%, #e7e7e1 0%, #e3e1dc 76%, #e4dfdb 100%);
+  pointer-events: none;
+}
+#rl-boot .rl-boot-background > svg { width: 100%; height: 100%; opacity: .09; filter: blur(3px); }
+#rl-boot .rl-boot-boot-white { position: absolute; inset: 0; background: #fff; opacity: 0; }
+#rl-boot .rl-boot-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  transform: translate(-50%, -50%) scale(var(--rl-boot-scale));
+  transform-origin: center;
+  pointer-events: none;
+}
+#rl-boot .rl-boot-corner-brand { position: absolute; left: max(24px, calc(59px * var(--rl-boot-scale))); top: max(40px, calc(114px * var(--rl-boot-scale))); z-index: 5; transform: scale(max(.55, var(--rl-boot-scale))); transform-origin: top left; pointer-events: none; }
+#rl-boot .rl-boot-brand { width: 270px; white-space: nowrap; }
+#rl-boot .rl-boot-brand h1 { position: relative; height: 48px; margin: 0; font-size: 50.75px; line-height: 48px; font-weight: 750; letter-spacing: 0; --rl-boot-phrase-tracking: 1px; }
+#rl-boot .rl-boot-brand h1 > .rl-boot-phrase { position: absolute; left: 0; top: 1.425px; }
+#rl-boot .rl-boot-brand > div { font-size: 19px; line-height: 23px; letter-spacing: .587px; font-weight: 600; }
+#rl-boot .rl-boot-brand p { display: flex; justify-content: space-between; margin: 0; font-size: 35px; line-height: 40px; }
+#rl-boot .rl-boot-brand p b { font-weight: 750; letter-spacing: 3px; }
+#rl-boot .rl-boot-brand-analysis { position: relative; display: block; width: 189px; height: 40px; }
+#rl-boot .rl-boot-brand-analysis > span { position: absolute; top: 0; letter-spacing: 0; font-kerning: none; }
+#rl-boot .rl-boot-corner-powered { position: absolute; right: max(24px, calc(59px * var(--rl-boot-scale))); bottom: max(100px, calc(108px * var(--rl-boot-scale))); z-index: 5; transform: scale(max(.55, var(--rl-boot-scale))); transform-origin: bottom right; pointer-events: none; }
+#rl-boot .rl-boot-powered { display: flex; align-items: center; gap: 5px; font-size: 19px; line-height: 24px; white-space: nowrap; }
+#rl-boot .rl-boot-powered b { font-weight: 750; }
+#rl-boot .rl-boot-powered i { display: inline-block; width: 25px; height: 6px; margin-left: 11px; background: var(--rl-ink); }
+#rl-boot .rl-boot-boot-logo { position: absolute; width: 296px; height: 177px; left: 518px; top: 462px; opacity: 0; }
+#rl-boot .rl-boot-boot-logo svg, #rl-boot .rl-boot-welcome-logo svg { width: 100%; height: 100%; }
+#rl-boot .rl-boot-auth-status { position: absolute; left: 931px; font-size: var(--rl-boot-auth-font-size); white-space: nowrap; opacity: 0; }
+#rl-boot .rl-boot-auth-line { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 10px; line-height: 1; opacity: 0; }
+#rl-boot .rl-boot-auth-bullet { font-size: 14px; }
+#rl-boot .rl-boot-auth-message { --rl-boot-phrase-tracking: -.00909em; }
+#rl-boot .rl-boot-scan { position: absolute; inset: 0; width: 1920px; height: 1080px; opacity: 0; }
+#rl-boot .rl-boot-scan > svg { width: 100%; height: 100%; }
+#rl-boot .rl-boot-scan > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; font-size: 22px; }
+#rl-boot .rl-boot-welcome { position: absolute; left: 720px; top: 403px; width: 480px; height: 340px; text-align: center; font-size: 55px; font-weight: 700; line-height: 1.05; opacity: 0; transform-origin: 50% 44%; }
+#rl-boot .rl-boot-welcome-heading { position: relative; z-index: 1; line-height: 65px; font-size: 55px; white-space: nowrap; }
+#rl-boot .rl-boot-welcome-panel { position: absolute; top: -59px; left: 5px; width: 470px; height: 392px; background: var(--rl-ink); }
+#rl-boot .rl-boot-welcome-company { position: absolute; top: 67px; left: 35px; width: 410px; height: 60px; --rl-boot-phrase-tracking: -.5px; }
+#rl-boot .rl-boot-welcome-company strong { display: block; position: absolute; inset: 0; padding: 5px 8px; background: transparent; color: var(--rl-ink); font-size: 48px; line-height: 50px; white-space: nowrap; letter-spacing: -.5px; }
+#rl-boot .rl-boot-welcome-company .rl-boot-welcome-highlight { background: var(--rl-ink); color: var(--rl-paper); }
+#rl-boot .rl-boot-welcome-database { position: absolute; top: 134px; left: 0; width: 100%; font-size: 36px; line-height: 43px; white-space: nowrap; }
+#rl-boot .rl-boot-welcome-logo { position: absolute; top: 187px; left: 138.5px; width: 203px; height: 121px; }
+#rl-boot .rl-boot-phrase { display: inline-flex; height: 1em; align-items: stretch; vertical-align: -.16em; line-height: 1; letter-spacing: 0; white-space: nowrap; }
+#rl-boot .rl-boot-phrase-letter { position: relative; display: block; flex: 0 0 auto; height: 1em; margin-inline-end: var(--rl-boot-phrase-tracking, 0px); }
+#rl-boot .rl-boot-phrase-letter:last-child { margin-inline-end: 0; }
+#rl-boot .rl-boot-phrase[hidden], #rl-boot .rl-boot-phrase-letter[hidden] { display: none; }
+#rl-boot .rl-boot-phrase svg.rl-boot-letter-art { display: block; width: 100%; height: 100%; overflow: visible; fill: currentColor; }
+#rl-boot .rl-boot-phrase-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: pre; }
+#rl-boot .rl-boot-lettering-fallback > .rl-boot-phrase-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+#rl-boot .rl-boot-skip { position: absolute; z-index: 10; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom)); min-width: 90px; min-height: 44px; padding: 8px 12px; border: 0; border-bottom: 1px solid currentColor; background: transparent; color: var(--rl-ink); font: 500 14px/1 var(--rl-font-sans, "Noto Sans CJK SC", sans-serif); letter-spacing: 2px; cursor: pointer; }
+#rl-boot .rl-boot-skip:focus-visible { outline: 2px solid var(--rl-ink); outline-offset: 5px; }
+#rl-boot[data-reduced-motion] .rl-boot-boot-logo { left: 812px; top: 451px; transform: none !important; }
+@media (orientation: portrait) {
+  #rl-boot .rl-boot-auth-status { font-size: 36px; }
+  #rl-boot .rl-boot-scan > span { font-size: 52px !important; letter-spacing: 1px !important; --rl-boot-phrase-tracking: 1px !important; }
+}
+@media (max-width: 599px), (orientation: landscape) and (max-height: 599px) {
+  #rl-boot[data-logo-only] { --rl-boot-scale: min(calc(100vw / 840px),calc(100svh / 360px)); }
+}

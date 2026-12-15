@@ -1,0 +1,39 @@
+{
+  "name": "hugo-theme-rhinelabui",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hugo theme for technical blogs, adapted from LBEILC/RhineLabUI.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:check": "node scripts/check-build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "site": "node scripts/run.mjs site",
+    "site:build": "node scripts/run.mjs site-build",
+    "test": "node scripts/run.mjs test",
+    "test:unit": "node scripts/run.mjs test:unit",
+    "test:browser": "node scripts/run.mjs test:browser",
+    "test:gpu": "node scripts/run.mjs test:gpu",
+    "test:cpu": "node scripts/run.mjs test:cpu",
+    "test:ci": "node scripts/run.mjs test:ci --ci",
+    "doctor": "node scripts/run.mjs doctor",
+    "compare:aa": "node scripts/run.mjs compare-aa",
+    "compare:glass": "node scripts/run.mjs compare-glass",
+    "capture:boot": "node scripts/run.mjs capture-boot",
+    "capture:toc": "node scripts/run.mjs capture-toc",
+    "measure:boot": "node scripts/run.mjs measure-boot",
+    "posters": "node scripts/run.mjs posters --write",
+    "posters:preview": "node scripts/run.mjs posters"
+  },
+  "dependencies": {
+    "three": "0.183.2"
+  },
+  "devDependencies": {
+    "@types/three": "0.183.1",
+    "esbuild": "0.28.2",
+    "playwright": "1.58.2",
+    "typescript": "5.9.3"
+  }
+}

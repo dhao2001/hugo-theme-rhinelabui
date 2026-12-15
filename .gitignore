@@ -1,0 +1,13 @@
+node_modules/
+exampleSite/public/
+exampleSite/resources/
+exampleSite/.hugo_build.lock
+.hugo_build.lock
+resources/_gen/
+tests/output/
+*.log
+.DS_Store
+
+/rhine.local.json
+/.rhine/
+/.agents/skills/local-gpu-testing/

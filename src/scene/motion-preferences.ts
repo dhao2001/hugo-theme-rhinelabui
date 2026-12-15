@@ -1,0 +1,3 @@
+export type MotionPreferences = Record<"selectionWave" | "idleWave" | "pointerParallax" | "dragMomentum" | "selectionTransition" | "detailTransition" | "modelDecryption" | "surfaceTransitions", boolean>;
+export const fullMotion = (): MotionPreferences => ({ selectionWave: true, idleWave: true, pointerParallax: true, dragMomentum: true, selectionTransition: true, detailTransition: true, modelDecryption: true, surfaceTransitions: true });
+export const reducedMotion = (): MotionPreferences => ({ selectionWave: false, idleWave: false, pointerParallax: false, dragMomentum: false, selectionTransition: false, detailTransition: false, modelDecryption: false, surfaceTransitions: false });

@@ -1,0 +1,23 @@
+{{- $title := site.Title -}}
+{{- if not .IsHome -}}{{- $title = printf "%s · %s" .Title site.Title -}}{{- end -}}
+{{- $description := .Description | default (.Summary | plainify | htmlUnescape) | default site.Params.description -}}
+<title>{{ $title }}</title>
+<meta name="description" content="{{ $description }}">
+<link rel="canonical" href="{{ .Permalink }}">
+<meta property="og:title" content="{{ $title }}">
+<meta property="og:description" content="{{ $description }}">
+<meta property="og:url" content="{{ .Permalink }}">
+<meta property="og:site_name" content="{{ site.Title }}">
+<meta property="og:type" content="{{ if eq (partial "rhine/kind.html" .) "post" }}article{{ else }}website{{ end }}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{{ $title }}">
+<meta name="twitter:description" content="{{ $description }}">
+{{ with .OutputFormats.Get "RSS" }}<link rel="alternate" type="application/rss+xml" title="{{ site.Title }}" href="{{ .RelPermalink }}">{{ else }}{{ with site.Home.OutputFormats.Get "RSS" }}<link rel="alternate" type="application/rss+xml" title="{{ site.Title }}" href="{{ .RelPermalink }}">{{ end }}{{ end }}
+{{ with site.Params.rhine.fontCSS }}<link rel="stylesheet" href="{{ . | relURL }}">{{ end }}
+  {{ partial "rhine/config.html" . }}
+{{ with resources.Get "rhine/js/preflight.js" }}<script>{{ .Content | safeJS }}</script>{{ end }}
+{{ partial "rhine/styles.html" . }}
+{{ with resources.Get "rhine/js/shell.js" }}
+  {{ $script := . }}{{ if hugo.IsProduction }}{{ $script = $script | minify }}{{ end }}{{ $script = $script | fingerprint }}
+  <script type="module" src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}" crossorigin="anonymous"></script>
+{{ end }}

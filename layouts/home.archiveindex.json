@@ -1,0 +1,2 @@
+{{- $data := partialCached "rhine/archive-data.html" . site.Language.Lang -}}
+{{- dict "site" (dict "title" site.Title "baseURL" site.BaseURL) "columns" $data.columns "records" $data.records | jsonify -}}

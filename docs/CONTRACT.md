@@ -1,0 +1,141 @@
+# 模块契约（多 Agent 协作边界）
+
+修改本文件或 `src/shared/contract.ts` 属于跨模块变更，两者在同一提交中更新。
+
+## 1. 文件归属
+
+| 模块 | 负责范围 |
+|---|---|
+| templates | `layouts/`（除 `home.html`、`_partials/rhine/home-hud.html`）；`assets/rhine/css/{tokens,base,frame,reader,lists,syntax,responsive}.css`；`i18n/`；`layouts/_shortcodes/` |
+| shell | `src/shell/**`；`layouts/home.html`；`layouts/_partials/rhine/home-hud.html`；`assets/rhine/css/{home,modals,transitions,scroll}.css` |
+| boot | `src/boot/**`；`assets/rhine/css/boot.css` |
+| scene | `src/scene/**` |
+| content | `exampleSite/content/**`、`exampleSite/static/**` |
+| 集成（main） | `src/shared/`、`scripts/`、`tests/`、`docs/`、根配置、`exampleSite/hugo.toml`、`static/rhine/` |
+
+`assets/rhine/js/*.js` 由 `npm run build` 生成并提交入库，勿手改。
+
+## 2. 构建产物与加载
+
+- **esbuild 入口**：`src/shell/index.ts → shell.js`、`src/scene/index.ts → scene.js`、`src/boot/index.ts → boot.js`。三者打包为独立 ESM 以支持懒加载，跨 bundle 仅从 `src/shared/contract.ts` 导入类型；首屏 preflight 与 shell 共享无依赖的 `src/shared/boot-policy.ts`。
+- **加载方式**：模板经 `<script type="module">` 加载 `shell.js`；`scene.js` 与 `boot.js` 由 shell 通过 `import(url)` 懒加载，默认导出分别符合 `MountScene`、`RunBoot`。
+- **首屏 preflight**：`src/shell/preflight.ts` 与 shell 共用 `src/shared/boot-policy.ts` 的开场判定与 storage key，打包为极小 IIFE `preflight.js` 内联在 head 的 `rl-config` 之后执行。将播放开场的主页在首帧添加 `.rl-boot-pending`，由 boot DOM 接管或取消/失败时清理；`Settings.reduced` 复用同一动态效果判定。
+- **静态资源与 URL**：所有 JS / CSS 经 `resources.Get | fingerprint`（生产环境追加 `minify`），站内 URL 经 `relURL` / `.RelPermalink` 生成以支持子路径部署。3D 资源为 `static/rhine/models/archive-cassette.glb`；默认使用系统字体，不内置 webfont、音频或 Service Worker。
+
+## 3. 数据：Hugo 输出
+
+- 输出格式（主题 `hugo.toml` 定义，站点需在 `outputs.home` 声明）：`ArchiveIndex → /archive.json`，`SearchIndex → /search.json`，模板分别为 `layouts/home.archiveindex.json` 与 `layouts/home.searchindex.json`。
+- 分组规则由缓存 partial `rhine/archive-data.html` 计算，返回 `dict`：
+  - `columns`：`params.rhine.columns = "sections"` 时按 `site.Params.mainSections` 顺序；`"categories"` 时按页面数降序（省略空列）。
+  - `records`：每列内按日期降序，`row` 为列内序号；`id` = `filePrefix` + 全站按日期**升序**的三位序号（新增文章不改变旧编号），front matter `fileNumber` 可覆盖。
+  - `byPage`：`RelPermalink → {id, column, row}`，供文章页定位。
+- JSON 结构与 `ArchiveIndex` / `SearchEntry` 类型一致；`search.json` 的 `text` 取 `.Plain` 截断 3000 字符。
+- 文章 front matter：`title`、`date`、`subtitle`（可空）、`summary`、`tags`、`categories`、`clearance`（默认 `LEVEL 1`）、`fileNumber`（可选）、`toc`（默认 true）。
+
+## 4. 常驻外壳 DOM（`layouts/baseof.html`）
+
+PJAX 仅替换 `#rl-swap`，其余节点常驻：
+
+```html
+<html lang data-rl-theme="dark|light" data-rl-kind="home|post|page|list|taxonomy|404" class="no-js">
+<head> … {{ partial "rhine/head.html" . }}（含 <title>、meta description、canonical、og:*、alternate RSS、styles、config JSON、shell.js）</head>
+<body>
+  <div id="rl-scene" aria-hidden="true"></div>         <!-- WebGL canvas 宿主，fixed 全屏 -->
+  <img id="rl-poster" alt="" aria-hidden="true">      <!-- 静态海报：rhine/poster-{dark,light}.webp -->
+  <div id="rl-veil" aria-hidden="true"></div>          <!-- 非主页时压暗 3D/海报 -->
+  <header id="rl-hud-top">  .rl-brand(a 链接主页) · nav.rl-nav(menus.main) · button[data-rl-action=search|saved|settings] </header>
+  <main id="rl-main"><div id="rl-swap" data-rl-kind="…" data-rl-title="…">…页面内容…</div></main>
+  <footer id="rl-hud-bottom"> .rl-session · .rl-operator · time.rl-clock · a.rl-reinit(data-rl-action=reinit) · .rl-powered </footer>
+  <div id="rl-modal-root"></div>   <!-- shell 动态渲染检索/收藏/设置弹窗 -->
+  <div id="rl-scrollbar"></div>    <!-- shell 动态插入，aria-hidden，自绘滚动条 -->
+  <div id="rl-boot"></div>         <!-- boot 宿主 -->
+  <div id="rl-announcer" class="rl-sr-only" aria-live="polite"></div>
+  <!-- rl-config JSON 位于 head，先于 preflight 与 shell -->
+</body>
+</html>
+```
+
+`rl-config`（由 `rhine/config.html` 输出）：
+
+```json
+{ "archiveURL": "/archive.json", "searchURL": "/search.json",
+  "sceneURL": "/rhine/js/scene.<hash>.js", "bootURL": "/rhine/js/boot.<hash>.js",
+  "modelURL": "/rhine/models/archive-cassette.glb",
+  "posterURL": {"dark": "…", "light": "…"},
+  "homeURL": "/", "theme": "dark|light|auto", "liveBackground": "home|all|off",
+  "boot": "session|always|off", "quality": "auto|high|medium|low", "fps": "60|max",
+  "transmission": "auto|full|half", "antialias": "auto|4x|2x|off", "fullEffects": "auto|on|off",
+  "brand": {"name","tagline","system","systemMark","poweredBy"}, "operator": "…",
+  "i18n": { "searchPlaceholder": "…", … } }
+```
+
+### html 状态（CSS 依赖）
+
+| 属性/类 | 设置者 | 含义 |
+|---|---|---|
+| `data-rl-kind` | 模板首屏 + shell 每次切换 | 页面类型；主页大品牌区，其余页紧凑顶栏 |
+| `data-rl-theme` | 模板首屏（auto 时内联解析）+ shell | 配色 |
+| `.no-js` → `.js` | shell 启动时 | JS 就绪标记 |
+| `.rl-live` | shell（通过 scene 准备门禁后） | 显示已编译暖机的 canvas，隐藏海报 |
+| `.rl-lite` | shell 启动时（`Settings.lite`） | 精简效果：海报作背景，卡片 HUD 直接显示 |
+| `.rl-listview` | shell（按 `Settings.listView`） | 主页显示服务端列表而非卡片 HUD |
+| `.rl-swapping` | shell（PJAX 替换期间） | 过渡动画（`transitions.css`） |
+| `.rl-modal-open`、`.rl-booting` | shell | 锁定背景滚动与输入 |
+| `.rl-scrollbar` | shell（`(hover: hover) and (pointer: fine)` 期间） | 隐藏页面级原生滚动条，显示 `#rl-scrollbar` |
+| `data-rl-view-change="list\|card"` | shell（视图切换过渡期间） | 视图切换动画（`transitions.css`），结束或打断后移除 |
+| `.rl-boot-pending` | head preflight → shell | 首帧铺开场白底并隐藏海报/HUD，boot DOM 接管后移除 |
+
+### 页面内容约定（`#rl-swap` 内）
+
+- **主页**（`home.html`，归属 shell）：`.rl-home` 包含卡片 HUD（callout、`ARCHIVE / SELECT`、档案刻度、列切换、按键提示）及服务端渲染的 `.rl-fallback` 列表（`partial "rhine/record-list.html"`）。在无 JS、`.rl-listview`，或既无 `.rl-live` 也无 `.rl-lite` 时展示 fallback。`button.rl-list-toggle` 切换两种视图，按钮文案显示目标视图（`LIST VIEW` / `CARD VIEW`），无可显示卡片 HUD 时隐藏。桌面有 JS 时 `.rl-fallback` 为固定在顶栏与底部控件之间的独立滚动区，手机与无 JS 随页面滚动。
+- **文章页**：`article.rl-reader[data-rl-id][data-rl-column][data-rl-row]`；`header.rl-reader-head`（文件号、标题、副标题、元信息、标签、`button[data-rl-action=save]`）；`div.rl-prose`（`.Content`）；`aside.rl-toc`（`.TableOfContents`）；`nav.rl-pager`（上一篇/下一篇）。
+- **代码块与标题**：Chroma 输出 `div.highlight > pre.chroma`，代码块 render hook 外包 `figure.rl-code[data-lang]` 并附 `figcaption`（语言名），shell 在 `figcaption` 右侧注入 `button.rl-copy`；标题 render hook 输出 `h2..h6#id` 与 `a.rl-anchor`。
+- **目录编号**（`layouts/page.html` + `_partials/rhine/toc-numbers.html`，归属 templates）：层级取自站点 `markup.tableOfContents`。开启 `params.rhine.toc.numbered` / `numberHeadings`（front matter `tocNumbered` / `numberHeadings` 可覆盖）时，服务端在目录链接前置 `span.rl-toc-number`，在正文标题开标签后前置 `span.rl-heading-number[aria-hidden]`，保持 Markdown 原文与标题 `id` 不变。
+
+## 5. 运行时行为
+
+### shell
+
+- **PJAX**：拦截同源、非 `download`/`target`、非 hash-only、非 `.xml/.json` 资源、无修饰键的左键点击与 `popstate`；拉取 HTML 替换 `#rl-swap` 与头部元信息，执行内嵌脚本，更新 `data-rl-kind`，恢复或重置滚动并移焦至 `#rl-main`，经 `rl-announcer` 播报标题并派发 `rl:beforeswap` / `rl:navigate`。新请求取消旧请求；响应非 HTML、缺 `#rl-swap` 或 `shell.js` 指纹变化时整页跳转；支持悬停/触摸预取。
+- **布局与滚动**：DOM 替换后等待两次 RAF 完成自然布局（避免读取 `offsetHeight` 触发强制同步重排），再恢复焦点、滚动（`behavior: "instant"`）并移除 `.rl-swapping`。history 记录并恢复当前滚动容器（桌面列表视图的 `.rl-fallback` 或页面文档）的位置。
+- **场景模式**：home → `archive`；post → `detail`（选中当前文章卡）；其余页 → `ambient`。`liveBackground="home"` 时非主页过渡完成后 `pause()`，直接落地非主页时显示海报；`"off"`、`.rl-lite`、无 WebGL2 或加载失败时回退海报；`prefers-reduced-motion` 下关闭波浪。
+- **设备与效果**：`Settings.compact` 在构造时判定一次（`pointer: coarse` 且 `min(screen.width, screen.height) < 600`）；`Settings.lite` 取偏好 `fullEffects`（默认读 config）为 `off`，或 `auto` 且 `compact`；`Settings.listView` 优先读用户偏好，否则等于 `compact`。切换“完整效果”时写入偏好、清除 `rl-booted` 并重载页面；精简效果下禁用画质、帧率、透射与抗锯齿四项设置。
+- **交互与存储**：选择状态由 shell 持有，scene 的 `select` / `activate` 事件回流至 shell；`ACCESS FILE` / `Enter` / `activate` 并行触发 `setMode("detail")` 与 PJAX 导航。快捷键：主页 `←→` 切列、`↑↓` 切档、`Enter` 打开、`L` 切视图；全局 `/` 检索、`Esc` 关闭弹窗或返回（输入框聚焦、弹窗打开或带修饰键时忽略）。存储键：localStorage `rl-settings`、`rl-saved`、scene 自用 `rl-quality:<renderer>`；sessionStorage `rl-booted`。
+
+### 开场与准备门禁
+
+- `boot="session"` 时在会话首次访问主页且未启用减少动效时播放；boot 运行期间接管 `Esc` / `Enter` 与跳过按钮；仅默认品牌启用 `useLetteringArt=true`。
+- `BootOptions.onPrepare(phase)` 按 `boot-timing.ts` 的 `BOOT_PREPARE_FRAMES` 依次触发 `context`（姓名完成）、`warm`（三点出齐后静止段）、`settle`（扫描低变化段）；跳过或减少动效时同步依次释放。
+- 精简效果下 shell 传 `BootOptions.logoOnly = true`，跳过 scene / 模型预取与挂载；boot 播完 `BOOT_TIMING.logoFrames` 后直接调用 `onArrayEntry` 淡出（不触发 `onPrepare`）。
+- shell 先启动 boot DOM，`context` 前仅做 scene 源码、模型 bytes 与 archive 的网络预取，延后模块解析与 WebGL 初始化以保障 logo 阶段流畅；`context` 后挂载场景，通过 `SceneOptions.modelData` 与 `SceneOptions.preparation(phase)` 移交数据与节点等待（无开场时立即挂载）。
+- `BootOptions.onArrayEntry` 是正常进入、跳过与减少动效的统一最终门禁，可返回 Promise；shell 在其中 `await waitUntilReady()` 后调用 `playIntro()`，boot 保持画面至 Promise 完成后淡出。导航或重播调用 `cancel()` 立即清理、resolve `done` 并释放节点等待，防止已失效页面被延迟挂载或揭示。无开场、会话已播及文章 live background 同样等待门禁通过后添加 `.rl-live` 并 resume。
+
+### scene 准备
+
+- `MountScene` 在模型加载与场景构建后返回 controller 并异步执行 prepare，`ready` 在 prepare 结束时 resolve，失败时 reject。
+- prepare 流程：编译当前档位 → 等 `warm` 隐藏暖机 → `auto` 且无记忆时校准 → 若配置改变则编译目标档并在 `settle` 后暖机 → 锁定、写记忆 → ready（单次最多两档，编译与暖机帧不计入样本）。
+- `waitUntilReady()` 触发约 2000 ms 的可选工作期限，到期放弃测量或切档并锁定已暖机基线（基线编译暖机与已启动的目标暖机均会完整结束）。期限由 scene 持有，shell 不自行 race。
+- 运行中换档先编译、暖机目标档，完成后再切换；分辨率比例与 capture 变化无需重编。
+
+### 画质与帧率接口
+
+类型定义见 `src/shared/contract.ts`（`QualityPreference`、`FrameRateCap`、`TransmissionPreference`、`AntialiasPreference`、`SceneQualityState`）。`SceneOptions` 中四项均必填，站点默认分别为 `auto`、`max`、`auto`、`auto`，本地设置优先。
+
+- `setQuality(preference)`：手动档位固定档位与 `scale=1`（节拍调度照常）；切回 `auto` 沿用当前状态。
+- `setFrameRateCap(cap)`：`max` 跟随刷新率，`60` 为上限，均按整数刷新除数调度，archive 稳定 2 s 后降至约 30 fps。
+- `setTransmission(preference)`：`full` / `half` 固定 capture；`auto` 沿用当前值（首次校准自动按预算选半 capture）。
+- `setAntialias(preference)`：`auto` 跟随档位（high / medium 默认 4×）；`4x` / `2x` / `off` 覆盖 high / medium 并受 `maxSamples` 约束；`low` 保持原生 canvas 抗锯齿。切换不重编 program，独立于自动画质体系。
+- `getQuality()` 与 `quality` 事件结构一致：`level`、`scale`、`capture`、`fps`、`auto`。设置弹窗在 `auto` 模式下显示实际值并实时监听 `quality` 事件刷新。
+- `auto` 策略：有效记忆（schema v4）直接使用，否则隐藏校准后锁定；运行中仅在 archive settled 状态持续 5 s 严重过载时下调 0.08 分辨率并写回（详见 `DESIGN.md`「自动画质」）。
+- 任何运行时 resize（宿主尺寸、画质、兜底）在下一个可提交 GPU 帧中改尺寸并立即补画；暂停状态下改设置同样安排替换帧，防止 `setPixelRatio` 清空画布后留白。
+- `rl-debug=perf` 暴露的 `__rlPerf()` 与 `__rlScene.capture()` 为调试接口，不纳入稳定契约。
+
+## 6. 设计令牌（`tokens.css`）
+
+CSS 变量（亮/暗由 `[data-rl-theme]` 切换，沿用原 `theme-ui.ts` 调色板）：
+`--rl-ink --rl-muted --rl-line --rl-paper --rl-panel --rl-field --rl-accent`（及 `-rgb` 三元组），
+`--rl-font-sans: "Noto Sans CJK SC","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei","Noto Sans",sans-serif`（界面文字），
+`--rl-font-mono: "JetBrains Mono","Cascadia Mono",Consolas,"SF Mono",Menlo,"Noto Sans Mono","DejaVu Sans Mono","Liberation Mono","Noto Sans Mono CJK SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",monospace`（正文 `code` / `kbd` / `samp` 与代码块 `pre`），
+`--rl-edge`（HUD 边距，桌面 `clamp(20px, 3.1vw, 59px)`），`--rl-u`（HUD 缩放单位 `min(100vw/1920, 100vh/1080)`），
+`--rl-z-scene:0 --rl-z-poster:1 --rl-z-veil:2 --rl-z-main:10 --rl-z-hud:20 --rl-z-modal:40 --rl-z-boot:60`，
+`--rl-ease: cubic-bezier(.2,.7,.2,1)`。

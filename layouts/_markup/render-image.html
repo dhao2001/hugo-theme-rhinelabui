@@ -1,0 +1,7 @@
+{{- $src := .Destination -}}
+{{- if not (urls.Parse $src).IsAbs -}}
+  {{- with .Page.Resources.GetMatch $src -}}{{- $src = .RelPermalink -}}{{- else -}}{{- if strings.HasPrefix $src "/" -}}{{- $src = $src | relURL -}}{{- end -}}{{- end -}}
+{{- end -}}
+{{- if .IsBlock -}}<figure class="rl-image">{{- end -}}
+<img src="{{ $src | safeURL }}" alt="{{ .PlainText }}" loading="lazy" decoding="async"{{ with .Title }} title="{{ . }}"{{ end }}>
+{{- if .IsBlock -}}{{- with .Title -}}<figcaption>{{ . }}</figcaption>{{- end -}}</figure>{{- end -}}

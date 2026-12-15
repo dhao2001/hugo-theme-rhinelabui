@@ -1,0 +1,33 @@
+{{ $data := partialCached "rhine/archive-data.html" . site.Language.Lang }}
+{{ with $data.records }}
+{{ $record := index . 0 }}
+{{ $column := index $data.columns $record.column }}
+<section class="rl-archive-hud" aria-label="Archive selection">
+  <div class="rl-archive-callout"><div class="rl-callout-body">
+    <div class="rl-eyebrow">INTERNAL DATABASE <span>／</span> <span data-rl-field="category">{{ $column.name }}</span></div>
+    <a class="rl-file-title" data-rl-action="open" href="{{ $record.url }}">FILE NUMBER: <span data-rl-field="id">{{ $record.id }}</span><span class="rl-file-open" aria-hidden="true">↗</span></a>
+    <div class="rl-callout-rule" aria-hidden="true"><i></i></div>
+    <div class="rl-file-summary">
+      <h1 data-rl-field="title">{{ $record.title }}</h1>
+      <span class="rl-clearance" data-rl-field="clearance">{{ $record.clearance }}</span>
+      <p class="rl-file-subtitle" data-rl-field="subtitle">{{ $record.subtitle }}</p>
+      <p class="rl-file-abstract" data-rl-field="summary">{{ $record.summary }}</p>
+      <div class="rl-file-meta"><time data-rl-field="date" datetime="{{ $record.dateISO }}">{{ $record.date }}</time><span>／</span><span data-rl-field="reading">{{ $record.readingTime }} MIN READ</span></div>
+    </div>
+    <a class="rl-read-file" data-rl-action="open" href="{{ $record.url }}">ACCESS FILE <span aria-hidden="true">→</span></a>
+  </div></div>
+  <div class="rl-archive-counter"><span class="rl-tiny-label">ARCHIVE / SELECT</span><div><span data-rl-field="number">01</span><i>/</i><span class="rl-count-total" data-rl-field="total">{{ printf "%02d" $column.count }}</span></div></div>
+  <div class="rl-archive-navigation rl-archive-controls">
+    <button type="button" data-rl-action="prev" aria-label="Previous archive">↑</button>
+    <div class="rl-file-ticks" aria-label="Archive records">{{ range seq $column.count }}<button type="button" data-rl-row="{{ sub . 1 }}" aria-label="Select archive {{ . }}" aria-pressed="{{ eq . 1 }}"{{ if eq . 1 }} class="selected"{{ end }}></button>{{ end }}</div>
+    <button type="button" data-rl-action="next" aria-label="Next archive">↓</button>
+  </div>
+  <div class="rl-column-navigation rl-archive-controls">
+    <button type="button" data-rl-action="column-prev" aria-label="Previous column">←</button>
+    <div><span>COLUMN <span data-rl-field="columnIndex">01</span> / <span data-rl-field="columnTotal">{{ printf "%02d" (len $data.columns) }}</span></span><strong data-rl-field="columnName">{{ $column.name }}</strong></div>
+    <button type="button" data-rl-action="column-next" aria-label="Next column">→</button>
+  </div>
+  <div class="rl-archive-hint"><kbd>← →</kbd> COLUMN <span>／</span> <kbd>↑ ↓</kbd> FILE <span>／</span> <kbd>ENTER</kbd> ACCESS <span>／</span> <kbd>L</kbd> LIST VIEW</div>
+</section>
+{{ end }}
+<button class="rl-list-toggle" type="button" data-rl-action="listview" aria-label="{{ i18n "listView" }}"><span class="rl-view-label">LIST VIEW</span><span class="rl-view-icon" aria-hidden="true">☷</span></button>

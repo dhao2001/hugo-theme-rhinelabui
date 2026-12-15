@@ -1,0 +1,6 @@
+{{ define "main" }}
+<section class="rl-list-page"><header class="rl-list-head"><p class="rl-eyebrow">{{ i18n "archive" }} / {{ i18n "taxonomy" }}</p><h1>{{ .Title }}</h1></header>
+{{ with .Content }}<div class="rl-prose rl-list-intro">{{ . }}</div>{{ end }}
+<div class="rl-tag-cloud">{{ range .Data.Terms.ByCount }}<a href="{{ .Page.RelPermalink }}"><span>{{ .Page.LinkTitle }}</span><small>{{ printf "%02d" .Count }}</small></a>{{ end }}</div>
+</section>
+{{ end }}

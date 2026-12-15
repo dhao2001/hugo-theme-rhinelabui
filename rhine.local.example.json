@@ -1,0 +1,10 @@
+{
+  "browser": { "headless": true, "channel": null },
+  "renderers": {
+    "hardware": { "extraArgs": [] },
+    "software": { "args": ["--use-angle=swiftshader"] }
+  },
+  "tests": { "concurrency": 1, "timeoutMs": 300000 },
+  "artifacts": { "directory": ".rhine/artifacts", "keepTemporary": false },
+  "diagnostics": { "revealHardware": false, "saveRawData": false }
+}

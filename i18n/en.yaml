@@ -1,0 +1,126 @@
+skipContent:
+  other: "Skip to content"
+home:
+  other: "Home"
+mainNavigation:
+  other: "Main navigation"
+search:
+  other: "Search archives"
+saved:
+  other: "Saved files"
+settings:
+  other: "Settings"
+localTime:
+  other: "Local time"
+archive:
+  other: "ARCHIVE"
+document:
+  other: "DOCUMENT"
+updated:
+  other: "Updated"
+minutes:
+  other: "min read"
+words:
+  other: "words"
+contents:
+  other: "CONTENTS"
+articleNavigation:
+  other: "Article navigation"
+previous:
+  other: "Previous"
+next:
+  other: "Next"
+section:
+  other: "SECTION"
+taxonomy:
+  other: "TAXONOMY"
+pagination:
+  other: "Pagination"
+records:
+  other: "records"
+noRecords:
+  other: "No records in this archive."
+notFound:
+  other: "The requested file does not exist, has moved, or is outside this archive."
+returnHome:
+  other: "RETURN TO ARCHIVE"
+headingLink:
+  other: "Link to heading"
+info:
+  other: "INFORMATION"
+warn:
+  other: "CAUTION"
+danger:
+  other: "WARNING"
+searchPlaceholder:
+  other: "Search title, file number, tags, or content…"
+close:
+  other: "Close"
+loading:
+  other: "Loading archives…"
+noResults:
+  other: "No matching records."
+searchError:
+  other: "Could not load the archive index. Please try again."
+copy:
+  other: "Copy"
+copied:
+  other: "Copied"
+copyError:
+  other: "Copy failed"
+save:
+  other: "Save file"
+unsave:
+  other: "Remove saved file"
+theme:
+  other: "Theme"
+fullEffects:
+  other: "Full effects"
+quality:
+  other: "Render quality"
+frameRate:
+  other: "Frame rate"
+max:
+  other: "Max (display refresh)"
+motion:
+  other: "Motion"
+reduced:
+  other: "Reduced"
+full:
+  other: "Full"
+dark:
+  other: "Dark"
+light:
+  other: "Light"
+auto:
+  other: "Auto"
+high:
+  other: "High"
+medium:
+  other: "Medium"
+low:
+  other: "Low"
+on:
+  other: "On"
+off:
+  other: "Off"
+skipBoot:
+  other: "Skip opening"
+accessFile:
+  other: "ACCESS FILE"
+listView:
+  other: "List view"
+cardView:
+  other: "Card view"
+transmission:
+  other: "Glass transmission"
+transmissionFull:
+  other: "Full"
+half:
+  other: "Half resolution"
+antialias:
+  other: "Antialiasing"
+antialias4x:
+  other: "4× MSAA"
+antialias2x:
+  other: "2× MSAA"

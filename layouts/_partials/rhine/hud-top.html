@@ -1,0 +1,16 @@
+{{- $brand := site.Params.rhine.brand -}}
+<a class="rl-brand" href="{{ site.Home.RelPermalink }}" aria-label="{{ $brand.name | default "RHINE LAB" }} — {{ i18n "home" }}">
+  <strong class="rl-brand-name">{{ $brand.name | default "RHINE LAB" }}</strong>
+  <span class="rl-brand-tagline">{{ $brand.tagline | default "SYNTHESIZE INFORMATION" }}</span>
+  <span class="rl-brand-system">{{ $brand.system | default "ANALYSIS" }} <b>{{ $brand.systemMark | default "OS" }}</b></span>
+</a>
+<nav class="rl-nav" aria-label="{{ i18n "mainNavigation" }}">
+  {{- $page := . -}}{{- range site.Menus.main -}}
+    <a href="{{ .URL | relURL }}"{{ if or ($page.IsMenuCurrent "main" .) ($page.HasMenuCurrent "main" .) }} aria-current="page"{{ end }}>{{ .Name }}</a>
+  {{- end -}}
+</nav>
+<div class="rl-tools">
+  <button type="button" data-rl-action="search" aria-label="{{ i18n "search" }}"><svg class="rl-search-glyph" width="15" height="15" viewBox="0 0 15 15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="9.25" cy="7" r="3.75"/><path d="M6.07 10.18 3.17 13.08"/></svg> <span class="rl-tool-label">ARCHIVE INDEX</span> <kbd>/</kbd></button>
+  <button type="button" data-rl-action="saved" aria-label="{{ i18n "saved" }}">＋ <span class="rl-tool-label">SAVED</span> <span data-rl-saved-count>00</span></button>
+  <button type="button" data-rl-action="settings" aria-label="{{ i18n "settings" }}"><span aria-hidden="true">◷</span><span class="rl-settings-label">{{ i18n "settings" }}</span></button>
+</div>

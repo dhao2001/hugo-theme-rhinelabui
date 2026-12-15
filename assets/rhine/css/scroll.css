@@ -1,0 +1,13 @@
+.rl-scrollbar{scrollbar-width:none}
+.rl-scrollbar::-webkit-scrollbar,.rl-scrollbar .rl-fallback::-webkit-scrollbar{display:none}
+.rl-scrollbar .rl-fallback{scrollbar-width:none}
+#rl-scrollbar{position:fixed;right:3px;width:12px;z-index:var(--rl-z-hud);touch-action:none;user-select:none;pointer-events:auto}
+#rl-scrollbar[hidden],html:not(.rl-scrollbar) #rl-scrollbar,html:is(.rl-modal-open,.rl-booting) #rl-scrollbar{display:none}
+.rl-scrollbar-track{position:absolute;inset:0}
+.rl-scrollbar-track::before{content:"";position:absolute;top:0;bottom:0;right:5px;width:1px;background:var(--rl-line)}
+.rl-scrollbar-thumb{position:absolute;top:0;right:4px;width:3px;background:var(--rl-ink);will-change:transform;transition:background .15s,width .15s}
+#rl-scrollbar:is(:hover,.rl-dragging) .rl-scrollbar-thumb{background:var(--rl-accent);width:5px}
+.rl-scrollbar-thumb::before{content:"";position:absolute;inset:0 -4px}
+@media(prefers-reduced-motion:reduce){.rl-scrollbar-thumb{transition:none}}
+html[data-rl-motion=reduced] .rl-scrollbar-thumb{transition:none}
+@media print{#rl-scrollbar{display:none}}
