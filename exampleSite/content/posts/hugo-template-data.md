@@ -17,12 +17,12 @@ toc: true
 
 `partialCached` 适合复用计算结果，但缓存键不是越短越好。多语言站点至少要区分语言；依赖页面上下文的结果还需要相应的变体。不要把当前页面的参数读取藏进一个全站缓存 partial。
 
-```go-html-template
+```go-html-template {title="archive-data.html" wrap=true}
 {{ $label := .Title }}
 {{ $items := where site.RegularPages "Section" "posts" }}
 <section aria-label="{{ $label }}">
   {{ range $items.ByDate.Reverse }}
-    <a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>
+    <a href="{{ .RelPermalink }}" data-path="{{ .Path }}">{{ .LinkTitle }}</a>
   {{ end }}
 </section>
 ```
@@ -43,4 +43,4 @@ toc: true
 
 > 静态生成减少了运行时变量，但并不自动保证多个输出之间的数据一致性。
 
-排序编号还有一个长期问题：补录更早日期的文章会改变后续序号。需要严格永久标识时，应在发布后固定 `fileNumber`，而不是把日期排序当成不可变身份。
+排序编号还有一个长期问题：补录更早日期的文章会改变后续序号。需要严格永久标识时，应在发布后固定 `fileNumber`，而不是把日期排序当成不可变身份。同时，本地收藏与前端状态按 Hugo 的 `.Path` 稳定路径键存储，避免因文件号调整而丢失既有记录；检索索引则由 Hugo 原生分片（`/_search/`）与 `/archive.json` 共同消费同一份内容模型。

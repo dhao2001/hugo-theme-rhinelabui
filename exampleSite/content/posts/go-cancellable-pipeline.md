@@ -43,7 +43,7 @@ toc: true
 
 `Map` 以固定数量的工作者处理输入。函数等所有工作者结束后才返回，输出顺序不作保证。`workers` 必须大于零；代码直接检查这个前提，避免空工作池留下永远无法完成的生产者。
 
-```go
+```go {title="pipeline.go"}
 package pipeline
 
 import (
@@ -145,6 +145,88 @@ CPU 密集任务同样需要协作。可以在批次边界检查 `ctx.Err()`，�
 {{< notice type="warn" >}}
 取消不是事务回滚。HTTP 请求被取消时，远端写入可能已经完成；收到超时后直接重试，必须依靠幂等键或可查询的操作状态，而不能假设“没有收到响应就没有执行”。
 {{< /notice >}}
+
+> [!NOTE]
+> 如果工作池需要与可运行入口一起交付，可以把构造上下文、装配阶段和收集结果的调用模板折叠保存，避免主线论述被样板代码打断。
+
+```go {title="worker_pool.go" collapse=true}
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+)
+
+func runStage(ctx context.Context, jobs <-chan int, out chan<- string) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case id, ok := <-jobs:
+			if !ok {
+				return nil
+			}
+			select {
+			case <-time.After(15 * time.Millisecond):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			if id == 7 {
+				return fmt.Errorf("record %d rejected", id)
+			}
+			select {
+			case out <- fmt.Sprintf("processed-%02d", id):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+}
+
+func main() {
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	jobs := make(chan int)
+	out := make(chan string, 4)
+	errs := make(chan error, 1)
+	var wg sync.WaitGroup
+
+	for w := 0; w < 3; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := runStage(ctx, jobs, out); err != nil && !errors.Is(err, context.Canceled) {
+				select {
+				case errs <- err:
+				default:
+				}
+				cancel()
+			}
+		}()
+	}
+
+	go func() {
+		defer close(jobs)
+		for i := 1; i <= 10; i++ {
+			select {
+			case jobs <- i:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+
+	wg.Wait()
+	close(out)
+	for item := range out {
+		fmt.Println(item)
+	}
+}
+```
 
 ## 背压是一种资源预算
 

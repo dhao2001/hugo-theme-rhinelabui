@@ -1,29 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { temporaryDirectory } from "../scripts/runtime/artifacts.mjs";
-import { projectPath } from "../scripts/runtime/paths.mjs";
-import { buildSite } from "./harness.mjs";
+import { featureSite } from "./feature-site.mjs";
 
 const base = "https://example.org/blog/";
 const alerts = { note: "info", tip: "tip", important: "important", warning: "warn", caution: "danger" };
 
 test("site overrides extend the HUD, assets, article and page metadata under a base path", async t => {
-  const work = await temporaryDirectory();
-  t.after(() => work.close());
-  const source = join(work.directory, "source");
-  const dest = join(work.directory, "public");
-  async function put(name, content) {
-    const file = join(source, name);
-    await mkdir(dirname(file), { recursive: true });
-    await writeFile(file, content);
-  }
-  const read = name => readFile(join(dest, name), "utf8");
-  const config = await readFile(projectPath("exampleSite/hugo.toml"), "utf8");
-  await put("hugo.toml", config);
+  const { put, read, build, config } = await featureSite(t);
   await put("content/posts/plain.md", "---\ntitle: Plain\ndate: 2024-01-01\n---\n## Heading\n");
-  buildSite(base, dest, { source });
+  build(base);
   const plain = await read("posts/plain/index.html");
   assert.doesNotMatch(plain, /rl-article-footer|rl-footer-info|custom.min.js/);
   assert.match(plain, /class="rl-anchor"/);
@@ -82,7 +67,7 @@ ${Object.keys(alerts).map(key => `> [!${key.toUpperCase()}]\n> Body`).join("\n\n
 `);
   await put("content/posts/hidden.md", "---\ntitle: Hidden\nlicense: false\nimage: brand.svg\n---\n## Heading");
   await put("content/posts/remote.md", "---\ntitle: Remote\nimage: https://example.org/image.png\n---\n");
-  buildSite(base, dest, { source });
+  build(base);
   const html = await read("posts/sample/index.html");
   assert.match(html, /id="rl-shell"[\s\S]*<script type="module" src="\/blog\/rhine\/js\/custom\.min\.\w+\.js" integrity="sha256-[^"]+"[\s\S]*slot-head/);
   const css = html.match(/href="\/blog\/(rhine\/css\/rhine[^"]+\.css)" integrity="sha256-/)[1];
@@ -118,22 +103,14 @@ ${Object.keys(alerts).map(key => `> [!${key.toUpperCase()}]\n> Body`).join("\n\n
 });
 
 test("theme search defaults and the optional external manifest work without site configuration", async t => {
-  const work = await temporaryDirectory();
-  t.after(() => work.close());
-  const source = join(work.directory, "source");
-  const dest = join(work.directory, "public");
-  const hooks = join(source, "layouts/_partials/rhine/extend");
-  await mkdir(hooks, { recursive: true });
-  await mkdir(join(source, "content/posts"), { recursive: true });
-  await writeFile(join(source, "hugo.toml"), 'title = "Theme defaults"\n[outputs]\nhome = ["HTML", "ArchiveIndex"]\n');
-  await writeFile(join(source, "content/posts/probe.md"), "---\ntitle: Probe\n---\n## Section\n\nText");
-  await writeFile(join(hooks, "head.html"), '{{ $lib := partial "rhine/external.html" "probe" }}<meta name="probe" content="{{ $lib.version | default "missing" }}">');
-  buildSite(base, dest, { source });
-  const meta = JSON.parse(await readFile(join(dest, "_search/meta.json"), "utf8"));
+  const { put, read, build } = await featureSite(t, 'title = "Theme defaults"\n[outputs]\nhome = ["HTML", "ArchiveIndex"]\n');
+  await put("content/posts/probe.md", "---\ntitle: Probe\n---\n## Section\n\nText");
+  await put("layouts/_partials/rhine/extend/head.html", '{{ $lib := partial "rhine/external.html" "probe" }}<meta name="probe" content="{{ $lib.version | default "missing" }}">');
+  build(base);
+  const meta = JSON.parse(await read("_search/meta.json"));
   assert.ok(meta.lens.length > meta.pages.length);
-  assert.match(await readFile(join(dest, "index.html"), "utf8"), /name="probe" content="missing"/);
-  await mkdir(join(source, "data/rhine"), { recursive: true });
-  await writeFile(join(source, "data/rhine/external.toml"), '[probe]\nversion = "1.2.3"\n');
-  buildSite(base, dest, { source });
-  assert.match(await readFile(join(dest, "index.html"), "utf8"), /name="probe" content="1.2.3"/);
+  assert.match(await read("index.html"), /name="probe" content="missing"/);
+  await put("data/rhine/external.toml", '[probe]\nversion = "1.2.3"\n');
+  build(base);
+  assert.match(await read("index.html"), /name="probe" content="1.2.3"/);
 });

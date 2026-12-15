@@ -18,16 +18,21 @@ toc: true
 
 ### 组件与数据流
 
-```text
-Markdown ──Hugo──→ 完整 HTML 页面
-       └────────→ archive.json / search.json
-                          │
-                      常驻 shell
-                    ┌─────┴─────┐
-                  3D 场景     正文区域
+```mermaid
+flowchart LR
+  MD["Markdown 档案源文件"] -->|"Hugo 0.172 构建"| HTML["完整 HTML 页面"]
+  MD -->|"ArchiveIndex"| ARCH["/archive.json 阵列元数据"]
+  MD -->|"原生分片搜索"| SEARCH["/_search/ 分片索引与元信息"]
+  ARCH --> SHELL["常驻外壳 (Shell)"]
+  SEARCH --> SHELL
+  HTML -->|"PJAX 局部替换"| PROSE["#rl-swap 正文与目录"]
+  SHELL --> SCENE["3D 档案阵列画布"]
 ```
 
-三维场景只理解档案记录、列与选择位置，不直接读取 Markdown。检索读取静态索引，文章正文仍以服务器 HTML 为准。这避免把整站正文再次打包进 JavaScript。
+> [!IMPORTANT]
+> 常驻外壳与静态正文各自独立降级：即便禁用 JavaScript 或浏览器不支持 WebGL，每篇文章的永久链接与完整 HTML 正文依然可直接访问和索引。
+
+三维场景只理解档案记录、列与选择位置，不直接读取 Markdown。检索由 Hugo 0.172 原生生成 `/_search/` 分片索引，文章正文仍以服务器 HTML 为准。这避免把整站正文再次打包进 JavaScript。
 
 ## 导航也是资源生命周期
 
@@ -38,6 +43,9 @@ Markdown ──Hugo──→ 完整 HTML 页面
 5. 非主页按配置停止连续渲染，但保留场景资源。
 
 请求取消不等于渲染完成；新导航应让旧响应失去提交资格。普通下载、外部链接与页面内锚点也不应被同一种路由逻辑粗暴接管。
+
+> [!TIP]
+> 在阅读任意档案时按下 `/` 可随时呼出快捷检索面板；若需要组合标签与分类筛选，也可以直接打开独立检索页并保留当前筛选 URL。
 
 ## 阅读优先的降级路线
 
@@ -56,6 +64,20 @@ Markdown ──Hugo──→ 完整 HTML 页面
 
 ## 参考与归属
 
+{{< quote author="档案终端设计记录" source="关于这座档案馆" url="/about/" >}}
+先保证内容可读与链接稳定，再让三维档案阵列成为进入文字的另一种空间入口。
+{{< /quote >}}
+
 视觉入口来自 LBEILC 的 RhineLabUI，代码与相关可授权资产按 MIT 要求保留归属；这是非官方同人改编，不表示任何权利方背书。渲染基于 [Three.js 文档](https://threejs.org/docs/)所描述的图形接口。
 
 实现原则可继续阅读[Hugo 单一内容模型]({{< ref "/posts/hugo-template-data" >}})与[WebGL 实例化预算]({{< ref "/posts/webgl-instancing" >}})。本档案使用显式文件号，编号不依赖文章的排序位置。
+
+## 主题功能演示索引
+
+- [时间归档]({{< ref "/archives" >}})：按发布年份浏览全站主栏目档案。
+- [全站检索]({{< ref "/search" >}})：基于 Hugo 0.172 原生分片索引与标签、分类筛选器检索正文。
+- [WebGL 实例化预算]({{< ref "/posts/webgl-instancing" >}})：演示 Page Bundle 封面图、响应式正文图、PhotoSwipe 灯箱与 KaTeX 帧预算公式。
+- [线性空间与输出转换]({{< ref "/notes/shader-color-space" >}})：演示 KaTeX 分段公式与警示提示块。
+- [Go 可取消并发流水线]({{< ref "/posts/go-cancellable-pipeline" >}})：演示带文件标题的代码块、长代码折叠开关与信息提示块。
+- [Linux 收包路径定位]({{< ref "/posts/linux-packet-path" >}})：演示目录与正文标题同步的多级编号。
+- [关于这座档案馆]({{< ref "/about" >}})：演示友链卡片列表与单篇关闭许可声明。

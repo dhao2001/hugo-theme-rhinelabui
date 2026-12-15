@@ -1,15 +1,61 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { temporaryDirectory } from "../scripts/runtime/artifacts.mjs";
-import { projectPath } from "../scripts/runtime/paths.mjs";
 import { buildSite, launch, openPage, serve } from "./harness.mjs";
 
-export async function featureSite(t) {
+const baseConfig = String.raw`locale = "zh-CN"
+defaultContentLanguage = "zh"
+title = "Feature tests"
+theme = "hugo-theme-rhinelabui"
+hasCJKLanguage = true
+
+[pagination]
+  pagerSize = 12
+
+[outputs]
+  home = ["HTML", "RSS", "ArchiveIndex"]
+
+[search]
+  enable = true
+  fragments = true
+  facets = ["tags", "categories"]
+
+[markup.highlight]
+  noClasses = false
+  lineNos = false
+[markup.tableOfContents]
+  startLevel = 2
+  endLevel = 3
+[markup.goldmark.parser]
+  wrapStandAloneImageWithinParagraph = false
+[markup.goldmark.extensions.passthrough]
+  enable = true
+  [markup.goldmark.extensions.passthrough.delimiters]
+    block = [["\\[", "\\]"], ["$$", "$$"]]
+    inline = [["\\(", "\\)"]]
+
+[taxonomies]
+  tag = "tags"
+  category = "categories"
+
+[params]
+  mainSections = ["posts", "notes", "projects"]
+
+[[menus.main]]
+  name = "档案"
+  pageRef = "/"
+  weight = 10
+[[menus.main]]
+  name = "标签"
+  pageRef = "/tags"
+  weight = 20
+`;
+
+export async function featureSite(t, config = baseConfig) {
   const work = await temporaryDirectory();
   t.after(() => work.close());
   const source = join(work.directory, "source");
   const dest = join(work.directory, "public");
-  const config = await readFile(projectPath("exampleSite/hugo.toml"), "utf8");
   async function put(path, value) {
     const file = join(source, path);
     await mkdir(dirname(file), { recursive: true });

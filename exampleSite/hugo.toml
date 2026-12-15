@@ -42,18 +42,74 @@ summaryLength = 60
   operator = "JOYCE MOORE"
   antialias = "auto"
 
+[params.rhine.footer]
+  since = 2025
+  copyright = "RHINE LAB ARCHIVES"
+
+[params.rhine.article.license]
+  enabled = true
+  default = "CC BY-NC-SA 4.0"
+
+# 可选 Giscus 评论示例（默认禁用）
+# [params.rhine.comments]
+#   enabled = false
+#   provider = "giscus"
+#   lazy = true
+# [params.rhine.comments.giscus]
+#   repo = "owner/repo"
+#   repoID = ""
+#   category = "Announcements"
+#   categoryID = ""
+#   mapping = "pathname"
+#   strict = "0"
+#   reactionsEnabled = "1"
+#   emitMetadata = "0"
+#   inputPosition = "top"
+#   lightTheme = "light"
+#   darkTheme = "dark_dimmed"
+#   lang = "zh-CN"
+
 [[menus.main]]
   name = "档案"
   pageRef = "/"
   weight = 10
+  [menus.main.params]
+    icon = "archive"
 [[menus.main]]
   name = "标签"
   pageRef = "/tags"
   weight = 20
+  [menus.main.params]
+    icon = "tag"
+[[menus.main]]
+  name = "归档"
+  pageRef = "/archives"
+  weight = 30
+  [menus.main.params]
+    icon = "archive"
+[[menus.main]]
+  name = "检索"
+  pageRef = "/search"
+  weight = 40
+  [menus.main.params]
+    icon = "search"
 [[menus.main]]
   name = "关于"
   pageRef = "/about"
-  weight = 30
+  weight = 50
+
+[[menus.social]]
+  name = "GitHub"
+  url = "https://github.com/LBEILC/RhineLabUI"
+  weight = 10
+  [menus.social.params]
+    icon = "github"
+[[menus.social]]
+  name = "RSS"
+  url = "index.xml"
+  weight = 20
+  [menus.social.params]
+    icon = "rss"
 
 [markup.goldmark.extensions.passthrough]
   enable = true

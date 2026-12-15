@@ -7,6 +7,20 @@ tags: ["Hugo", "WebGL"]
 categories: ["前端图形"]
 clearance: "OPEN"
 toc: true
+license: false
+links:
+  - title: "RhineLabUI"
+    website: "https://github.com/LBEILC/RhineLabUI"
+    category: "原项目"
+    description: "LBEILC 创作的三维档案界面原型，以 MIT 许可证开源。"
+  - title: "Hugo"
+    website: "https://gohugo.io/"
+    category: "构建工具"
+    description: "静态站点生成器，提供内容模型、资源管线与原生分片搜索索引。"
+  - title: "Three.js"
+    website: "https://threejs.org/"
+    category: "WebGL"
+    description: "负责首页三维档案阵列、材质、光照与后处理渲染。"
 ---
 
 ## 先有内容，再有终端
@@ -25,6 +39,7 @@ toc: true
 
 - 首页可按 `←`、`→` 切换列，按 `↑`、`↓` 选择档案，再用 `Enter` 打开。
 - 使用 `/` 打开检索，或直接访问[标签索引]({{< ref "/tags" >}})。
+- 可在[时间归档]({{< ref "/archives" >}})按年份回溯全站记录，或在[独立检索页]({{< ref "/search" >}})组合标签与分类筛选；长文可按需开启目录与正文标题同步多级编号。
 - 收藏保存在当前浏览器本地，不上传账号，也不会自动跨设备同步。
 - 减少动态效果、关闭实时背景或改用列表，不会影响正文内容。
 

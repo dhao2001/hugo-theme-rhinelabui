@@ -7,6 +7,8 @@ tags: ["Linux", "网络", "可观测性"]
 categories: ["系统工程"]
 clearance: "LEVEL 2"
 toc: true
+tocNumbered: true
+numberHeadings: true
 ---
 
 ## 先确定延迟的测量边界
