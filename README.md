@@ -32,6 +32,13 @@ theme = "hugo-theme-rhinelabui"
 [markup.goldmark.parser]
   wrapStandAloneImageWithinParagraph = false   # 独立图片输出为 <figure>
 
+# 如需数学公式（KaTeX），另启 Goldmark passthrough：
+[markup.goldmark.extensions.passthrough]
+  enable = true
+  [markup.goldmark.extensions.passthrough.delimiters]
+    block = [["\\[", "\\]"], ["$$", "$$"]]
+    inline = [["\\(", "\\)"]]
+
 [params]
   mainSections = ["posts", "notes"]            # 映射为阵列中的列
 ```
@@ -56,13 +63,23 @@ theme = "hugo-theme-rhinelabui"
 | `toc.enable` | `true` | 文章页显示目录 |
 | `toc.numbered` | `false` | 目录项启用多级编号（如 `1.2.3.`） |
 | `toc.numberHeadings` | `false` | 正文标题同步显示多级编号（目录关闭时同样生效） |
-| `footer.show*` | 全部 `true` | 分别控制底部 HUD 的 `showSession`、`showOperator`、`showClock`、`showReinitialize`、`showPoweredBy` |
+| `footer.show*` | 全部 `true` | 分别控制底部 HUD 的 `showSocial`、`showSession`、`showOperator`、`showClock`、`showReinitialize`、`showPoweredBy` |
 | `footer.since` / `copyright` | `0` / `""` | 底部 HUD 版权年份与文字（`copyright` 留空时回退 `site.Copyright`） |
 | `footer.customText` / `links` | `""` / `[]` | 底部 HUD 自定义短文本与链接数组（`[{ name, url }]`，适合放备案号） |
+| `article.cover` | `true` | 文章详情页顶部是否显示封面图（单篇 `cover: false` 可关闭） |
 | `article.readingTime` / `wordCount` / `headingAnchor` | 全部 `true` | 文章页阅读时间、字数与标题锚点开关（单篇 front matter 可覆盖） |
 | `article.footerText` | `""` | 文章底部页脚自定义说明文字 |
 | `article.license.enabled` / `default` | `false` / `""` | 文章底部许可声明开关与默认文本 |
 | `icons.favicon` / `appleTouch` | `""` | 站点图标路径（支持 `assets/`、`static/` 与外部 URL） |
+| `images.responsive` / `widths` / `autoOrient` | `true` / `[480,800,1200,1600]` / `false` | 正文与封面响应式缩放尺寸及 EXIF 方向修正 |
+| `gallery.lightbox` | `true` | 点击正文独立图片按需加载 PhotoSwipe 灯箱 |
+| `math.enabled` / `renderTOC` | `false` / `true` | KaTeX 数学公式全站开关及是否同时渲染目录中的公式 |
+| `mermaid.*` | `enabled = true` | Mermaid 流程图视口懒渲染、`lightTheme` / `darkTheme`、`securityLevel` 与透明背景 |
+| `code.*` | `copy = true`、`collapse = false` | 代码块复制、语言名显示、自动换行与长代码自动折叠（默认阈值 `collapseAfter = 30` 行） |
+| `related.enabled` / `limit` | `true` / `4` | 文章末尾相关推荐（基于 Hugo 原生 Related） |
+| `rss.*` | `fullContent = false` | 自定义 RSS：`fullContent`、`includeCover`、`mainSectionsOnly`（篇数沿用 `services.rss.limit`） |
+| `dateFormat.published` / `updated` | `"2006-01-02"` | 发布与更新日期格式，支持 Hugo 本地化预设（如 `:date_medium`） |
+| `comments.enabled` / `provider` / `lazy` | `false` / `"giscus"` / `true` | 评论系统总开关（默认彻底禁用）、提供商与视口懒加载；Giscus 参数位于 `comments.giscus.*` |
 
 画质、帧率、玻璃透射、抗锯齿与完整效果均可在设置弹窗中调整并本地保存，优先级高于站点配置。`auto` 画质在首次访问开场期间完成后台测量并按显卡缓存；主页静置 2 秒后帧率自动降至约 30 fps。更多渲染与加载细节见 `docs/DESIGN.md`。
 
@@ -90,7 +107,10 @@ categories: [系统编程]
 tags: [go, concurrency]
 clearance: "LEVEL 2"                # 权限标签，默认 LEVEL 1
 fileNumber: "X-099"                 # 可选，覆盖展示用档案编号
-image: "cover.webp"                 # 可选，生成 OG / Twitter 分享预览图
+image: "cover.webp"                 # 可选，文章顶部封面与 OG / RSS 配图
+imageAlt: "系统架构图"              # 可选，封面替代文本
+imageCaption: "图 1：渲染管线"      # 可选，封面图注
+cover: true                         # 覆盖 article.cover
 canonicalUrl: ""                    # 可选，覆盖默认 canonical 链接
 robots: ""                          # 可选，如 "noindex, nofollow"
 toc: true                           # 覆盖 toc.enable
@@ -99,6 +119,9 @@ numberHeadings: true                # 覆盖 toc.numberHeadings
 readingTime: true                   # 覆盖 article.readingTime
 wordCount: true                     # 覆盖 article.wordCount
 headingAnchor: true                 # 覆盖 article.headingAnchor
+math: true                          # 覆盖 math.enabled
+related: true                       # 覆盖 related.enabled
+comments: false                     # 覆盖 comments.enabled（独立页设为 true 也可开启）
 license: "CC BY-NC-SA 4.0"          # 覆盖默认许可，设为 false 可单篇关闭
 ```
 
@@ -107,14 +130,25 @@ license: "CC BY-NC-SA 4.0"          # 覆盖默认许可，设为 false 可单�
 正文内置以下 Markdown 扩展与短代码：
 
 - **GitHub Alerts**：支持 `> [!NOTE]`、`[!TIP]`、`[!IMPORTANT]`、`[!WARNING]`、`[!CAUTION]` 五种提示块，同时保留 `{{< notice type="warn" title="…" >}}` 短代码。
-- **引文**：`{{< quote author="…" source="…" url="…" >}}…{{< /quote >}}`。
+- **引文与视频**：`{{< quote author="…" source="…" url="…" >}}…{{< /quote >}}`、`{{< video src="demo.mp4" poster="poster.jpg" >}}`、`{{< youtube id="…" >}}`（遵守 Hugo YouTube 隐私配置）、`{{< bilibili bvid="BV…" page="1" >}}`。
+- **代码块属性**：围栏支持 `{title="main.go" collapse=true wrap=true copy=false}`，长代码折叠使用原生 `<details>` 保证无 JS 可展开。
+- **数学公式与流程图**：启用 `math` 后支持 `$$…$$`、`\[…\]`、`\(...\)`；`mermaid` 代码块在接近视口时懒渲染并随深浅主题重绘，点击可放大查看。
+
+## 专题页、菜单与多语言
+
+- **年度归档页**：创建 `layout: "archives"` 页面即可按年份展示时间轴档案列表。
+- **独立搜索页**：创建 `layout: "search"` 页面即可使用全宽检索界面（支持 `?q=` URL 参数与标签/分类筛选），404 页面同时提供快捷检索入口。
+- **友链**：在任意页面 Front Matter 写入 `links` 数组（`title`、`website`、`description`、`image`）即可渲染友链卡片。
+- **图标与社交菜单**：内置线性 SVG 图标位于 `assets/rhine/icons/`（站点可放同名文件覆盖或新增）；`menus.main` 支持 `params.icon` 与 `params.newTab`，`menus.social` 默认显示在底部 HUD。
+- **多语言**：配置多语言站点后，顶栏自动显示语言切换器，文章元信息展示译文链接，并按语言设置 `dir` 属性。
 
 ## 主题扩展
 
-站点无需修改主题源码即可通过以下位置扩展样式、脚本与模板：
+站点无需修改主题源码即可通过以下位置扩展样式、脚本与资源：
 
 - **模板插槽**：在站点目录创建同名文件覆盖 `layouts/_partials/rhine/extend/{head,footer,article-before,article-after}.html`。
 - **自定义样式与脚本**：放置 `assets/rhine/css/custom.css`（自动并入主样式表压缩并加指纹）与 `assets/rhine/js/custom.js`（作为 ES Module 加载）。
+- **外部库自托管**：PhotoSwipe、KaTeX、Mermaid 与 Giscus 的脚本/样式地址集中声明在 `data/rhine/external.toml`，站点可覆盖同名数据文件指向自托管资源。
 - **前端扩展 API**：`custom.js` 可通过 `window.Rhine` 注册随 PJAX 切页自动挂载与清理的功能（`registerFeature`）、按需加载脚本/样式/模块（`loadScript` / `loadStyle` / `loadModule`）、接入浮层栈（`pushOverlay`）以及订阅 `rl:themechange` / `rl:navigate` / `rl:beforeswap` 事件。
 
 ## 键盘
