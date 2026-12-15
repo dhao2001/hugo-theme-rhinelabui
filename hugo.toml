@@ -3,7 +3,7 @@
 
 [module.hugoVersion]
   extended = false
-  min = "0.158.0"
+  min = "0.172.0"
 
 [outputFormats.ArchiveIndex]
   mediaType = "application/json"
@@ -11,11 +11,10 @@
   isPlainText = true
   notAlternative = true
 
-[outputFormats.SearchIndex]
-  mediaType = "application/json"
-  baseName = "search"
-  isPlainText = true
-  notAlternative = true
+[search]
+  enable = true
+  fragments = true
+  facets = ["tags", "categories"]
 
 [params.rhine]
   # "dark" | "light" | "auto" (follows prefers-color-scheme)
@@ -50,3 +49,28 @@
   system = "ANALYSIS"
   systemMark = "OS"
   poweredBy = "RHINE LAB"
+
+[params.rhine.footer]
+  showSession = true
+  showOperator = true
+  showClock = true
+  showReinitialize = true
+  showPoweredBy = true
+  since = 0
+  copyright = ""
+  customText = ""
+  links = []
+
+[params.rhine.article]
+  readingTime = true
+  wordCount = true
+  headingAnchor = true
+  footerText = ""
+
+[params.rhine.article.license]
+  enabled = false
+  default = ""
+
+[params.rhine.icons]
+  favicon = ""
+  appleTouch = ""

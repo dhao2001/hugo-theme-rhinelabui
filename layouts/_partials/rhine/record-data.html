@@ -1,0 +1,8 @@
+{{- return (dict
+  "path" .Path "url" .RelPermalink
+  "title" .Title "subtitle" (.Params.subtitle | default "")
+  "summary" (.Summary | plainify | htmlUnescape)
+  "date" (cond .Date.IsZero "" (.Date.Format "2006-01-02")) "dateISO" (.Date.Format "2006-01-02T15:04:05Z07:00")
+  "readingTime" .ReadingTime "tags" (.Params.tags | default slice)
+  "clearance" (.Params.clearance | default "LEVEL 1")
+) -}}

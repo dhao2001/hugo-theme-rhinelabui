@@ -1,30 +1,13 @@
-{{- $page := . -}}
 {{- $data := partialCached "rhine/archive-data.html" . site.Language.Lang -}}
-{{- $records := $data.records -}}
-{{- if reflect.IsMap . -}}
-  {{- $page = .Page -}}
-  {{- if isset . "records" -}}{{- $records = .records -}}{{- end -}}
-{{- else if not .IsHome -}}
-  {{- $urls := slice -}}{{- range .RegularPagesRecursive -}}{{- $urls = $urls | append .RelPermalink -}}{{- end -}}
-  {{- $records = where $records "url" "in" $urls -}}
-{{- end -}}
 <div class="rl-record-groups">
 {{- range $ci, $column := $data.columns -}}
-  {{- $group := where $records "column" $ci -}}
+  {{- $group := where $data.records "column" $ci -}}
   {{- with $group -}}
   <section class="rl-record-group" aria-label="{{ $column.name }}">
     <header class="rl-group-head"><a href="{{ $column.url }}">{{ $column.name }}</a><span>COLUMN {{ printf "%02d" (add $ci 1) }} / {{ printf "%02d" (len $data.columns) }}</span></header>
-    <ol class="rl-record-list">
-    {{- range . -}}
-      <li><a class="rl-record" href="{{ .url }}" data-rl-id="{{ .id }}">
-        <span class="rl-record-number">{{ .id }}</span>
-        <span class="rl-record-body"><strong>{{ .title }}</strong>{{ with .subtitle }}<small>{{ . }}</small>{{ end }}<span class="rl-record-summary">{{ .summary | truncate 130 }}</span></span>
-        <span class="rl-record-meta"><time datetime="{{ .dateISO }}">{{ .date }}</time><span>{{ .clearance }}</span></span><span class="rl-record-arrow" aria-hidden="true">↗</span>
-      </a></li>
-    {{- end -}}
-    </ol>
+    {{ partial "rhine/record-items.html" . }}
   </section>
   {{- end -}}
 {{- end -}}
-{{- if not $records -}}<p class="rl-empty">{{ i18n "noRecords" }}</p>{{- end -}}
+{{- if not $data.records -}}<p class="rl-empty">{{ i18n "noRecords" }}</p>{{- end -}}
 </div>

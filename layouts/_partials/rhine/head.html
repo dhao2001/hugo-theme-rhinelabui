@@ -1,23 +1,75 @@
 {{- $title := site.Title -}}
 {{- if not .IsHome -}}{{- $title = printf "%s · %s" .Title site.Title -}}{{- end -}}
 {{- $description := .Description | default (.Summary | plainify | htmlUnescape) | default site.Params.description -}}
+{{- $canonical := .Permalink -}}
+{{- with .Params.canonicalUrl }}{{ $canonical = absURL . }}{{ end -}}
+{{- $isPost := eq (partial "rhine/kind.html" .) "post" -}}
+{{- $image := "" -}}
+{{- if .IsPage -}}
+  {{- with .Params.image -}}
+    {{- $path := strings.TrimPrefix "/" . -}}
+    {{- if (urls.Parse .).IsAbs -}}
+      {{- $image = . -}}
+    {{- else if hasPrefix . "//" -}}
+      {{- $image = printf "%s:%s" ((urls.Parse site.BaseURL).Scheme | default "https") . -}}
+    {{- else -}}
+      {{- with or ($.Resources.Get $path) (resources.Get $path) -}}
+        {{- $image = .Permalink -}}
+      {{- else -}}
+        {{- $image = absURL $path -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
 <title>{{ $title }}</title>
-<meta name="description" content="{{ $description }}">
-<link rel="canonical" href="{{ .Permalink }}">
-<meta property="og:title" content="{{ $title }}">
-<meta property="og:description" content="{{ $description }}">
-<meta property="og:url" content="{{ .Permalink }}">
-<meta property="og:site_name" content="{{ site.Title }}">
-<meta property="og:type" content="{{ if eq (partial "rhine/kind.html" .) "post" }}article{{ else }}website{{ end }}">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="{{ $title }}">
-<meta name="twitter:description" content="{{ $description }}">
-{{ with .OutputFormats.Get "RSS" }}<link rel="alternate" type="application/rss+xml" title="{{ site.Title }}" href="{{ .RelPermalink }}">{{ else }}{{ with site.Home.OutputFormats.Get "RSS" }}<link rel="alternate" type="application/rss+xml" title="{{ site.Title }}" href="{{ .RelPermalink }}">{{ end }}{{ end }}
+<meta name="description" content="{{ $description }}" data-rl-page-head>
+<link rel="canonical" href="{{ $canonical }}" data-rl-page-head>
+{{ with .Params.robots }}<meta name="robots" content="{{ . }}" data-rl-page-head>{{ end }}
+<meta property="og:title" content="{{ $title }}" data-rl-page-head>
+<meta property="og:description" content="{{ $description }}" data-rl-page-head>
+<meta property="og:url" content="{{ $canonical }}" data-rl-page-head>
+<meta property="og:site_name" content="{{ site.Title }}" data-rl-page-head>
+<meta property="og:locale" content="{{ replace (site.Language.Locale | default site.Language.Lang) "-" "_" }}" data-rl-page-head>
+<meta property="og:type" content="{{ if $isPost }}article{{ else }}website{{ end }}" data-rl-page-head>
+{{ if $isPost }}
+  {{ with .PublishDate }}<meta property="article:published_time" content="{{ .Format "2006-01-02T15:04:05Z07:00" }}" data-rl-page-head>{{ end }}
+  {{ with .Lastmod }}<meta property="article:modified_time" content="{{ .Format "2006-01-02T15:04:05Z07:00" }}" data-rl-page-head>{{ end }}
+  <meta property="article:section" content="{{ .CurrentSection.LinkTitle }}" data-rl-page-head>
+  {{ range .GetTerms "tags" }}<meta property="article:tag" content="{{ .LinkTitle }}" data-rl-page-head>{{ end }}
+{{ end }}
+{{ with $image }}
+  <meta property="og:image" content="{{ . }}" data-rl-page-head>
+  <meta name="twitter:image" content="{{ . }}" data-rl-page-head>
+{{ end }}
+<meta name="twitter:card" content="{{ if $image }}summary_large_image{{ else }}summary{{ end }}" data-rl-page-head>
+<meta name="twitter:title" content="{{ $title }}" data-rl-page-head>
+<meta name="twitter:description" content="{{ $description }}" data-rl-page-head>
+{{ with or (.OutputFormats.Get "RSS") (site.Home.OutputFormats.Get "RSS") }}
+  <link rel="alternate" type="application/rss+xml" title="{{ site.Title }}" href="{{ .RelPermalink }}" data-rl-page-head>
+{{ end }}
+{{ if .IsTranslated }}{{ range .AllTranslations }}
+  <link rel="alternate" hreflang="{{ .Language.Locale | default .Language.Lang }}" href="{{ .Permalink }}" data-rl-page-head>
+{{ end }}{{ end }}
+{{ range $rel, $path := dict "icon" site.Params.rhine.icons.favicon "apple-touch-icon" site.Params.rhine.icons.appleTouch }}
+  {{ with $path }}
+    {{ $url := . }}
+    {{ if not (or (urls.Parse .).IsAbs (hasPrefix . "//")) }}
+      {{ $path = strings.TrimPrefix "/" . }}
+      {{ with resources.Get $path }}{{ $url = .RelPermalink }}{{ else }}{{ $url = relURL $path }}{{ end }}
+    {{ end }}
+    <link rel="{{ $rel }}" href="{{ $url }}">
+  {{ end }}
+{{ end }}
 {{ with site.Params.rhine.fontCSS }}<link rel="stylesheet" href="{{ . | relURL }}">{{ end }}
-  {{ partial "rhine/config.html" . }}
+{{ partial "rhine/config.html" . }}
 {{ with resources.Get "rhine/js/preflight.js" }}<script>{{ .Content | safeJS }}</script>{{ end }}
 {{ partial "rhine/styles.html" . }}
 {{ with resources.Get "rhine/js/shell.js" }}
   {{ $script := . }}{{ if hugo.IsProduction }}{{ $script = $script | minify }}{{ end }}{{ $script = $script | fingerprint }}
+  <script type="module" id="rl-shell" src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}" crossorigin="anonymous"></script>
+{{ end }}
+{{ with resources.Get "rhine/js/custom.js" }}
+  {{ $script := . | minify | fingerprint }}
   <script type="module" src="{{ $script.RelPermalink }}" integrity="{{ $script.Data.Integrity }}" crossorigin="anonymous"></script>
 {{ end }}
+{{ partial "rhine/extend/head.html" . }}

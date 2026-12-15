@@ -36,3 +36,7 @@ html:not([data-rl-kind="home"]) #rl-hud-bottom::before { content: ""; position: 
 [data-rl-kind="home"] .rl-nav { margin-top: 2px; }
 [data-rl-kind="home"] .rl-tools { margin-top: -3px; }
 [data-rl-kind="home"] .rl-powered { position: fixed; right: var(--rl-edge); bottom: var(--rl-powered-bottom); font-size: 14px; line-height: var(--rl-powered-height); }
+.rl-footer-info { display: flex; align-items: center; gap: 14px; min-width: 0; margin-inline: auto; overflow-x: auto; white-space: nowrap; pointer-events: auto; scrollbar-width: none; }
+.rl-footer-info + .rl-operator { margin-left: 0; }
+.rl-footer-info a { text-decoration: underline; text-underline-offset: .2em; }
+.rl-footer-info a:hover { color: var(--rl-accent); }

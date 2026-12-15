@@ -5,8 +5,7 @@
   <header class="rl-list-head"><p class="rl-eyebrow">{{ if ge $column 0 }}COLUMN {{ printf "%02d" (add $column 1) }} / {{ printf "%02d" (len $data.columns) }}{{ else }}{{ i18n "archive" }} / {{ i18n "section" }}{{ end }}</p><h1>{{ .Title }}</h1>{{ with .Description }}<p>{{ . }}</p>{{ end }}</header>
   {{ with .Content }}<div class="rl-prose rl-list-intro">{{ . }}</div>{{ end }}
   {{ $pager := .Paginate .RegularPagesRecursive.ByDate.Reverse }}
-  {{ $urls := slice }}{{ range $pager.Pages }}{{ $urls = $urls | append .RelPermalink }}{{ end }}
-  {{ partial "rhine/record-list.html" (dict "Page" . "records" (where $data.records "url" "in" $urls)) }}
+  {{ partial "rhine/page-list.html" (dict "pages" $pager.Pages "byPage" $data.byPage) }}
   {{ partial "rhine/pagination.html" $pager }}
 </section>
 {{ end }}

@@ -1,5 +1,22 @@
-<span class="rl-session"><i aria-hidden="true"></i> SESSION AUTHORIZED</span>
-<span class="rl-operator">{{ site.Params.rhine.operator | default "JOYCE MOORE" }}</span>
-<time class="rl-clock" aria-label="{{ i18n "localTime" }}">--:--:--</time>
-<a class="rl-reinit" data-rl-action="reinit" href="{{ site.Home.RelPermalink }}">REINITIALIZE ↗</a>
-<span class="rl-powered">POWERED BY <b>{{ site.Params.rhine.brand.poweredBy | default "RHINE LAB" }}</b><i aria-hidden="true"></i></span>
+{{- $footer := site.Params.rhine.footer -}}
+{{- $year := now.Year -}}
+{{- $since := int $footer.since -}}
+{{- $copyright := $footer.copyright | default site.Copyright -}}
+{{- $showYear := and (gt $since 0) (le $since $year) -}}
+{{ if $footer.showSession }}<span class="rl-session"><i aria-hidden="true"></i> SESSION AUTHORIZED</span>{{ end }}
+{{ if or $showYear $copyright $footer.customText $footer.links }}
+<div class="rl-footer-info">
+  {{ if or $showYear $copyright }}
+    <span><span class="rl-sr-only">{{ i18n "copyright" }}</span>© {{ if $showYear }}{{ if lt $since $year }}{{ $since }}–{{ end }}{{ $year }} {{ end }}{{ $copyright }}</span>
+  {{ end }}
+  {{ with $footer.customText }}<span>{{ . }}</span>{{ end }}
+  {{ range $footer.links }}
+    {{ $external := or (urls.Parse .url).IsAbs (hasPrefix .url "//") }}
+    <a href="{{ if $external }}{{ .url }}{{ else }}{{ strings.TrimPrefix "/" .url | relURL }}{{ end }}"{{ if $external }} target="_blank" rel="noopener"{{ end }}>{{ .name }}</a>
+  {{ end }}
+</div>
+{{ end }}
+{{ if $footer.showOperator }}<span class="rl-operator">{{ site.Params.rhine.operator | default "JOYCE MOORE" }}</span>{{ end }}
+{{ if $footer.showClock }}<time class="rl-clock" aria-label="{{ i18n "localTime" }}">--:--:--</time>{{ end }}
+{{ if $footer.showReinitialize }}<a class="rl-reinit" data-rl-action="reinit" href="{{ site.Home.RelPermalink }}">REINITIALIZE ↗</a>{{ end }}
+{{ if $footer.showPoweredBy }}<span class="rl-powered">POWERED BY <b>{{ site.Params.rhine.brand.poweredBy | default "RHINE LAB" }}</b><i aria-hidden="true"></i></span>{{ end }}

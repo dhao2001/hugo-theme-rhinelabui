@@ -11,7 +11,7 @@ export class Router {
   private revision = 0;
   private entry: Entry;
   private currentURL = location.href;
-  private scriptURL = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
+  private scriptURL = document.querySelector<HTMLScriptElement>('script#rl-shell[src]')?.src;
   private requestedURL?: string;
   constructor(private settings: Settings) {
     this.entry = history.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: scrollX, y: scrollY } };
@@ -80,6 +80,16 @@ export class Router {
     if (this.cache.size > 16) this.cache.delete(this.cache.keys().next().value!);
     return request;
   }
+  updateQuery(changes: Record<string, string | null>) {
+    const url = new URL(location.href);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) url.searchParams.delete(key);
+      else url.searchParams.set(key, value);
+    }
+    history.replaceState({ ...history.state, rl: this.entry }, "", url);
+    this.currentURL = url.href;
+  }
+
   async navigate(href: string, restore?: Entry) {
     href = new URL(href, location.href).href;
     const revision = ++this.revision;
@@ -97,7 +107,8 @@ export class Router {
       const page = new DOMParser().parseFromString(source, "text/html");
       const next = page.querySelector<HTMLElement>("#rl-swap");
       const current = document.querySelector<HTMLElement>("#rl-swap");
-      const script = page.querySelector<HTMLScriptElement>('script[type="module"][src]');
+      const script = page.querySelector<HTMLScriptElement>('script#rl-shell[src]');
+      if (page.documentElement.lang !== document.documentElement.lang) throw new Error("Language changed");
       if (!next || !current || !script || new URL(script.getAttribute("src")!, href).href !== this.scriptURL) throw new Error("Shell changed");
       document.documentElement.classList.add("rl-swapping");
       if (!this.settings.reduced) await document.documentElement.animate([], { duration: 180 }).finished;
@@ -109,14 +120,13 @@ export class Router {
       } else this.entry = restore;
       this.currentURL = location.href;
       document.title = page.title;
-      for (const selector of ['meta[name="description"]', 'link[rel="canonical"]', 'meta[property^="og:"]', 'meta[name^="twitter:"]']) {
-        document.head.querySelectorAll(selector).forEach(node => node.remove());
-        page.head.querySelectorAll(selector).forEach(node => document.head.append(document.importNode(node, true)));
-      }
-      // The header persists across swaps; take each menu link's current state from the fetched page's nav.
-      const nextLinks = page.querySelectorAll(".rl-nav a");
-      document.querySelectorAll(".rl-nav a").forEach((link, index) => {
-        const state = nextLinks[index]?.getAttribute("aria-current");
+      document.head.querySelectorAll("[data-rl-page-head]").forEach(node => node.remove());
+      page.head.querySelectorAll("[data-rl-page-head]").forEach(node => document.head.append(document.importNode(node, true)));
+
+      const states = new Map([...page.querySelectorAll("a[data-rl-menu-id]")].map(link =>
+        [link.getAttribute("data-rl-menu-id"), link.getAttribute("aria-current")]));
+      document.querySelectorAll("a[data-rl-menu-id]").forEach(link => {
+        const state = states.get(link.getAttribute("data-rl-menu-id"));
         if (state) link.setAttribute("aria-current", state); else link.removeAttribute("aria-current");
       });
       current.replaceWith(document.importNode(next, true));

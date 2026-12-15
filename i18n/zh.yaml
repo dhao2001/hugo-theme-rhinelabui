@@ -53,7 +53,7 @@ warn:
 danger:
   other: "警告"
 searchPlaceholder:
-  other: "检索标题、文件编号、标签或正文…"
+  other: "检索标题或正文…"
 close:
   other: "关闭"
 loading:
@@ -124,3 +124,23 @@ antialias4x:
   other: "4× MSAA"
 antialias2x:
   other: "2× MSAA"
+searchDisabled:
+  other: "本站未启用检索。"
+documentCode:
+  other: "DOC"
+note:
+  other: "备注"
+tip:
+  other: "提示"
+important:
+  other: "重要"
+warning:
+  other: "警告"
+caution:
+  other: "注意"
+license:
+  other: "许可协议"
+copyright:
+  other: "版权"
+categories:
+  other: "分类"

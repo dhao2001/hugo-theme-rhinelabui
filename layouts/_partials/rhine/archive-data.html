@@ -24,9 +24,10 @@
     {{- $columns = $columns | append (dict "key" .page.Path "name" .page.Title "url" .page.RelPermalink "count" (len .pages)) -}}
     {{- range $row, $page := .pages.ByDate.Reverse -}}
       {{- $id := index $ids $page.RelPermalink -}}
-      {{- $records = $records | append (dict "id" $id "column" $column "row" $row "title" $page.Title "subtitle" ($page.Params.subtitle | default "") "summary" ($page.Summary | plainify | htmlUnescape) "date" ($page.Date.Format "2006-01-02") "dateISO" ($page.Date.Format "2006-01-02T15:04:05Z07:00") "readingTime" $page.ReadingTime "tags" ($page.Params.tags | default slice) "clearance" ($page.Params.clearance | default "LEVEL 1") "url" $page.RelPermalink) -}}
+      {{- $record := merge (partial "rhine/record-data.html" $page) (dict "id" $id "column" $column "row" $row) -}}
+      {{- $records = $records | append $record -}}
       {{- if not (isset $byPage $page.RelPermalink) -}}
-        {{- $byPage = merge $byPage (dict $page.RelPermalink (dict "id" $id "column" $column "row" $row)) -}}
+        {{- $byPage = merge $byPage (dict $page.RelPermalink $record) -}}
       {{- end -}}
     {{- end -}}
   {{- end -}}

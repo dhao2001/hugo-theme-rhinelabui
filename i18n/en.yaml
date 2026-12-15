@@ -53,7 +53,7 @@ warn:
 danger:
   other: "WARNING"
 searchPlaceholder:
-  other: "Search title, file number, tags, or content…"
+  other: "Search titles or content…"
 close:
   other: "Close"
 loading:
@@ -124,3 +124,23 @@ antialias4x:
   other: "4× MSAA"
 antialias2x:
   other: "2× MSAA"
+searchDisabled:
+  other: "Search is disabled on this site."
+documentCode:
+  other: "DOC"
+note:
+  other: "Note"
+tip:
+  other: "Tip"
+important:
+  other: "Important"
+warning:
+  other: "Warning"
+caution:
+  other: "Caution"
+license:
+  other: "License"
+copyright:
+  other: "Copyright"
+categories:
+  other: "Categories"

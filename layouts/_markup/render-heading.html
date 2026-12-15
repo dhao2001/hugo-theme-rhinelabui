@@ -1,1 +1,1 @@
-<h{{ .Level }} id="{{ .Anchor }}"{{ with .Attributes.class }} class="{{ . }}"{{ end }}>{{ .Text | safeHTML }} <a class="rl-anchor" href="#{{ .Anchor }}" aria-label="{{ i18n "headingLink" }}: {{ .PlainText }}">#</a></h{{ .Level }}>
+<h{{ .Level }} id="{{ .Anchor }}"{{ with .Attributes.class }} class="{{ . }}"{{ end }}>{{ .Text | safeHTML }}{{ if partial "rhine/article-option.html" (dict "page" .Page "key" "headinganchor") }} <a class="rl-anchor" href="#{{ .Anchor }}" aria-label="{{ i18n "headingLink" }}: {{ .PlainText }}"></a>{{ end }}</h{{ .Level }}>

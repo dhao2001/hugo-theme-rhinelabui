@@ -6,6 +6,29 @@ import { SceneManager } from "./scene";
 import { Modals } from "./modals";
 import { Reader } from "./reader";
 import { Scrollbar, currentScrollElement } from "./scrollbar";
+import { PageLifecycle } from "./lifecycle";
+import { resources } from "./resources";
+import { overlays } from "./overlays";
+
+function extensions(settings: Settings, router: Router, archive: Archive) {
+  const getTheme = (): "dark" | "light" => settings.dark ? "dark" : "light";
+  const lifecycle = new PageLifecycle(getTheme);
+  lifecycle.registerFeature(new Reader(settings, archive));
+  return {
+    registerFeature: lifecycle.registerFeature.bind(lifecycle),
+    loadScript: resources.loadScript.bind(resources),
+    loadStyle: resources.loadStyle.bind(resources),
+    loadModule: resources.loadModule.bind(resources),
+    pushOverlay: overlays.push.bind(overlays),
+    getTheme,
+    navigate: (url: string) => router.navigate(url),
+    updateQuery: router.updateQuery.bind(router),
+  };
+}
+
+declare global {
+  interface Window { Rhine: ReturnType<typeof extensions> }
+}
 
 const configNode = document.querySelector("#rl-config");
 if (configNode?.textContent) {
@@ -17,7 +40,7 @@ if (configNode?.textContent) {
     const router = new Router(settings);
     const scene = new SceneManager(settings, archive);
     const modals = new Modals(settings, archive, scene);
-    const reader = new Reader(settings, archive);
+    window.Rhine = extensions(settings, router, archive);
     const html = document.documentElement;
     const header = document.querySelector<HTMLElement>("#rl-hud-top");
     if (header) {
@@ -43,7 +66,7 @@ if (configNode?.textContent) {
     modals.onReplay = () => { if (kind() === "home") void scene.start(true); };
     settings.onChange = () => { scene.updateSettings(); modals.updateSettings(); archive.render(); };
     const arrived = () => {
-      settings.applyView(); archive.render(); archive.syncArticle(); reader.mount();
+      settings.applyView(); archive.render(); archive.syncArticle();
       void scene.start();
     };
     document.addEventListener("rl:navigate", arrived);
@@ -57,8 +80,8 @@ if (configNode?.textContent) {
       if (action === "open" && archive.current && kind() === "home") { event.preventDefault(); open(); return; }
       if (action === "search" || action === "saved" || action === "settings") { event.preventDefault(); void modals.open(action); return; }
       if (action === "save") {
-        const id = target.closest<HTMLElement>("[data-rl-id]")?.dataset.rlId;
-        if (id) { event.preventDefault(); archive.toggleSaved(id); } return;
+        const path = target.dataset.rlPath;
+        if (path) { event.preventDefault(); archive.toggleSaved(path); } return;
       }
       if (action === "reinit") {
         event.preventDefault();
@@ -66,7 +89,7 @@ if (configNode?.textContent) {
         else void router.navigate(config.homeURL).then(() => { if (kind() === "home") void scene.start(true); });
         return;
       }
-      if (kind() !== "home" || modals.opened) return;
+      if (kind() !== "home" || overlays.opened) return;
       if (action === "prev") { event.preventDefault(); archive.stepFile(-1); }
       if (action === "next") { event.preventDefault(); archive.stepFile(1); }
       if (action === "column-prev") { event.preventDefault(); archive.stepColumn(-1); }
@@ -75,7 +98,7 @@ if (configNode?.textContent) {
       if (target.dataset.rlRow !== undefined) { event.preventDefault(); archive.select({ column: archive.selection.column, row: Number(target.dataset.rlRow) }); }
     }, true);
     document.addEventListener("keydown", event => {
-      if (event.defaultPrevented || html.classList.contains("rl-booting") || modals.opened || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (event.defaultPrevented || html.classList.contains("rl-booting") || overlays.opened || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       const target = event.target as HTMLElement;
       if (target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]')) return;
       if (event.key === "/") { event.preventDefault(); void modals.open("search"); return; }

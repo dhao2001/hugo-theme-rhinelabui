@@ -11,7 +11,9 @@ export interface ArchiveColumn {
 
 /** One archive card (a regular page). Records are sorted by column order, then date desc. */
 export interface ArchiveRecord {
-  /** Stable file number, e.g. "X-001" (assigned by date ascending, or front matter `fileNumber`). */
+  /** Hugo page path used for saved archives, independent of deployment URL. */
+  path: string;
+  /** Display file number, e.g. "X-001" (assigned by date ascending, or front matter `fileNumber`). */
   id: string;
   /** Index into ArchiveIndex.columns. */
   column: number;
@@ -33,20 +35,6 @@ export interface ArchiveIndex {
   site: { title: string; baseURL: string };
   columns: ArchiveColumn[];
   records: ArchiveRecord[];
-}
-
-/** Shape of each entry of /search.json (Hugo output format `SearchIndex`). */
-export interface SearchEntry {
-  id: string;
-  url: string;
-  title: string;
-  subtitle: string;
-  column: string;
-  tags: string[];
-  date: string;
-  summary: string;
-  /** Plain text, truncated by the template. */
-  text: string;
 }
 
 /** Value of `data-rl-kind` on #rl-swap. */
@@ -174,6 +162,7 @@ export type RunBoot = (options: BootOptions) => BootHandle;
 
 /** Custom events dispatched on `document` by the shell. */
 export interface ShellEventMap {
+  "rl:themechange": CustomEvent<{ theme: "dark" | "light" }>;
   /** After #rl-swap was replaced (also fired once on first load). */
   "rl:navigate": CustomEvent<{ url: string; kind: PageKind }>;
   /** Before #rl-swap is replaced; listeners should release page-scoped resources. */

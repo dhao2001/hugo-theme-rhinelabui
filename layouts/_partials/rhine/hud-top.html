@@ -6,7 +6,7 @@
 </a>
 <nav class="rl-nav" aria-label="{{ i18n "mainNavigation" }}">
   {{- $page := . -}}{{- range site.Menus.main -}}
-    <a href="{{ .URL | relURL }}"{{ if or ($page.IsMenuCurrent "main" .) ($page.HasMenuCurrent "main" .) }} aria-current="page"{{ end }}>{{ .Name }}</a>
+    <a data-rl-menu-id="{{ .Identifier | default .Name }}" href="{{ .URL | relURL }}"{{ if or ($page.IsMenuCurrent "main" .) ($page.HasMenuCurrent "main" .) }} aria-current="page"{{ end }}>{{ .Name }}</a>
   {{- end -}}
 </nav>
 <div class="rl-tools">
