@@ -3,7 +3,7 @@
 {{- $record := index $data.byPage .RelPermalink -}}
 {{- $isPost := eq (partial "rhine/kind.html" .) "post" -}}
 {{- $toc := partial "rhine/toc-numbers.html" . -}}
-<article class="rl-reader{{ if not $isPost }} rl-reader--page{{ end }}{{ if $toc.visible }} rl-reader--has-toc{{ end }}" data-rl-path="{{ .Path }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
+<article class="rl-reader{{ if not $isPost }} rl-reader--page{{ end }}{{ if $toc.visible }} rl-reader--has-toc{{ end }}"{{ if site.Params.rhine.gallery.lightbox }} data-rl-gallery="{{ partial "rhine/external.html" "photoswipe" | jsonify }}"{{ end }} data-rl-path="{{ .Path }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
   <header class="rl-reader-head">
     <div class="rl-reader-eyebrow"><a href="{{ site.Home.RelPermalink }}">{{ i18n "archive" }}</a><span>/</span>{{ if $record }}<span>FILE NUMBER: {{ $record.id }}</span>{{ else }}<span>{{ i18n "document" }}</span>{{ end }}</div>
     <h1>{{ .Title }}</h1>

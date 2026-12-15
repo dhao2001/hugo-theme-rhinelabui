@@ -80,3 +80,6 @@
   autoOrient = false
   responsive = true
   widths = [480, 800, 1200, 1600]
+
+[params.rhine.gallery]
+  lightbox = true

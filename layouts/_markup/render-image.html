@@ -1,4 +1,7 @@
 {{- $image := partial "rhine/image/resolve.html" (dict "page" .Page "src" .Destination) -}}
 {{- if .IsBlock -}}<figure class="rl-image">{{- end -}}
+{{- $gallery := and .IsBlock site.Params.rhine.gallery.lightbox -}}
+{{- if $gallery -}}<a href="{{ $image.url }}" data-rl-lightbox data-rl-no-pjax{{ with $image.width }} data-pswp-width="{{ . }}" data-pswp-height="{{ $image.height }}"{{ end }}>{{- end -}}
 {{- partial "rhine/image/img.html" (dict "image" $image "alt" .PlainText "title" .Title) -}}
+{{- if $gallery -}}</a>{{- end -}}
 {{- if .IsBlock -}}{{- with .Title -}}<figcaption>{{ . }}</figcaption>{{- end -}}</figure>{{- end -}}

@@ -1,1 +1,8 @@
-{{- return (index hugo.Data.rhine.external . | default dict) -}}
+{{- $urls := dict -}}
+{{- range $key, $value := index hugo.Data.rhine.external . -}}
+  {{- if not (in (slice "version" "integrity") $key) -}}
+    {{- $value = relURL $value -}}
+  {{- end -}}
+  {{- $urls = merge $urls (dict $key $value) -}}
+{{- end -}}
+{{- return $urls -}}
