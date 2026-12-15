@@ -1,1 +1,14 @@
-{{ if gt .TotalPages 1 }}<nav class="rl-pagination" aria-label="{{ i18n "pagination" }}">{{ with .Prev }}<a href="{{ .URL }}">← {{ i18n "previous" }}</a>{{ end }}<span>{{ .PageNumber }} / {{ .TotalPages }}</span>{{ with .Next }}<a href="{{ .URL }}">{{ i18n "next" }} →</a>{{ end }}</nav>{{ end }}
+{{ if gt .TotalPages 1 }}
+  <nav class="rl-pagination" aria-label="{{ i18n "pagination" }}">
+    {{ with .Prev }}<a rel="prev" href="{{ .URL }}">← {{ i18n "previous" }}</a>{{ end }}
+    {{ $last := 0 }}
+    {{ range .Pagers }}
+      {{ if or (eq .PageNumber 1) (eq .PageNumber $.TotalPages) (le (math.Abs (sub .PageNumber $.PageNumber)) 1) }}
+        {{ if gt (sub .PageNumber $last) 1 }}<span aria-hidden="true">…</span>{{ end }}
+        <a href="{{ .URL }}"{{ if eq .PageNumber $.PageNumber }} aria-current="page"{{ end }}>{{ .PageNumber }}</a>
+        {{ $last = .PageNumber }}
+      {{ end }}
+    {{ end }}
+    {{ with .Next }}<a rel="next" href="{{ .URL }}">{{ i18n "next" }} →</a>{{ end }}
+  </nav>
+{{ end }}

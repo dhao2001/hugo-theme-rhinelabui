@@ -146,3 +146,7 @@ categories:
   other: "分类"
 codeLines:
   other: "{{ .Count }} 行代码"
+related:
+  other: "相关文章"
+tags:
+  other: "标签"

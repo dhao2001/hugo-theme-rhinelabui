@@ -10,7 +10,7 @@ export class Modals {
   private root = document.querySelector<HTMLElement>("#rl-modal-root")!;
   private previous?: HTMLElement;
   private type?: "search" | "saved" | "settings";
-  private readonly search: SearchService;
+  readonly search: SearchService;
   private revision = 0;
   private active = 0;
   private isolated: HTMLElement[] = [];

@@ -35,7 +35,9 @@
   {{ if $toc.visible }}<aside class="rl-toc" aria-label="{{ i18n "contents" }}"><details><summary>{{ i18n "contents" }}</summary>{{ $toc.html | safeHTML }}</details></aside>{{ end }}
   {{ partial "rhine/extend/article-before.html" . }}
   <div class="rl-prose">{{ $toc.content | safeHTML }}</div>
+  {{ with .Params.links }}{{ partial "rhine/links.html" $ }}{{ end }}
   {{ partial "rhine/article-footer.html" . }}
+  {{ if $isPost }}{{ partial "rhine/related.html" . }}{{ end }}
   {{ if $isPost }}<nav class="rl-pager" aria-label="{{ i18n "articleNavigation" }}">
     {{ with .PrevInSection }}<a href="{{ .RelPermalink }}"><small>← {{ i18n "previous" }}</small><span>{{ .Title }}</span></a>{{ end }}
     {{ with .NextInSection }}<a href="{{ .RelPermalink }}"><small>{{ i18n "next" }} →</small><span>{{ .Title }}</span></a>{{ end }}

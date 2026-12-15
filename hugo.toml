@@ -101,3 +101,7 @@
   collapse = false
   collapseAfter = 30
   wrap = false
+
+[params.rhine.related]
+  enabled = true
+  limit = 4

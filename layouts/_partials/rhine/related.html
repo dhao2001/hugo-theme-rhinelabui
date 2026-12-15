@@ -1,0 +1,14 @@
+{{- $options := site.Params.rhine.related -}}
+{{- if and $options.enabled (ne .Params.related false) (in site.Params.mainSections .Section) -}}
+  {{- $posts := where site.RegularPages "Section" "in" site.Params.mainSections -}}
+  {{- with first $options.limit ($posts.Related .) -}}
+    <section class="rl-related">
+      <h2 class="rl-group-head">{{ i18n "related" }}</h2>
+      <ul class="rl-record-list">
+        {{ range . }}
+          <li><a class="rl-record" href="{{ .RelPermalink }}"><span class="rl-record-body"><strong>{{ .LinkTitle }}</strong></span><span class="rl-record-arrow" aria-hidden="true">↗</span></a></li>
+        {{ end }}
+      </ul>
+    </section>
+  {{- end -}}
+{{- end -}}

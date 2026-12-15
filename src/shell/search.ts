@@ -10,8 +10,9 @@ interface HugoHit {
   snippet: string;
 }
 interface HugoClient {
+  filters(): Promise<Record<string, Record<string, number>>>;
   init(): Promise<unknown>;
-  search(query: string, options: { limit: number }): Promise<{ total: number; results: HugoHit[] }>;
+  search(query: string, options: { limit: number; filters?: Record<string, string> }): Promise<{ total: number; results: HugoHit[] }>;
 }
 interface HugoModule {
   createSearch(): HugoClient;
@@ -37,12 +38,22 @@ export class SearchService {
     return client;
   }
 
-  async query(text: string) {
+  async filters() {
+    if (!this.url) return {};
+    const loading = this.loading ??= this.initialize();
+    try { return await (await loading).filters(); }
+    catch (error) {
+      if (this.loading === loading) this.loading = undefined;
+      throw error;
+    }
+  }
+
+  async query(text: string, filters?: Record<string, string>) {
     if (!this.url) return { status: "disabled" as const };
     const loading = this.loading ??= this.initialize();
     try {
       const client = await loading;
-      const { results, total } = await client.search(text, { limit: 40 });
+      const { results, total } = await client.search(text, { limit: 40, filters });
       return {
         status: "ready" as const, total,
         results: results.map(hit => ({

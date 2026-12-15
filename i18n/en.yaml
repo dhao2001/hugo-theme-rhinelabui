@@ -147,3 +147,7 @@ categories:
 codeLines:
   one: "1 line of code"
   other: "{{ .Count }} lines of code"
+related:
+  other: "Related articles"
+tags:
+  other: "Tags"

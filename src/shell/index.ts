@@ -1,3 +1,4 @@
+import { searchPage } from "./features/search-page";
 import { mermaid } from "./features/mermaid";
 import { math } from "./features/math";
 import { gallery } from "./features/gallery";
@@ -13,10 +14,11 @@ import { PageLifecycle } from "./lifecycle";
 import { resources } from "./resources";
 import { overlays } from "./overlays";
 
-function extensions(settings: Settings, router: Router, archive: Archive) {
+function extensions(settings: Settings, router: Router, archive: Archive, modals: Modals) {
   const getTheme = (): "dark" | "light" => settings.dark ? "dark" : "light";
   const lifecycle = new PageLifecycle(getTheme);
   lifecycle.registerFeature(new Reader(settings, archive));
+  lifecycle.registerFeature(searchPage(modals.search, router, settings.config.i18n));
   lifecycle.registerFeature(mermaid);
   lifecycle.registerFeature(math);
   lifecycle.registerFeature(gallery);
@@ -46,7 +48,7 @@ if (configNode?.textContent) {
     const router = new Router(settings);
     const scene = new SceneManager(settings, archive);
     const modals = new Modals(settings, archive, scene);
-    window.Rhine = extensions(settings, router, archive);
+    window.Rhine = extensions(settings, router, archive, modals);
     const html = document.documentElement;
     const header = document.querySelector<HTMLElement>("#rl-hud-top");
     if (header) {
