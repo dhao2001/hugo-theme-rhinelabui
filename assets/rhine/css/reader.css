@@ -91,3 +91,7 @@
 .rl-article-footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--rl-line); color: var(--rl-muted); font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
 .rl-article-footer p { margin: 0 0 6px; }
 .rl-license strong { color: var(--rl-accent); margin-right: .6em; }
+
+.rl-cover { margin: 24px 0 0; padding: 5px; border: 1px solid var(--rl-line); }
+.rl-cover img { display: block; width: 100%; height: auto; }
+.rl-cover figcaption { padding: 8px 4px 3px; color: var(--rl-muted); font-size: 12px; }

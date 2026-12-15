@@ -1,0 +1,2 @@
+{{- $img := partial "rhine/image/responsive.html" .image -}}
+<img src="{{ $img.src }}" alt="{{ .alt }}"{{ with $img.width }} width="{{ . }}" height="{{ $img.height }}"{{ end }}{{ with $img.srcset }} srcset="{{ . }}" sizes="{{ $img.sizes }}"{{ end }}{{ if .cover }} fetchpriority="high"{{ else }} loading="lazy"{{ end }} decoding="async"{{ with .title }} title="{{ . }}"{{ end }}>

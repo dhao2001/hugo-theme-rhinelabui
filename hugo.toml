@@ -62,6 +62,7 @@
   links = []
 
 [params.rhine.article]
+  cover = true
   readingTime = true
   wordCount = true
   headingAnchor = true
@@ -74,3 +75,8 @@
 [params.rhine.icons]
   favicon = ""
   appleTouch = ""
+
+[params.rhine.images]
+  autoOrient = false
+  responsive = true
+  widths = [480, 800, 1200, 1600]

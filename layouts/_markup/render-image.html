@@ -1,7 +1,4 @@
-{{- $src := .Destination -}}
-{{- if not (urls.Parse $src).IsAbs -}}
-  {{- with .Page.Resources.GetMatch $src -}}{{- $src = .RelPermalink -}}{{- else -}}{{- if strings.HasPrefix $src "/" -}}{{- $src = $src | relURL -}}{{- end -}}{{- end -}}
-{{- end -}}
+{{- $image := partial "rhine/image/resolve.html" (dict "page" .Page "src" .Destination) -}}
 {{- if .IsBlock -}}<figure class="rl-image">{{- end -}}
-<img src="{{ $src | safeURL }}" alt="{{ .PlainText }}" loading="lazy" decoding="async"{{ with .Title }} title="{{ . }}"{{ end }}>
+{{- partial "rhine/image/img.html" (dict "image" $image "alt" .PlainText "title" .Title) -}}
 {{- if .IsBlock -}}{{- with .Title -}}<figcaption>{{ . }}</figcaption>{{- end -}}</figure>{{- end -}}

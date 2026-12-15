@@ -7,18 +7,7 @@
 {{- $image := "" -}}
 {{- if .IsPage -}}
   {{- with .Params.image -}}
-    {{- $path := strings.TrimPrefix "/" . -}}
-    {{- if (urls.Parse .).IsAbs -}}
-      {{- $image = . -}}
-    {{- else if hasPrefix . "//" -}}
-      {{- $image = printf "%s:%s" ((urls.Parse site.BaseURL).Scheme | default "https") . -}}
-    {{- else -}}
-      {{- with or ($.Resources.Get $path) (resources.Get $path) -}}
-        {{- $image = .Permalink -}}
-      {{- else -}}
-        {{- $image = absURL $path -}}
-      {{- end -}}
-    {{- end -}}
+    {{- $image = (partial "rhine/image/resolve.html" (dict "page" $ "src" .)).absURL -}}
   {{- end -}}
 {{- end -}}
 <title>{{ $title }}</title>

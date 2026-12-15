@@ -20,6 +20,13 @@
     </div>
     {{ end }}
     <div class="rl-reader-actions"><div class="rl-tags">{{ range .GetTerms "tags" }}<a href="{{ .RelPermalink }}">#{{ .LinkTitle }}</a>{{ end }}</div>{{ with $record }}<button type="button" class="rl-save" data-rl-action="save" data-rl-path="{{ $.Path }}" data-rl-id="{{ .id }}" aria-pressed="false">＋ {{ i18n "save" }}</button>{{ end }}</div>
+    {{ if and $isPost .Params.image (partial "rhine/article-option.html" (dict "page" . "key" "cover")) }}
+      <figure class="rl-cover">
+        {{ $image := partial "rhine/image/resolve.html" (dict "page" . "src" .Params.image) }}
+        {{ partial "rhine/image/img.html" (dict "image" $image "alt" (.Params.imageAlt | default "") "cover" true) }}
+        {{ with .Params.imageCaption }}<figcaption>{{ . }}</figcaption>{{ end }}
+      </figure>
+    {{ end }}
   </header>
   {{ if $toc.visible }}<aside class="rl-toc" aria-label="{{ i18n "contents" }}"><details><summary>{{ i18n "contents" }}</summary>{{ $toc.html | safeHTML }}</details></aside>{{ end }}
   {{ partial "rhine/extend/article-before.html" . }}
