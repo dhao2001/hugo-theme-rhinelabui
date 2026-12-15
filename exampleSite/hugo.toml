@@ -88,12 +88,6 @@ summaryLength = 60
   [menus.main.params]
     icon = "archive"
 [[menus.main]]
-  name = "检索"
-  pageRef = "/search"
-  weight = 40
-  [menus.main.params]
-    icon = "search"
-[[menus.main]]
   name = "关于"
   pageRef = "/about"
   weight = 50

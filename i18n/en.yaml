@@ -6,6 +6,8 @@ mainNavigation:
   other: "Main navigation"
 search:
   other: "Search archives"
+searchShort:
+  other: "Search"
 saved:
   other: "Saved files"
 settings:

@@ -55,6 +55,46 @@ describe("home", () => {
     await context.close();
   });
 
+  test("current home links preserve the live scene, selection and list scroll without fetching", async () => {
+    const { context, page, errors } = await openPage(browser, { viewport: sceneViewport });
+    try {
+      const home = rootSrv.origin + "/";
+      await page.goto(home);
+      await waitLive(page);
+      await page.keyboard.press("ArrowDown");
+      const selected = page.locator('.rl-file-ticks [data-rl-row="1"][aria-pressed="true"]');
+      await selected.waitFor();
+      const swap = await page.locator("#rl-swap").elementHandle();
+      const canvas = await page.locator("#rl-scene canvas").elementHandle();
+      const requests = [];
+      page.on("request", request => { if (request.url() === home) requests.push(request.url()); });
+      const clickHome = async (selector, listView) => {
+        await page.locator(selector).click();
+        assert.ok(await swap.evaluate(node => node.isConnected && node === document.querySelector("#rl-swap")));
+        assert.ok(await canvas.evaluate(node => node.isConnected && node === document.querySelector("#rl-scene canvas")));
+        assert.equal(await page.locator("html.rl-live:not(.rl-booting):not(.rl-swapping)").count(), 1);
+        assert.equal(await page.locator("html.rl-listview").count(), Number(listView));
+        assert.equal(await selected.count(), 1);
+        assert.deepEqual(requests, []);
+      };
+      const nav = '.rl-nav a[href="/"]';
+      await clickHome(nav, false);
+      await clickHome(".rl-brand", false);
+      await page.keyboard.press("l");
+      await page.locator("html.rl-listview:not([data-rl-view-change]) .rl-fallback").waitFor();
+      const list = page.locator(".rl-fallback");
+      const top = await list.evaluate(node => { node.scrollTop = 240; return node.scrollTop; });
+      assert.ok(top > 0);
+      await clickHome(nav, true);
+      assert.equal(await list.evaluate(node => node.scrollTop), top);
+      await page.evaluate(() => history.replaceState(history.state, "", "#archive"));
+      await clickHome(nav, true);
+      assert.equal(page.url(), home + "#archive");
+      assert.equal(await list.evaluate(node => node.scrollTop), top);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   test("transmission settings persist and full-half switching reuses prepared programs", async () => {
     const { context, page, errors } = await openPage(browser, {
       quality: "medium", viewport: { width: 480, height: 270 },
@@ -195,6 +235,23 @@ describe("home", () => {
 });
 
 describe("reader", () => {
+  test("TOC links scroll and fire hashchange without swapping the article", async () => {
+    const { context, page, errors } = await openPage(browser);
+    try {
+      await page.goto(rootSrv.origin + "/posts/docker-rootless/");
+      const swap = await page.locator("#rl-swap").elementHandle();
+      await page.locator(".rl-toc summary").click();
+      const link = page.locator('.rl-toc a[href^="#"]').last();
+      const href = await link.evaluate(node => node.href);
+      await page.evaluate(() => window.addEventListener("hashchange", () => { window.hashChanged = true; }, { once: true }));
+      await link.click();
+      await page.waitForFunction(() => window.hashChanged && scrollY > 0);
+      assert.equal(page.url(), href);
+      assert.ok(await swap.evaluate(node => node.isConnected));
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   test("direct landing on a post renders article, TOC and copy buttons without loading WebGL", async () => {
     const post = (await archive(rootSite)).records.find(r => r.url.startsWith("/posts/"));
     const { context, page, errors } = await openPage(browser);

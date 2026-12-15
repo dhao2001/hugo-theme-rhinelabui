@@ -64,18 +64,28 @@ export class Modals {
       panel.animate([{ transform: "translateY(12px)" }, { transform: "translateY(0)" }], { duration: 300, easing: "cubic-bezier(.22,1,.36,1)" });
     }
     if (type === "settings") { this.renderSettings(panel); close.focus(); return; }
+    const strings = this.settings.config.i18n;
     let input: HTMLInputElement | undefined;
+    let filterBar: HTMLElement | undefined;
+    const selects: HTMLSelectElement[] = [];
     if (type === "search") {
       const label = document.createElement("label"); label.className = "rl-search-field";
       input = document.createElement("input"); input.type = "search";
       input.placeholder = this.settings.config.i18n.searchPlaceholder ?? "Search titles or full text";
       input.setAttribute("aria-label", input.placeholder); input.setAttribute("aria-controls", "rl-search-results");
-      label.append(input); panel.append(label);
+      filterBar = document.createElement("div"); filterBar.className = "rl-search-filters"; filterBar.hidden = true;
+      for (const name of ["tags", "categories"]) {
+        const select = document.createElement("select"); select.name = name; select.hidden = true;
+        select.setAttribute("aria-label", strings[name] || name);
+        select.add(new Option(strings[name] || name, ""));
+        selects.push(select); filterBar.append(select);
+      }
+      label.append(input); panel.append(label, filterBar);
     }
     const status = document.createElement("p"); status.className = "rl-result-status"; status.setAttribute("role", "status");
     const results = document.createElement("div"); results.id = "rl-search-results"; results.className = "rl-search-results";
     panel.append(status, results); (input ?? close).focus();
-    const strings = this.settings.config.i18n;
+    let filtersRequested = false;
     let pending = 0;
     const render = async () => {
       const request = ++pending;
@@ -86,14 +96,19 @@ export class Modals {
       try {
         let matches: SearchResult[];
         if (input) {
-          const response = await this.search.query(query);
+          const filters = Object.fromEntries(selects.filter(s => s.value).map(s => [s.name, s.value]));
+          const response = await this.search.query(query, filters);
           if (!current()) return;
           if (response.status === "disabled") {
             status.textContent = strings.searchDisabled || "Search is disabled.";
             input.disabled = true; close.focus();
             return;
           }
-          if (!query) { status.textContent = input.placeholder; return; }
+          if (filterBar && !filtersRequested) {
+            filtersRequested = true;
+            void this.populateFilters(filterBar, selects, revision);
+          }
+          if (!query && !Object.keys(filters).length) { status.textContent = input.placeholder; return; }
           matches = response.results;
         } else {
           const index = await this.archive.load();
@@ -123,7 +138,21 @@ export class Modals {
       }
     };
     input?.addEventListener("input", render);
+    filterBar?.addEventListener("change", render);
     await render();
+  }
+  private async populateFilters(bar: HTMLElement, selects: HTMLSelectElement[], revision: number) {
+    try {
+      const facets = await this.search.filters();
+      if (revision !== this.revision) return;
+      for (const select of selects) {
+        for (const [name, count] of Object.entries(facets[select.name] ?? {})) {
+          select.add(new Option(`${name} (${count})`, name));
+        }
+        select.hidden = select.options.length === 1;
+      }
+      bar.hidden = selects.every(select => select.hidden);
+    } catch { /* Text search can still work without facets. */ }
   }
   private highlight(node: HTMLElement, text: string, terms: string[]) {
     if (!terms.length) { node.textContent = text; return; }
@@ -201,14 +230,15 @@ export class Modals {
     if (this.closing) { event.preventDefault(); return; }
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey && event.key !== "Tab") return;
     const links = [...this.root.querySelectorAll<HTMLAnchorElement>(".rl-search-result")];
-    if (links.length && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+    if (links.length && !(event.target instanceof HTMLSelectElement) && ["ArrowUp", "ArrowDown"].includes(event.key)) {
       event.preventDefault(); this.active = (this.active + (event.key === "ArrowDown" ? 1 : links.length - 1)) % links.length;
       this.markActive(); links[this.active].scrollIntoView({ block: "nearest" });
       if (!(event.target instanceof HTMLInputElement)) links[this.active].focus();
     }
     if (event.key === "Enter" && event.target instanceof HTMLInputElement && links[this.active]) { event.preventDefault(); links[this.active].click(); }
     if (event.key === "Tab") {
-      const focusable = [...this.root.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),input,select,[tabindex="0"]')];
+      const focusable = [...this.root.querySelectorAll<HTMLElement>('a[href],button,input,select,[tabindex="0"]')]
+        .filter(node => !node.matches(":disabled") && !node.closest("[hidden]"));
       const first = focusable[0], last = focusable.at(-1);
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }

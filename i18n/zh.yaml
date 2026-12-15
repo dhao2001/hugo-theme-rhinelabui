@@ -6,6 +6,8 @@ mainNavigation:
   other: "主导航"
 search:
   other: "检索档案"
+searchShort:
+  other: "检索"
 saved:
   other: "已存档案"
 settings:

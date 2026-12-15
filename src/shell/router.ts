@@ -5,6 +5,11 @@ import { currentScrollElement } from "./scrollbar";
 type Position = { x: number; y: number };
 type Entry = { id: string; scroll: Position };
 const resource = /\.(?:xml|json|pdf|zip|gz|png|jpe?g|gif|webp|svg|ico|avif|glb|mp[34]|ogg|wav|css|[cm]?js|woff2?|ttf|txt|csv)(?:$|\/)/i;
+
+function sameDocument(url: URL | HTMLAnchorElement) {
+  return url.pathname === location.pathname && url.search === location.search;
+}
+
 export class Router {
   private cache = new Map<string, Promise<string>>();
   private controller?: AbortController;
@@ -36,18 +41,23 @@ export class Router {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
       if (!link || !this.eligible(link)) return;
+      if (sameDocument(link)) {
+        // Leave fragment scrolling to the browser, but never reload the current page.
+        if (!link.hash) event.preventDefault();
+        return;
+      }
       event.preventDefault();
       void this.navigate(link.href);
     });
     const prefetch = (event: Event) => {
       const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
-      if (link && this.eligible(link)) this.fetchPage(link.href).catch(() => {});
+      if (link && this.eligible(link) && !sameDocument(link)) this.fetchPage(link.href).catch(() => {});
     };
     document.addEventListener("pointerover", prefetch, { passive: true });
     document.addEventListener("touchstart", prefetch, { passive: true });
     addEventListener("popstate", event => {
       const entry: Entry = event.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: 0, y: 0 } };
-      if (new URL(this.currentURL).pathname === location.pathname && new URL(this.currentURL).search === location.search) {
+      if (sameDocument(new URL(this.currentURL))) {
         ++this.revision; this.controller?.abort();
         document.documentElement.classList.remove("rl-swapping");
         this.entry = entry; this.currentURL = location.href;
@@ -57,8 +67,9 @@ export class Router {
     });
   }
   private eligible(link: HTMLAnchorElement) {
-    const url = new URL(link.href);
-    return url.origin === location.origin && /^https?:$/.test(url.protocol) && !link.hasAttribute("download") && !link.hasAttribute("target") && !link.hasAttribute("data-rl-no-pjax") && !resource.test(url.pathname) && !(url.pathname === location.pathname && url.search === location.search && (url.hash || location.hash || url.href === location.href));
+    return link.origin === location.origin && /^https?:$/.test(link.protocol) &&
+      !link.hasAttribute("download") && !link.hasAttribute("target") &&
+      !link.hasAttribute("data-rl-no-pjax") && !resource.test(link.pathname);
   }
   private remember() {
     // A pending popstate already points history at the destination entry.
