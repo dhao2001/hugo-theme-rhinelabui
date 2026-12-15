@@ -1,3 +1,4 @@
+import { mermaid } from "./features/mermaid";
 import { math } from "./features/math";
 import { gallery } from "./features/gallery";
 import { Settings, kind, roll, pad } from "./settings";
@@ -16,6 +17,7 @@ function extensions(settings: Settings, router: Router, archive: Archive) {
   const getTheme = (): "dark" | "light" => settings.dark ? "dark" : "light";
   const lifecycle = new PageLifecycle(getTheme);
   lifecycle.registerFeature(new Reader(settings, archive));
+  lifecycle.registerFeature(mermaid);
   lifecycle.registerFeature(math);
   lifecycle.registerFeature(gallery);
   return {

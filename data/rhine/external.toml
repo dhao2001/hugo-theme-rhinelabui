@@ -13,3 +13,8 @@ style = "https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css"
 script = "https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"
 autoRender = "https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/contrib/auto-render.min.js"
 integrity = ""
+
+[mermaid]
+version = "11.12.0"
+script = "https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.min.js"
+integrity = ""

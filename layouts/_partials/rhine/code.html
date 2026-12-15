@@ -1,0 +1,3 @@
+{{- $lang := .Type | default "text" -}}
+{{- $highlightLang := $lang -}}{{- if not (transform.CanHighlight $lang) -}}{{- $highlightLang = "text" -}}{{- end -}}
+<figure class="rl-code" data-lang="{{ $lang }}"><figcaption>{{ $lang }}</figcaption>{{ transform.Highlight .Inner $highlightLang (merge .Options (dict "noClasses" false)) }}</figure>

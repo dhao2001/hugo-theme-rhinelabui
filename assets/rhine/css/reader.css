@@ -100,3 +100,10 @@
 html .pswp { z-index: var(--rl-z-viewer); }
 
 .rl-reader .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: .25em; }
+
+.rl-diagram { margin: 1.5em 0; padding: 12px; overflow: auto; border: 1px solid var(--rl-line); }
+.rl-diagram button { display: block; width: 100%; cursor: zoom-in; }
+.rl-diagram svg { margin: auto; max-width: 100%; }
+.rl-diagram-viewer { z-index: var(--rl-z-viewer); width: 94vw; max-height: 92vh; overflow: auto; color: var(--rl-ink); background: rgba(var(--rl-panel-rgb),.96); border: 1px solid var(--rl-line); cursor: zoom-out; }
+.rl-diagram-viewer::backdrop { background: rgba(0,0,0,.5); backdrop-filter: blur(8px); }
+.rl-diagram-viewer svg { width: 100%; min-width: 800px; max-width: none !important; }

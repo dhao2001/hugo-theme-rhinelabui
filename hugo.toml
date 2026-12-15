@@ -87,3 +87,10 @@
 [params.rhine.math]
   enabled = false
   renderTOC = true
+
+[params.rhine.mermaid]
+  enabled = true
+  lightTheme = "default"
+  darkTheme = "dark"
+  securityLevel = "strict"
+  transparentBackground = true
