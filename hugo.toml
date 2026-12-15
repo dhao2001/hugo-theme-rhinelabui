@@ -51,6 +51,7 @@
   poweredBy = "RHINE LAB"
 
 [params.rhine.footer]
+  showSocial = true
   showSession = true
   showOperator = true
   showClock = true
@@ -105,3 +106,12 @@
 [params.rhine.related]
   enabled = true
   limit = 4
+
+[params.rhine.rss]
+  fullContent = false
+  includeCover = true
+  mainSectionsOnly = true
+
+[params.rhine.dateFormat]
+  published = "2006-01-02"
+  updated = "2006-01-02"

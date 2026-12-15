@@ -150,3 +150,9 @@ related:
   other: "相关文章"
 tags:
   other: "标签"
+languages:
+  other: "语言"
+translations:
+  other: "译文"
+social:
+  other: "社交链接"

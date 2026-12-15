@@ -1,0 +1,2 @@
+{{- $layout := index site.Params.rhine.dateFormat .key | default "2006-01-02" -}}
+{{- return time.Format $layout .date -}}

@@ -5,7 +5,7 @@ import { childEnv } from "../runtime/config.mjs";
 import { summary } from "../runtime/gpu.mjs";
 import { openBrowser } from "../runtime/browser.mjs";
 
-const units = new Set(["archive", "customization", "images", "msaa-scene-pass", "quality-governor", "transition-policy"]);
+const units = new Set(["archive", "customization", "ecosystem", "images", "msaa-scene-pass", "quality-governor", "transition-policy"]);
 const isUnit = file => file.startsWith("runtime-") || units.has(file.replace(/\.test\.mjs$/, ""));
 
 export async function test(config, { suite = "all", file = "", grep }) {

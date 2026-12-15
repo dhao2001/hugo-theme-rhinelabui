@@ -1,0 +1,9 @@
+{{- if gt (len site.Home.AllTranslations) 1 -}}
+  <span class="rl-languages" aria-label="{{ i18n "languages" }}">
+    {{ range site.Home.Translations }}
+      {{ $target := . }}
+      {{ with where $.Translations "Language.Lang" .Language.Lang }}{{ $target = index . 0 }}{{ end }}
+      <a href="{{ $target.RelPermalink }}" hreflang="{{ .Language.Locale | default .Language.Lang }}" data-rl-no-pjax>{{ .Language.LanguageName | default .Language.Lang }}</a>
+    {{ end }}
+  </span>
+{{- end -}}

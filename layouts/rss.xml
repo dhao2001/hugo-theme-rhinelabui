@@ -1,0 +1,43 @@
+{{- $options := site.Params.rhine.rss -}}
+{{- $pages := .RegularPagesRecursive -}}
+{{- if .IsHome }}{{ $pages = site.RegularPages }}{{ end -}}
+{{- if $options.mainSectionsOnly }}{{ $pages = where $pages "Section" "in" site.Params.mainSections }}{{ end -}}
+{{- $limit := site.Config.Services.RSS.Limit -}}
+{{- if ge $limit 1 }}{{ $pages = first $limit $pages }}{{ end -}}
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>{{ if not .IsHome }}{{ .Title }} · {{ end }}{{ site.Title }}</title>
+    <link>{{ .Permalink }}</link>
+    <description>{{ .Description | default site.Params.description | default site.Title }}</description>
+    <language>{{ site.Language.Locale | default site.Language.Lang }}</language>
+    {{ with site.Copyright }}<copyright>{{ . }}</copyright>{{ end }}
+    {{ with .OutputFormats.Get "RSS" }}<atom:link href="{{ .Permalink }}" rel="self" type="application/rss+xml" />{{ end }}
+    {{ range $pages }}
+    <item>
+      <title>{{ .Title }}</title>
+      <link>{{ .Permalink }}</link>
+      <guid>{{ .Permalink }}</guid>
+      {{ with .PublishDate }}<pubDate>{{ .Format "Mon, 02 Jan 2006 15:04:05 -0700" }}</pubDate>{{ end }}
+      {{- $body := string .Summary -}}
+      {{- if $options.fullContent }}{{ $body = string .Content }}{{ end -}}
+      {{- $body = replaceRE `(?s)<a class="rl-anchor"[^>]*></a>|<summary>.*?</summary>|</?details[^>]*>|<iframe[^>]*></iframe>|<button[^>]*>.*?</button>` "" $body -}}
+      {{- /* Only rewrite tags so literal examples in code blocks stay intact. */ -}}
+      {{- $base := urls.Parse .Permalink -}}
+      {{- range uniq (findRE `<(a|img|figure|video|source|code|pre) [^>]+>` $body) -}}
+        {{- $tag := replaceRE ` (data-[a-z-]+|sizes|srcset)(="[^"]*")?| controls` "" . -}}
+        {{- range findRESubmatch ` (href|src|poster)="([^"]*)"` $tag -}}
+          {{- $url := urls.Parse (htmlUnescape (index . 2)) -}}
+          {{- $absolute := ($base.ResolveReference $url).String -}}
+          {{- $tag = replace $tag (index . 0) (printf ` %s="%s"` (index . 1) (htmlEscape $absolute)) -}}
+        {{- end -}}
+        {{- $body = replace $body . $tag -}}
+      {{- end -}}
+      {{- if and $options.includeCover .Params.image -}}
+        {{- $cover := partial "rhine/image/resolve.html" (dict "page" . "src" .Params.image) -}}
+        {{- $body = printf `<img src="%s" alt="%s">%s` (htmlEscape $cover.absURL) (htmlEscape (.Params.imageAlt | default "")) $body -}}
+      {{- end -}}
+      <description>{{ $body }}</description>
+    </item>
+    {{ end }}
+  </channel>
+</rss>

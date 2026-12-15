@@ -123,6 +123,8 @@ export class Router {
       document.head.querySelectorAll("[data-rl-page-head]").forEach(node => node.remove());
       page.head.querySelectorAll("[data-rl-page-head]").forEach(node => document.head.append(document.importNode(node, true)));
 
+      const languages = page.querySelector(".rl-languages");
+      if (languages) document.querySelector(".rl-languages")?.replaceWith(languages);
       const states = new Map([...page.querySelectorAll("a[data-rl-menu-id]")].map(link =>
         [link.getAttribute("data-rl-menu-id"), link.getAttribute("aria-current")]));
       document.querySelectorAll("a[data-rl-menu-id]").forEach(link => {

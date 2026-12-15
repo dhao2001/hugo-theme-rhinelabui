@@ -4,8 +4,9 @@
 {{- $copyright := $footer.copyright | default site.Copyright -}}
 {{- $showYear := and (gt $since 0) (le $since $year) -}}
 {{ if $footer.showSession }}<span class="rl-session"><i aria-hidden="true"></i> SESSION AUTHORIZED</span>{{ end }}
-{{ if or $showYear $copyright $footer.customText $footer.links }}
+{{ if or $showYear $copyright $footer.customText $footer.links (and $footer.showSocial site.Menus.social) }}
 <div class="rl-footer-info">
+  {{ if $footer.showSocial }}{{ partial "rhine/social.html" . }}{{ end }}
   {{ if or $showYear $copyright }}
     <span><span class="rl-sr-only">{{ i18n "copyright" }}</span>© {{ if $showYear }}{{ if lt $since $year }}{{ $since }}–{{ end }}{{ $year }} {{ end }}{{ $copyright }}</span>
   {{ end }}

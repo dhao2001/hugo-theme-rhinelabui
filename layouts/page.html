@@ -14,13 +14,14 @@
     {{ with .Params.subtitle }}<p class="rl-reader-subtitle">{{ . }}</p>{{ end }}
     {{ if $isPost }}
     <div class="rl-meta">
-      <time datetime="{{ .Date.Format "2006-01-02T15:04:05Z07:00" }}">{{ .Date.Format "2006-01-02" }}</time>
-      {{ if gt .Lastmod.Unix .Date.Unix }}<span>{{ i18n "updated" }} <time datetime="{{ .Lastmod.Format "2006-01-02T15:04:05Z07:00" }}">{{ .Lastmod.Format "2006-01-02" }}</time></span>{{ end }}
+      <time datetime="{{ .Date.Format "2006-01-02T15:04:05Z07:00" }}">{{ partial "rhine/format-date.html" (dict "key" "published" "date" .Date) }}</time>
+      {{ if gt .Lastmod.Unix .Date.Unix }}<span>{{ i18n "updated" }} <time datetime="{{ .Lastmod.Format "2006-01-02T15:04:05Z07:00" }}">{{ partial "rhine/format-date.html" (dict "key" "updated" "date" .Lastmod) }}</time></span>{{ end }}
       {{ if partial "rhine/article-option.html" (dict "page" . "key" "readingtime") }}<span>{{ .ReadingTime }} {{ i18n "minutes" }}</span>{{ end }}
       {{ if partial "rhine/article-option.html" (dict "page" . "key" "wordcount") }}<span>{{ .WordCount }} {{ i18n "words" }}</span>{{ end }}
       {{ if ne site.Params.rhine.columns "categories" }}{{ with index $data.columns $record.column }}<a href="{{ .url }}">{{ .name }}</a>{{ end }}{{ end }}
       {{ with .GetTerms "categories" }}<span class="rl-categories">{{ i18n "categories" }}{{ range . }} <a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>{{ end }}</span>{{ end }}
       <span class="rl-clearance">{{ .Params.clearance | default "LEVEL 1" }}</span>
+      {{ with .Translations }}<span class="rl-translations">{{ i18n "translations" }}{{ range . }} <a href="{{ .RelPermalink }}" hreflang="{{ .Language.Locale | default .Language.Lang }}" data-rl-no-pjax>{{ .Language.LanguageName | default .Language.Lang }}</a>{{ end }}</span>{{ end }}
     </div>
     {{ end }}
     <div class="rl-reader-actions"><div class="rl-tags">{{ range .GetTerms "tags" }}<a href="{{ .RelPermalink }}">#{{ .LinkTitle }}</a>{{ end }}</div>{{ with $record }}<button type="button" class="rl-save" data-rl-action="save" data-rl-path="{{ $.Path }}" data-rl-id="{{ .id }}" aria-pressed="false">＋ {{ i18n "save" }}</button>{{ end }}</div>

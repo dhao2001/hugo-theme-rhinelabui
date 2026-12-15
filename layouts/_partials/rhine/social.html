@@ -1,0 +1,11 @@
+{{- with site.Menus.social -}}
+  <div class="rl-social" role="group" aria-label="{{ i18n "social" }}">
+    {{- range . -}}
+      {{- $external := or (urls.Parse .URL).IsAbs (hasPrefix .URL "//") -}}
+      <a href="{{ .URL | relURL }}" rel="me noopener"{{ if $external }} target="_blank"{{ end }}>
+        {{- partial "rhine/icon.html" (.Params.icon | default .Identifier | default "link") -}}
+        {{- .Name -}}
+      </a>
+    {{- end -}}
+  </div>
+{{- end -}}

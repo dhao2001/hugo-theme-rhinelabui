@@ -1,5 +1,6 @@
 {{ if gt .TotalPages 1 }}
   <nav class="rl-pagination" aria-label="{{ i18n "pagination" }}">
+    <span class="rl-sr-only"><span>{{ .PageNumber }} / {{ .TotalPages }}</span></span>
     {{ with .Prev }}<a rel="prev" href="{{ .URL }}">← {{ i18n "previous" }}</a>{{ end }}
     {{ $last := 0 }}
     {{ range .Pagers }}

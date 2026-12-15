@@ -113,3 +113,5 @@ html .pswp { z-index: var(--rl-z-viewer); }
 .rl-code[data-wrap] pre, .rl-code[data-wrap] pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rl-video video, .rl-embed iframe { display: block; width: 100%; border: 1px solid var(--rl-line); }
 .rl-embed iframe { aspect-ratio: 16 / 9; height: auto; }
+
+.rl-languages { display: inline-flex; flex-wrap: wrap; gap: 10px; color: var(--rl-accent); }
