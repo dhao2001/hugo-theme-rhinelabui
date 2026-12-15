@@ -83,3 +83,7 @@
 
 [params.rhine.gallery]
   lightbox = true
+
+[params.rhine.math]
+  enabled = false
+  renderTOC = true

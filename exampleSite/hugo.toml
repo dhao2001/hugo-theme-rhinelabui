@@ -54,3 +54,9 @@ summaryLength = 60
   name = "关于"
   pageRef = "/about"
   weight = 30
+
+[markup.goldmark.extensions.passthrough]
+  enable = true
+  [markup.goldmark.extensions.passthrough.delimiters]
+    block = [["\\[", "\\]"], ["$$", "$$"]]
+    inline = [["\\(", "\\)"]]

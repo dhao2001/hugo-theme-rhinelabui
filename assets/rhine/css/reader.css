@@ -98,3 +98,5 @@
 
 .rl-image [data-rl-lightbox] { display: block; cursor: zoom-in; border: 0; }
 html .pswp { z-index: var(--rl-z-viewer); }
+
+.rl-reader .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: .25em; }

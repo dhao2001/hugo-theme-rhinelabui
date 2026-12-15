@@ -1,3 +1,4 @@
+import { math } from "./features/math";
 import { gallery } from "./features/gallery";
 import { Settings, kind, roll, pad } from "./settings";
 import type { Config } from "./settings";
@@ -15,6 +16,7 @@ function extensions(settings: Settings, router: Router, archive: Archive) {
   const getTheme = (): "dark" | "light" => settings.dark ? "dark" : "light";
   const lifecycle = new PageLifecycle(getTheme);
   lifecycle.registerFeature(new Reader(settings, archive));
+  lifecycle.registerFeature(math);
   lifecycle.registerFeature(gallery);
   return {
     registerFeature: lifecycle.registerFeature.bind(lifecycle),

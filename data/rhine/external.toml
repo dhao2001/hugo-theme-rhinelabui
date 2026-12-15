@@ -6,3 +6,10 @@ style = "https://cdn.jsdelivr.net/npm/photoswipe@5.4.4/dist/photoswipe.css"
 lightbox = "https://cdn.jsdelivr.net/npm/photoswipe@5.4.4/dist/photoswipe-lightbox.esm.min.js"
 core = "https://cdn.jsdelivr.net/npm/photoswipe@5.4.4/dist/photoswipe.esm.min.js"
 integrity = ""
+
+[katex]
+version = "0.16.22"
+style = "https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.css"
+script = "https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/katex.min.js"
+autoRender = "https://cdn.jsdelivr.net/npm/katex@0.16.22/dist/contrib/auto-render.min.js"
+integrity = ""
