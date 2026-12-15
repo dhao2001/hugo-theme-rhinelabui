@@ -10,7 +10,7 @@
 
 ## 要求
 
-Hugo ≥ 0.158（标准版即可）。主题已内置打包后的 JS，使用主题无需安装 Node。
+Hugo ≥ 0.172（标准版即可）。主题已内置打包后的 JS，使用主题无需安装 Node。
 
 ## 安装
 
@@ -18,16 +18,16 @@ Hugo ≥ 0.158（标准版即可）。主题已内置打包后的 JS，使用主
 git submodule add <repo-url> themes/hugo-theme-rhinelabui
 ```
 
-Hugo 不会从主题自动合并 `outputs` 和 `markup`，站点 `hugo.toml` 需显式声明以下配置（完整示例见 `exampleSite/hugo.toml`）：
+Hugo 不会从主题自动合并 `outputs` 和 `markup`，站点 `hugo.toml` 需显式声明以下配置（完整示例见 `exampleSite/hugo.toml`）；主题默认开启 Hugo 原生客户端搜索（`[search]`），如需关闭可在站点配置中设置 `enable = false`：
 
 ```toml
 theme = "hugo-theme-rhinelabui"
 
 [outputs]
-  home = ["HTML", "RSS", "ArchiveIndex", "SearchIndex"]   # 生成 /archive.json 与 /search.json
+  home = ["HTML", "RSS", "ArchiveIndex"]       # 生成 /archive.json
 
 [markup.highlight]
-  noClasses = false            # highlight 短代码复用主题的 Chroma 样式
+  noClasses = false                            # highlight 短代码复用主题的 Chroma 样式
 
 [markup.goldmark.parser]
   wrapStandAloneImageWithinParagraph = false   # 独立图片输出为 <figure>
@@ -56,6 +56,13 @@ theme = "hugo-theme-rhinelabui"
 | `toc.enable` | `true` | 文章页显示目录 |
 | `toc.numbered` | `false` | 目录项启用多级编号（如 `1.2.3.`） |
 | `toc.numberHeadings` | `false` | 正文标题同步显示多级编号（目录关闭时同样生效） |
+| `footer.show*` | 全部 `true` | 分别控制底部 HUD 的 `showSession`、`showOperator`、`showClock`、`showReinitialize`、`showPoweredBy` |
+| `footer.since` / `copyright` | `0` / `""` | 底部 HUD 版权年份与文字（`copyright` 留空时回退 `site.Copyright`） |
+| `footer.customText` / `links` | `""` / `[]` | 底部 HUD 自定义短文本与链接数组（`[{ name, url }]`，适合放备案号） |
+| `article.readingTime` / `wordCount` / `headingAnchor` | 全部 `true` | 文章页阅读时间、字数与标题锚点开关（单篇 front matter 可覆盖） |
+| `article.footerText` | `""` | 文章底部页脚自定义说明文字 |
+| `article.license.enabled` / `default` | `false` / `""` | 文章底部许可声明开关与默认文本 |
+| `icons.favicon` / `appleTouch` | `""` | 站点图标路径（支持 `assets/`、`static/` 与外部 URL） |
 
 画质、帧率、玻璃透射、抗锯齿与完整效果均可在设置弹窗中调整并本地保存，优先级高于站点配置。`auto` 画质在首次访问开场期间完成后台测量并按显卡缓存；主页静置 2 秒后帧率自动降至约 30 fps。更多渲染与加载细节见 `docs/DESIGN.md`。
 
@@ -70,22 +77,45 @@ theme = "hugo-theme-rhinelabui"
 
 编号按目录收录层级生成，跳级时缺失层级补 0（例如 h2 下的 h4 编为 `1.0.1.`）。
 
-## 文章 front matter
+## 文章 front matter 与写作
+
+主题内置 `archetypes/` 脚手架（`default`、`posts`、`notes`、`projects`、`categories`），可直接通过 `hugo new content posts/my-post.md` 创建文章。常用字段：
 
 ```yaml
 title: "Go 并发模式"
 date: 2026-03-01
 subtitle: "CONCURRENCY PATTERNS"   # 卡片与标题下的英文副标题
 summary: "一两句摘要，显示在主页档案说明里。"
+categories: [系统编程]
 tags: [go, concurrency]
 clearance: "LEVEL 2"                # 权限标签，默认 LEVEL 1
-fileNumber: "X-099"                 # 可选，覆盖自动编号
+fileNumber: "X-099"                 # 可选，覆盖展示用档案编号
+image: "cover.webp"                 # 可选，生成 OG / Twitter 分享预览图
+canonicalUrl: ""                    # 可选，覆盖默认 canonical 链接
+robots: ""                          # 可选，如 "noindex, nofollow"
 toc: true                           # 覆盖 toc.enable
 tocNumbered: true                   # 覆盖 toc.numbered
 numberHeadings: true                # 覆盖 toc.numberHeadings
+readingTime: true                   # 覆盖 article.readingTime
+wordCount: true                     # 覆盖 article.wordCount
+headingAnchor: true                 # 覆盖 article.headingAnchor
+license: "CC BY-NC-SA 4.0"          # 覆盖默认许可，设为 false 可单篇关闭
 ```
 
-全站文章按日期升序自动编为 `X-001`、`X-002`……，新增文章不会改变旧编号。
+文件号（`X-001`、`X-002`……）为纯展示编号，本地收藏按 Hugo 页面路径（`.Path`）记录，不受编号变动影响。
+
+正文内置以下 Markdown 扩展与短代码：
+
+- **GitHub Alerts**：支持 `> [!NOTE]`、`[!TIP]`、`[!IMPORTANT]`、`[!WARNING]`、`[!CAUTION]` 五种提示块，同时保留 `{{< notice type="warn" title="…" >}}` 短代码。
+- **引文**：`{{< quote author="…" source="…" url="…" >}}…{{< /quote >}}`。
+
+## 主题扩展
+
+站点无需修改主题源码即可通过以下位置扩展样式、脚本与模板：
+
+- **模板插槽**：在站点目录创建同名文件覆盖 `layouts/_partials/rhine/extend/{head,footer,article-before,article-after}.html`。
+- **自定义样式与脚本**：放置 `assets/rhine/css/custom.css`（自动并入主样式表压缩并加指纹）与 `assets/rhine/js/custom.js`（作为 ES Module 加载）。
+- **前端扩展 API**：`custom.js` 可通过 `window.Rhine` 注册随 PJAX 切页自动挂载与清理的功能（`registerFeature`）、按需加载脚本/样式/模块（`loadScript` / `loadStyle` / `loadModule`）、接入浮层栈（`pushOverlay`）以及订阅 `rl:themechange` / `rl:navigate` / `rl:beforeswap` 事件。
 
 ## 键盘
 

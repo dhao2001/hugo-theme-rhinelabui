@@ -25,10 +25,10 @@
 | 原项目 | 主题 |
 |---|---|
 | 5 列 × 8 份固定档案 | 按 `mainSections` 或 `categories` 分列，文章映射为卡片（9×32 实例池循环复用） |
-| `FILE NUMBER: X-001` | 全站按日期升序编号，front matter `fileNumber` 可覆盖 |
+| `FILE NUMBER: X-001` | 纯视觉档案编号：全站按日期升序生成，front matter `fileNumber` 可覆盖 |
 | ACCESS FILE 进入内存详情 | 抽取动画配合 PJAX 跳转至文章 permalink |
 | 636 px 纯文本详情面板 | 完整文章阅读页：正文、目录（可选多级编号与标题同步编号）、代码高亮、上下篇 |
-| 检索 40 条 / 收藏 | `/search.json` 全站检索；localStorage 本地收藏 |
+| 检索 40 条 / 收藏 | Hugo 0.172 原生分片客户端搜索（支持小节锚点）；localStorage 按页面 `.Path` 本地收藏 |
 | 1920×1080 JS 缩放舞台 | HUD 使用 `--rl-u` 缩放，正文使用真实像素 |
 
 ## 加载
