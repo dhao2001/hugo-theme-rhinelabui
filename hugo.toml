@@ -94,3 +94,10 @@
   darkTheme = "dark"
   securityLevel = "strict"
   transparentBackground = true
+
+[params.rhine.code]
+  copy = true
+  showLanguage = true
+  collapse = false
+  collapseAfter = 30
+  wrap = false

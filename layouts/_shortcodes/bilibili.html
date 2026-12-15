@@ -1,0 +1,19 @@
+{{- $id := string (or (.Get "bvid") (.Get "aid") (.Get 0)) -}}
+{{- $page := "1" -}}
+{{- if and .IsNamedParams (isset .Params "page") -}}
+  {{- $page = string (.Get "page") -}}
+{{- else if and (not .IsNamedParams) (gt (len .Params) 1) -}}
+  {{- $page = string (.Get 1) -}}
+{{- end -}}
+{{- $query := "" -}}
+{{- if and (not (.Get "aid")) (findRE "^BV[A-Za-z0-9]+$" $id) -}}
+  {{- $query = printf "bvid=%s" $id -}}
+{{- else if and (not (.Get "bvid")) (findRE "^(av)?[1-9][0-9]*$" $id) -}}
+  {{- $query = printf "aid=%s" (strings.TrimPrefix "av" $id) -}}
+{{- end -}}
+{{- if and $query (findRE "^[1-9][0-9]*$" $page) -}}
+  {{- $src := printf "https://player.bilibili.com/player.html?%s&page=%s&autoplay=0" $query $page -}}
+  {{- partial "rhine/embed/iframe.html" (dict "src" $src "title" (.Get "title" | default "Bilibili")) -}}
+{{- else -}}
+  {{- warnf "Invalid Bilibili id or page at %s" .Position -}}
+{{- end -}}

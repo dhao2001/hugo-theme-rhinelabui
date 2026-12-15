@@ -107,3 +107,9 @@ html .pswp { z-index: var(--rl-z-viewer); }
 .rl-diagram-viewer { z-index: var(--rl-z-viewer); width: 94vw; max-height: 92vh; overflow: auto; color: var(--rl-ink); background: rgba(var(--rl-panel-rgb),.96); border: 1px solid var(--rl-line); cursor: zoom-out; }
 .rl-diagram-viewer::backdrop { background: rgba(0,0,0,.5); backdrop-filter: blur(8px); }
 .rl-diagram-viewer svg { width: 100%; min-width: 800px; max-width: none !important; }
+
+.rl-code figcaption strong { margin-inline-end: 1em; font-size: 12px; text-transform: none; color: var(--rl-ink); }
+.rl-code-fold summary { padding: 8px 15px; cursor: pointer; color: var(--rl-accent); font-size: 13px; }
+.rl-code[data-wrap] pre, .rl-code[data-wrap] pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rl-video video, .rl-embed iframe { display: block; width: 100%; border: 1px solid var(--rl-line); }
+.rl-embed iframe { aspect-ratio: 16 / 9; height: auto; }

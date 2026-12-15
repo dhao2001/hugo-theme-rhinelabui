@@ -9,8 +9,9 @@ export class Reader implements PageFeature {
   constructor(private settings: Settings, private archive: Archive) {}
   mount({ root, signal }: PageContext) {
     this.archive.refreshSaved();
+    signal.addEventListener("abort", () => root.querySelectorAll("video").forEach(video => video.pause()), { once: true });
     root.querySelectorAll<HTMLElement>("figure.rl-code").forEach(figure => {
-      if (figure.querySelector(".rl-copy")) return;
+      if (figure.dataset.copy === "false" || figure.querySelector(".rl-copy")) return;
       const button = document.createElement("button"); button.type = "button"; button.className = "rl-copy";
       const copy = this.settings.config.i18n.copy ?? "COPY";
       button.textContent = copy; button.setAttribute("aria-label", copy);

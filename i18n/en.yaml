@@ -144,3 +144,6 @@ copyright:
   other: "Copyright"
 categories:
   other: "Categories"
+codeLines:
+  one: "1 line of code"
+  other: "{{ .Count }} lines of code"

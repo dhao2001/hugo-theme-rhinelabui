@@ -144,3 +144,5 @@ copyright:
   other: "版权"
 categories:
   other: "分类"
+codeLines:
+  other: "{{ .Count }} 行代码"

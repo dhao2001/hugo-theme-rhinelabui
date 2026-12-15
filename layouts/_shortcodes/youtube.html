@@ -1,0 +1,13 @@
+{{- $privacy := site.Config.Privacy.YouTube -}}
+{{- if not $privacy.Disable -}}
+  {{- $id := string (or (.Get "id") (.Get 0)) -}}
+  {{- $start := string (.Get "start" | default 0) -}}
+  {{- if and (findRE "^[A-Za-z0-9_-]+$" $id) (findRE "^[0-9]+$" $start) -}}
+    {{- $domain := cond $privacy.PrivacyEnhanced "www.youtube-nocookie.com" "www.youtube.com" -}}
+    {{- $src := printf "https://%s/embed/%s" $domain $id -}}
+    {{- if ne $start "0" }}{{ $src = printf "%s?start=%s" $src $start }}{{ end -}}
+    {{- partial "rhine/embed/iframe.html" (dict "src" $src "title" (.Get "title" | default "YouTube")) -}}
+  {{- else -}}
+    {{- warnf "Invalid YouTube id or start at %s" .Position -}}
+  {{- end -}}
+{{- end -}}

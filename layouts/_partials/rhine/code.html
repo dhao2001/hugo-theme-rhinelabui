@@ -1,3 +1,16 @@
 {{- $lang := .Type | default "text" -}}
-{{- $highlightLang := $lang -}}{{- if not (transform.CanHighlight $lang) -}}{{- $highlightLang = "text" -}}{{- end -}}
-<figure class="rl-code" data-lang="{{ $lang }}"><figcaption>{{ $lang }}</figcaption>{{ transform.Highlight .Inner $highlightLang (merge .Options (dict "noClasses" false)) }}</figure>
+{{- $highlightLang := cond (transform.CanHighlight $lang) $lang "text" -}}
+{{- $config := site.Params.rhine.code -}}
+{{- $lines := len (split (strings.TrimSuffix "\n" .Inner) "\n") -}}
+{{- $fold := and $config.collapse (gt $lines $config.collapseAfter) -}}
+{{- $copy := $config.copy -}}
+{{- $wrap := $config.wrap -}}
+{{- if isset .Attributes "collapse" }}{{ $fold = eq (string .Attributes.collapse) "true" }}{{ end -}}
+{{- if isset .Attributes "copy" }}{{ $copy = ne (string .Attributes.copy) "false" }}{{ end -}}
+{{- if isset .Attributes "wrap" }}{{ $wrap = eq (string .Attributes.wrap) "true" }}{{ end -}}
+{{- /* Goldmark separates Chroma options from arbitrary fence attributes. */ -}}
+{{- $body := transform.Highlight .Inner $highlightLang (merge .Options (dict "noClasses" false)) -}}
+<figure class="rl-code" data-lang="{{ $lang }}"{{ if not $copy }} data-copy="false"{{ end }}{{ if $wrap }} data-wrap{{ end }}>
+  <figcaption>{{ with .Attributes.title }}<strong>{{ . }}</strong>{{ end }}{{ if $config.showLanguage }}{{ $lang }}{{ end }}</figcaption>
+  {{ if $fold }}<details class="rl-code-fold"><summary>{{ i18n "codeLines" $lines }}</summary>{{ $body }}</details>{{ else }}{{ $body }}{{ end }}
+</figure>
