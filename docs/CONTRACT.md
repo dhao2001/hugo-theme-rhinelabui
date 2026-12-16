@@ -89,6 +89,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 | `.rl-scrollbar` | shell（`(hover: hover) and (pointer: fine)` 期间） | 隐藏页面级原生滚动条，显示 `#rl-scrollbar` |
 | `data-rl-view-change="list\|card"` | shell（视图切换过渡期间） | 视图切换动画（`transitions.css`），结束或打断后移除 |
 | `.rl-boot-pending` | head preflight → shell | 首帧铺开场白底并隐藏海报/HUD，boot DOM 接管后移除 |
+| `.rl-intro-seeking` | shell（大寻道 `F673–F762` 期间） | 暂隐主页卡片 HUD（`.rl-archive-hud`、`.rl-list-toggle`），至 `F762` 尾声淡入或任意首次输入/取消时立即移除 |
 | `.rl-scene-pending` | head preflight / shell → scene reveal 或失败时移除 | 偏好卡片视图且 WebGL 挂载中时保持海报展示，挂载就绪或失败后移除 |
 | `data-rl-measuring` | shell（`measureLayout` 同步测量期间） | 冷启动文章页在 `.rl-live` 前临时应用布局规则测量静止展示矩形，测量结束立即移除 |
 
@@ -125,7 +126,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 - `BootOptions.onPrepare(phase)` 按 `boot-timing.ts` 的 `BOOT_PREPARE_FRAMES` 依次触发 `context`（`F100` / `4.00 s`，身份名完成）、`warm`（`F206` / `8.24 s`，三点出齐后静止段）、`settle`（`F298` / `11.92 s`，扫描参考帧 `F555`）；跳过或减少动效时同步依次释放。
 - 精简效果下 shell 传 `BootOptions.logoOnly = true`，跳过 scene / 模型预取与挂载；boot 播完 `BOOT_TIMING.logoFrames` 后直接调用 `onArrayEntry` 淡出（不触发 `onPrepare`）。
 - shell 先启动 boot DOM，`context` 前仅做 scene 源码、模型 bytes、Visit 轻量光学资产与 archive 的网络预取，延后模块解析与 WebGL 初始化以保障 logo 阶段流畅；`context` 后挂载场景，通过 `SceneOptions.modelData`、`SceneOptions.visitData`（`VisitAssets<ArrayBuffer>`）与 `SceneOptions.preparation(phase)` 移交数据与节点等待（无开场时立即挂载）。
-- `BootOptions.onArrayEntry` 是正常进入、跳过与减少动效的统一最终门禁，可返回 Promise；shell 在其中 `await waitUntilReady()` 后调用 `holdIntro()` 停在开场首帧并落位 `archive`，待 boot 淡出完成且未跳过（`BootOptions.onSkip`）时再调用 `playIntro()` 播放 `F673 → F792`（25 fps，约 4.76 s）的大寻道动画并无缝收敛至首页预览态（`detail=0`、`lift=0.4`）。跳过、导航或重播调用 `cancel()` 与 `controller.cancelIntro()` 立即清理开场保持态、resolve `done` 并释放节点等待。无开场、会话已播及文章 live background 同样等待门禁通过并提交目标首帧后添加 `.rl-live` 并 resume。
+- `BootOptions.onArrayEntry` 是正常进入、跳过与减少动效的统一最终门禁，可返回 Promise；shell 在其中 `await waitUntilReady()` 后调用 `holdIntro(onReveal)` 停在 `F673` 开场首帧并落位 `archive`，待 boot 淡出完成且未跳过（`BootOptions.onSkip`）时挂上 `.rl-intro-seeking` 并调用 `playIntro()` 播放 `F673 → F792`（25 fps，约 4.76 s）的大寻道动画并无缝收敛至首页预览态（`detail=0`、`lift=0.4`）。`onReveal(animate)` 至多触发一次：正常推进至 `F762` 尾声时以 `animate=true` 触发 700 ms 平滑淡入，用户首次按键/指针交互、跳过、导航、取消或销毁时以 `animate=false` 立即恢复 HUD 且不吞掉首次输入。无开场、会话已播及文章 live background 同样等待门禁通过并提交目标首帧后添加 `.rl-live` 并 resume。实时文章页与主页共用 `#rl-scene::after` 的克制顶/底边缘渐隐，文章页保持 `14%–88%` 中间展示带完全透明。
 
 ### scene 准备
 

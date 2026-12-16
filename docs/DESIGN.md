@@ -57,6 +57,8 @@ composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → [SMAAPass] 
 | medium | 1.5 | 1024 | 16 采样，半分辨率 | 关 | 0.75 | 4× |
 | low | 1 | 关 | 关 | 关 | 0.5 | 原生 canvas AA |
 
+- **距离雾与开场衔接**：Film 阵列着色器接入视图深度距离雾与 AO 淡出（对齐暗/亮主题背景色），让远景卡片在到达实例裁剪边界前平滑融入大气背景，消除零散硬边；开场 `F673–F738` 的光墙（`VisitFinish.wall`）随相机视锥完整贴合并柔化前缘过渡，兼容超宽与扁屏浏览器窗口。实时文章页另在 `#rl-scene::after` 保留克制的顶/底边缘渐隐（中间 `14%–88%` 全透明），稳住顶/底栏可读性。
+- **文章页浅景深**：除 `high` 档外，`medium` 档在文章卡抽出末段（78%–98%）平滑引入已预编译的 `SharedDepthBokeh`，保持抽出玻璃卡锐利清晰、背景阵列柔和虚化；由于默认 `liveBackground="home"` 在文章页落位后暂停循环，定格浅景深不产生持续 GPU 负担，主页动态浏览与 `low` 档直绘路径保持原样。
 - **玻璃透射**：three 0.183 的 transmission 由所有透射材质共用一次 opaque capture；设置 `auto|full|half` 直接控制 `renderer.transmissionResolutionScale`（`1` / `0.75` / `0.5`），不再与档位预设二次相乘塌缩，且不触发重编译。
 - **MSAA 与可选 SMAA**：默认优先几何 MSAA（仅对 beauty pass 开启多重采样，resolve 后经 `copyTextureToTexture` 写入 composer readBuffer，受 `capabilities.maxSamples` 约束，切换采样数不重编 program）；设置项另保留手动 `smaa` 选项供按需测试；`low` 档保持原生 canvas 抗锯齿。
 - **阴影**：显式使用 `PCFShadowMap`（避免首次绘制从弃用的 `PCFSoftShadowMap` 归一触发整套重编）。阴影在实例 caster、选中 / outgoing 卡变换、灯光或画质变化时重绘，idle 节拍下最多每两帧一次。
@@ -97,7 +99,7 @@ composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → [SMAAPass] 
 | 6.56–9.20 | F164–229 | 第三屏：空切 2 帧后打字 `START PROCESSING` → 逐点 `...` → `SING...` 故障闪动（F222、F228–229） | **F206（8.24 s）** `warm`：基线暖机三帧（文字静止期，逐帧让出） |
 | 9.20–12.48 | F230–311 | 扫描（参考帧 F487–568） | 无记忆时校准；**F298（11.92 s）** `settle`（对齐参考帧 F555）：目标暖机 |
 | 12.48–16.64 | F312–415 | 欢迎（参考帧 F569–672） | — |
-| 16.62 | F415.5 | 请求进入 3D 阵列 | `waitUntilReady()` → `holdIntro()` → 淡出后播放 `F673 → F792`（4.76 s）大寻道动画并收敛至首页预览态 |
+| 16.62 | F415.5 | 请求进入 3D 阵列 | `waitUntilReady()` → `holdIntro(onReveal)` → 淡出后播放 `F673 → F792`（4.76 s）大寻道动画，于 `F762` 尾声淡入主页卡片 HUD 并收敛至首页预览态 |
 
 - 认证单行固定在舞台 `x = 931`、相对 logo 中线 `y = 531.3` 垂直居中；非默认 `operator` 时整段身份行统一使用实时字体并按剩余舞台宽度（929 px）从左中基准自适应防溢出。
 - 跳过或减少动效时三个准备节点立即依次释放；精简效果仅播放 0–2.00 s 的 logo 绘制后直接淡出进入主页（手机端 logo 放大至约屏宽三分之一）。
