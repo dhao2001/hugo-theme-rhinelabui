@@ -65,9 +65,22 @@
   .rl-footer-info { gap: 10px; margin-left: 0; }
   .rl-footer-info a { padding-block: 6px; }
 }
+@media screen and (max-width: 899px) {
+  [data-rl-kind="post"] #rl-hud-top { padding-top: calc(14px + env(safe-area-inset-top)); }
+}
+@media screen and (orientation: landscape) and (max-height: 599px) {
+  html[data-rl-kind="post"] { --rl-reader-top: calc(var(--rl-header-height, 62px) + 10px); }
+  [data-rl-kind="post"] #rl-hud-top {
+    min-height: 52px; padding-block: calc(6px + env(safe-area-inset-top)) 6px; gap: 8px;
+  }
+  [data-rl-kind="post"] .rl-nav { order: 0; width: auto; gap: 12px; }
+  [data-rl-kind="post"] #rl-hud-bottom { bottom: calc(6px + env(safe-area-inset-bottom)); padding-top: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *,*::before,*::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  /* A nonzero duration implicitly animates every reflow property for one frame. */
+  html[data-rl-kind="post"],[data-rl-kind="post"] * { transition-duration: 0s !important; }
 }
 @media print {
   #rl-scene,#rl-poster,#rl-veil,#rl-hud-top,#rl-hud-bottom,#rl-modal-root,#rl-boot,.rl-save,.rl-toc,.rl-pager { display: none !important; }

@@ -36,9 +36,9 @@ import {
   type ArchiveNavigation,
 } from "./archive-loop";
 import { labelMarkSvg } from "./brand";
-import { archiveFraming } from "./viewport-layout";
+import { archiveFraming, detailProjection, detailDirection, detailDistance } from "./viewport-layout";
 import { ArchiveDrag, ArchivePlaneMomentum, type DragAxis, type DragProjection, type DragPosition } from "./archive-drag";
-import type { MountScene, SceneController, SceneOptions, SceneMode, SceneSelection, SceneEvents, QualityLevel, QualityPreference, FrameRateCap, SceneQualityState, TransmissionPreference, AntialiasPreference } from "../shared/contract";
+import type { MountScene, SceneController, SceneOptions, SceneLayoutInput, SceneRect, SceneMode, SceneSelection, SceneEvents, QualityLevel, QualityPreference, FrameRateCap, SceneQualityState, TransmissionPreference, AntialiasPreference } from "../shared/contract";
 import { fullMotion, reducedMotion, type MotionPreferences } from "./motion-preferences";
 import {
   archiveWave,
@@ -54,6 +54,7 @@ import {
 } from "./motion";
 
 const msaaOverrides: Record<Exclude<AntialiasPreference, "auto">, number> = { "4x": 4, "2x": 2, off: 0 };
+const detailRotation = -.12;
 const calibrationShots = [26.4, 26.7, 27] as const;
 
 /** Resume in a fresh task after a paint; hidden tabs must not wait for a suspended RAF. */
@@ -133,6 +134,9 @@ class ArchiveScene implements SceneController {
   private viewportWidth = 1;
   private viewportHeight = 1;
   private resizePending = false;
+  private showcase: SceneRect | null = null;
+  private projectDetail!: ReturnType<typeof detailProjection>;
+  private fit: ReturnType<ArchiveScene["projectDetail"]> | null = null;
   private resolveMode?: (settled: boolean) => void;
   // Keep the physical selection until the old label has returned to the array.
   private pendingSlot: number | null = null;
@@ -159,6 +163,22 @@ class ArchiveScene implements SceneController {
     if (index < 0) return;
     this.selectIndex(index, { cell });
     for (const handler of this.events.select) handler(this.data.selection(index));
+  }
+  setLayout(layout: SceneLayoutInput | null) {
+    if (this.disposed) return;
+    const rect = layout?.kind === "post" ? layout.showcase : null;
+    const next = rect && rect.width > 0 && rect.height > 0 ? rect : null;
+    const prev = this.showcase;
+    if (!prev && !next || prev && next && Math.max(
+      Math.abs(prev.left - next.left), Math.abs(prev.top - next.top),
+      Math.abs(prev.width - next.width), Math.abs(prev.height - next.height),
+    ) < .5) return;
+    this.showcase = next && { ...next };
+    this.fit = null;
+    if (this.mode !== "detail" || layout && layout.kind !== "post") return;
+    this.wakeCadence();
+    this.renderState.invalidate();
+    if (this.paused) this.drawFrame(performance.now() / 1000);
   }
   setMode(mode: SceneMode, immediate = false, selection?: SceneSelection): Promise<boolean> {
     if (this.disposed) return Promise.resolve(false);
@@ -194,7 +214,7 @@ class ArchiveScene implements SceneController {
   }
   private setExtraction(extract: boolean) {
     this.targetDetail = Number(extract && !this.data.empty);
-    this.targetRotation = this.targetDetail ? -.12 : 0;
+    this.targetRotation = this.targetDetail ? detailRotation : 0;
     if (this.targetDetail) {
       this.returnY = null;
       this.decryption.enter();
@@ -1074,6 +1094,11 @@ class ArchiveScene implements SceneController {
     this.drawLabel(0);
     performance.mark("rl:label texture end");
     disposeThreeTree(gltf.scene);
+    // Match selectedCardRect's world bounds once in the final extraction pose.
+    this.model.rotation.y = detailRotation;
+    this.projectDetail = detailProjection(new THREE.Box3().setFromObject(this.model));
+    this.model.rotation.y = 0;
+    this.setLayout(this.options.initialLayout ?? null);
     this.scene.add(this.model);
     this.model.position.copy(this.cellPosition(poolCell(this.selectedSlot)));
     this.loaded = true;
@@ -1454,7 +1479,7 @@ class ArchiveScene implements SceneController {
       this.outgoing.splice(returning, 1);
     }
     if (this.motion.selectionWave) this.emitPulse(cell);
-    this.targetRotation = this.targetDetail ? -.12 : 0;
+    this.targetRotation = this.targetDetail ? detailRotation : 0;
     this.drawLabel(index);
     if (this.targetDetail) this.decryption.enter();
   }
@@ -1507,6 +1532,7 @@ class ArchiveScene implements SceneController {
     this.instanceCapacity = capacity;
   }
   resize() {
+    this.fit = null;
     this.renderState.invalidate();
     const w = this.viewportWidth, h = this.viewportHeight;
     const dimensions = resizeQuality(
@@ -2134,7 +2160,7 @@ class ArchiveScene implements SceneController {
     const openingSpan = (value: number) => value / Math.min(1, openingAspect);
     const distance = THREE.MathUtils.lerp(
       THREE.MathUtils.lerp(28 + 7 * orbit, 140, settle),
-      72,
+      detailDistance,
       detail,
     );
     const arrayAim = new THREE.Vector3(
@@ -2162,7 +2188,7 @@ class ArchiveScene implements SceneController {
       );
     } else {
       viewDirection
-        .lerp(new THREE.Vector3(-0.277, 0.238, 0.931), detail)
+        .lerp(detailDirection, detail)
         .normalize();
     }
     if (cinematic) {
@@ -2245,11 +2271,16 @@ class ArchiveScene implements SceneController {
         previewAim.addScaledVector(up, (framing.previewY - 0.5) * height / pixelScale);
         cameraAim.copy(previewAim);
       }
-      const detailAim = this.model.position
-        .clone()
-        .add(new THREE.Vector3(0, 1.85, 0));
-      detailAim.addScaledVector(right, (0.5 - framing.detailX) * width / pixelScale);
-      detailAim.addScaledVector(up, (framing.detailY - 0.5) * height / pixelScale);
+      const detailAim = this.model.position.clone();
+      if (this.showcase && detail > 0) {
+        const fit = this.fit ??= this.projectDetail(width, height, this.showcase);
+        framing.span = THREE.MathUtils.lerp(framing.span, fit.span, detail);
+        detailAim.addScaledVector(right, fit.panX).addScaledVector(up, fit.panY);
+      } else {
+        detailAim.y += 1.85;
+        detailAim.addScaledVector(right, (0.5 - framing.detailX) * width / pixelScale);
+        detailAim.addScaledVector(up, (framing.detailY - 0.5) * height / pixelScale);
+      }
       cameraAim.lerp(detailAim, detail);
     }
     const cameraPosition = cameraAim
@@ -2262,7 +2293,10 @@ class ArchiveScene implements SceneController {
     const cameraTransition = this.targetDetail || this.detail > 0.01
       ? this.motion.detailTransition
       : this.motion.selectionTransition;
-    const cameraBlend = cinematic || this.snap ? 1 : cameraTransition ? 1 - Math.exp(-dt * 5) : 1;
+    // A frozen detail gets only one GPU-admitted replacement frame. Snap just
+    // the camera, preserving selection, extraction and decryption state.
+    const frozenDetail = this.paused && this.mode === "detail" && !this.resolveMode;
+    const cameraBlend = cinematic || this.snap || frozenDetail ? 1 : cameraTransition ? 1 - Math.exp(-dt * 5) : 1;
     this.camera.position.lerp(cameraPosition, cameraBlend);
     this.cameraAim.lerp(cameraAim, cameraBlend);
     this.cameraSettled = this.camera.position.distanceToSquared(cameraPosition) < .000004 &&

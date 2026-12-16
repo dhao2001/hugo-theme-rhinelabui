@@ -19,8 +19,8 @@ img,svg,video { max-width: 100%; }
 #rl-poster { z-index: var(--rl-z-poster); object-fit: cover; pointer-events: none; }
 .rl-live #rl-poster { opacity: 0; }
 #rl-veil { z-index: var(--rl-z-veil); background: var(--rl-paper); opacity: .8; pointer-events: none; transition: opacity .6s var(--rl-ease); }
-[data-rl-kind="home"] #rl-veil { opacity: 0; }
-[data-rl-kind="post"] #rl-veil { opacity: .72; }
+[data-rl-kind="home"] #rl-veil,[data-rl-kind="post"] #rl-veil { opacity: 0; }
+[data-rl-kind="post"] #rl-scene { pointer-events: none; }
 #rl-main { position: relative; z-index: var(--rl-z-main); min-height: 100vh; padding: 132px var(--rl-edge) 120px; pointer-events: none; }
 #rl-swap { pointer-events: auto; }
 [data-rl-kind="home"] #rl-main { padding: 0; }

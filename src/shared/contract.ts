@@ -40,6 +40,23 @@ export interface ArchiveIndex {
 /** Value of `data-rl-kind` on #rl-swap. */
 export type PageKind = "home" | "post" | "page" | "list" | "taxonomy" | "404";
 
+export type ReadingLayoutMode = "reading";
+
+/** Viewport CSS pixels, measured at the document's initial scroll position. */
+export interface SceneRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface SceneLayoutInput {
+  kind: PageKind;
+  readingLayout?: ReadingLayoutMode;
+  showcase?: SceneRect | null;
+  safeInsets?: { top: number; right: number; bottom: number; left: number };
+}
+
 /** Scene presentation mode. */
 export type SceneMode =
   /** Interactive array (home). */
@@ -87,6 +104,7 @@ export interface SceneOptions {
   antialias: AntialiasPreference;
   reducedMotion: boolean;
   initialMode: SceneMode;
+  initialLayout?: SceneLayoutInput | null;
   initialSelection: SceneSelection;
   /** True when boot will call playIntro(); preparation still runs for every mount. */
   awaitIntro: boolean;
@@ -112,6 +130,7 @@ export interface SceneController {
   select(selection: SceneSelection, immediate?: boolean): void;
   /** Apply route mode and selection together. True on settlement, false if superseded or disposed. */
   setMode(mode: SceneMode, immediate?: boolean, selection?: SceneSelection): Promise<boolean>;
+  setLayout(layout: SceneLayoutInput | null): void;
   setTheme(dark: boolean, immediate?: boolean): void;
   setQuality(level: QualityPreference): void;
   setFrameRateCap(cap: FrameRateCap): void;

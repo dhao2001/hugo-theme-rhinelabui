@@ -31,7 +31,7 @@
   - `byPage`：`RelPermalink → ArchiveRecord`，供文章页和列表页查询视觉编号与阵列位置。
   - 分区页与标签页（`section.html`、`term.html`）通过 `rhine/page-list.html` 直接按 `$pager.Pages` 渲染，使独立文档计入列表并与分页总数一致，同时避免多分类模式下条目重复。
 - **原生客户端搜索**（Hugo ≥ 0.172.0）：主题 `hugo.toml` 默认启用 `[search]`（`enable = true`、`fragments = true`、`facets = ["tags", "categories"]`），站点可通过 `enable = false` 覆盖关闭。`rhine/config.html` 经 `site.SearchClient` 导出客户端脚本路径 `searchClientURL`（生产环境压缩并加指纹），由前端 `SearchService` 按需动态加载。
-- **文章 front matter**：`title`、`date`、`subtitle`、`summary`、`description`、`tags`、`categories`、`clearance`（默认 `LEVEL 1`）、`fileNumber`（可选展示编号）、`image` / `imageAlt` / `imageCaption` / `cover`、`toc` / `tocNumbered` / `numberHeadings`、`readingTime` / `wordCount` / `headingAnchor`、`math`、`related`、`comments`、`license`、`links`、`canonicalUrl`、`robots`。
+- **文章 front matter**：`title`、`date`、`subtitle`、`summary`、`description`、`tags`、`categories`、`clearance`（默认 `LEVEL 1`）、`fileNumber`（可选展示编号）、`rhineLayout`（阅读布局白名单，当前默认 `reading`）、`image` / `imageAlt` / `imageCaption` / `cover`、`toc` / `tocNumbered` / `numberHeadings`、`readingTime` / `wordCount` / `headingAnchor`、`math`、`related`、`comments`、`license`、`links`、`canonicalUrl`、`robots`。
 - **RSS 与日期**：`layouts/rss.xml` 受 `params.rhine.rss`（`fullContent`、`includeCover`、`mainSectionsOnly`）与 `services.rss.limit` 控制，改写标签内相对链接为绝对地址并剔除交互控件；日期统一经 `_partials/rhine/format-date.html` 按 `params.rhine.dateFormat` 格式化。
 
 ## 4. 常驻外壳 DOM（`layouts/baseof.html`）
@@ -44,7 +44,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 <body>
   <div id="rl-scene" aria-hidden="true"></div>         <!-- WebGL canvas 宿主，fixed 全屏 -->
   <img id="rl-poster" alt="" aria-hidden="true">      <!-- 静态海报：rhine/poster-{dark,light}.webp -->
-  <div id="rl-veil" aria-hidden="true"></div>          <!-- 非主页时压暗 3D/海报 -->
+  <div id="rl-veil" aria-hidden="true"></div>          <!-- 列表/静态页时压暗 3D/海报；主页与文章页透明 -->
   <header id="rl-hud-top">  .rl-brand(a 链接主页) · nav.rl-nav(a[data-rl-menu-id]) · .rl-lang(多语言切换) · button[data-rl-action=search|saved|settings] </header>
   <main id="rl-main"><div id="rl-swap" data-rl-kind="…" data-rl-title="…">…页面内容…</div></main>
   <footer id="rl-hud-bottom"> .rl-session · .rl-footer-info(可选版权/文案/链接) · .rl-social(可选社交链接) · .rl-operator · time.rl-clock · a.rl-reinit(data-rl-action=reinit) · .rl-powered </footer>
@@ -88,11 +88,12 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 | `data-rl-view-change="list\|card"` | shell（视图切换过渡期间） | 视图切换动画（`transitions.css`），结束或打断后移除 |
 | `.rl-boot-pending` | head preflight → shell | 首帧铺开场白底并隐藏海报/HUD，boot DOM 接管后移除 |
 | `.rl-scene-pending` | head preflight / shell → scene reveal 或失败时移除 | 偏好卡片视图且 WebGL 挂载中时保持海报展示，挂载就绪或失败后移除 |
+| `data-rl-measuring` | shell（`measureLayout` 同步测量期间） | 冷启动文章页在 `.rl-live` 前临时应用布局规则测量静止展示矩形，测量结束立即移除 |
 
 ### 页面内容约定（`#rl-swap` 内）
 
 - **主页**（`home.html`，归属 shell）：`.rl-home` 包含卡片 HUD（callout、`ARCHIVE / SELECT`、档案刻度、列切换、按键提示）及服务端渲染的 `.rl-fallback` 列表（`partial "rhine/record-list.html"`）。在无 JS、`.rl-listview`，或未处于 `.rl-live`、`.rl-lite`、`.rl-scene-pending` 时展示 fallback。`button.rl-list-toggle` 切换两种视图，按钮文案显示目标视图（`LIST VIEW` / `CARD VIEW`），无可显示卡片 HUD 时隐藏。桌面有 JS 时 `.rl-fallback` 为固定在顶栏与底部控件之间的独立滚动区，手机与无 JS 随页面滚动。
-- **文章页**：`article.rl-reader[data-rl-path][data-rl-id][data-rl-column][data-rl-row]`（可选 `data-rl-gallery`、`data-rl-math="katex"`）；`header.rl-reader-head`（文件号、标题、副标题、元信息含分类与译文链接、`button[data-rl-action=save][data-rl-path]`）；可选 `figure.rl-cover`（仅文章详情页展示）；`extend/article-before.html`；`div.rl-prose`（`.Content`）；可选 `section.rl-links`（页面 `links`）；`aside.rl-toc`（`.TableOfContents`）；`footer.rl-article-footer`；可选 `section.rl-related`；`nav.rl-pager`（上一篇/下一篇）；可选 `section.rl-comments[data-rl-comments=giscus]`（默认禁用）。
+- **文章页**：`article.rl-reader[data-reading-layout][data-rl-path][data-rl-id][data-rl-column][data-rl-row]`（`rhineLayout` 白名单解析，默认 `reading`；可选 `data-rl-gallery`、`data-rl-math="katex"`）；`header.rl-reader-head`（文件号、标题、副标题、元信息含分类与译文链接、`button[data-rl-action=save][data-rl-path]`）；可选 `figure.rl-cover`（仅文章详情页展示）；`extend/article-before.html`；`div.rl-prose`（`.Content`）；可选 `section.rl-links`（页面 `links`）；`aside.rl-toc`（`.TableOfContents`）；`footer.rl-article-footer`；可选 `section.rl-related`；`nav.rl-pager`（上一篇/下一篇）；可选 `section.rl-comments[data-rl-comments=giscus]`（默认禁用）。
 - **专题页**：`layouts/archives.html`（`.rl-archives`，按年分组，无缩略图）；`layouts/search.html`（`.rl-search-page`，复用原生搜索客户端与 facets 筛选）。
 - **代码块、图片、图表与引注**：Chroma 输出 `div.highlight > pre.chroma`，代码块 render hook（经 `_partials/rhine/code.html`）外包 `figure.rl-code[data-lang]`，支持 `title`、`collapse`（`<details class="rl-code-fold">`）、`wrap` 与 `copy=false`，shell 在 `figcaption` 右侧注入 `button.rl-copy`；`render-codeblock-mermaid.html` 输出 `figure.rl-diagram[data-rl-diagram=mermaid]`（含源码 `<pre>` 回退）；`render-image.html` 经 `_partials/rhine/image/{resolve,responsive,img}.html` 生成响应式图片与可选 `a[data-rl-lightbox][data-rl-no-pjax]`；标题 render hook 按 `headingAnchor` 输出 `h2..h6#id` 与 `a.rl-anchor`；`render-blockquote.html` 将 GitHub Alerts 渲染为 `aside.rl-notice`；`quote`、`video`、`youtube`、`bilibili` 短代码提供引文与懒加载媒体嵌入。
 - **目录编号**（`layouts/page.html` + `_partials/rhine/toc-numbers.html`，归属 templates）：层级取自站点 `markup.tableOfContents`。开启 `params.rhine.toc.numbered` / `numberHeadings`（front matter `tocNumbered` / `numberHeadings` 可覆盖）时，服务端在目录链接前置 `span.rl-toc-number`，在正文标题开标签后前置 `span.rl-heading-number[aria-hidden]`，保持 Markdown 原文与标题 `id` 不变。
@@ -108,7 +109,8 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
   - `ResourceLoader`（`src/shell/resources.ts`）对 `loadScript` / `loadStyle` / `loadModule` 按 URL 去重并在失败时清除缓存重试（动态 ESM 重试附带缓存破坏参数），另提供 `mountScript` 用于页面容器内脚本挂载与清理；
   - `OverlayStack`（`src/shell/overlays.ts`）协调弹窗与查看器的打开态、`.rl-modal-open` 滚动锁与 `Esc` 关闭优先级；
   - `Settings` 在解析后的亮/暗主题实际变化时派发 `rl:themechange`，联动活动页面功能的 `onThemeChange`。
-- **布局与滚动**：DOM 替换后等待两次 RAF 完成自然布局（避免读取 `offsetHeight` 触发强制同步重排），再恢复焦点、滚动（`behavior: "instant"`）并移除 `.rl-swapping`。history 记录并恢复当前滚动容器（桌面列表视图的 `.rl-fallback` 或页面文档）的位置。
+- **布局与滚动**：DOM 替换后等待两次 RAF 完成自然布局（避免读取 `offsetHeight` 触发强制同步重排），再恢复焦点、滚动（`behavior: "instant"`）并移除 `.rl-swapping`。history 记录并恢复当前滚动容器（桌面列表视图的 `.rl-fallback` 或页面文档）的位置。文章页保持原生文档滚动：桌面宽屏（`≥ 1280px`）与矮横屏左右分栏，`≤ 1279px` 常规视口与手机竖屏在实时场景激活时于正文上方预留透明模型展示带，向上滚动后实色正文纸板自然覆盖展示区让出阅读高度（精简模式、无 JS、非实时态及普通静态页 `.rl-reader--page` 无展示带）；`src/shell/reader.ts` 随滚动更新目录高亮，并在视口宽度变化时以最近可见标题保持阅读位置。
+- **场景布局接口**：类型定义见 `src/shared/contract.ts`（`ReadingLayoutMode`、`SceneRect`、`SceneLayoutInput`），由 `SceneOptions.initialLayout` 与 `SceneController.setLayout(layout)` 传入纯 CSS 像素坐标。`src/shell/scene-layout.ts` 在挂载、PJAX 切页、`ResizeObserver`（合并单帧 RAF）与方向变化时测量文章页的静止参考展示矩形（排除文档滚动与 PJAX 位移）；Scene 根据抽出姿态包围盒将磁碟投影适配进展示区（限制轴 88%，变化 `< 0.5px` 跳过），未传入展示区时回退 `archiveFraming`，暂停态 `detail` 在展示区变化时同帧重算相机并补画。
 - **场景模式**：home → `archive`；post → `detail`（选中当前文章卡）；其余页 → `ambient`。路由到达后由 `setMode(mode, immediate?, selection?)` 原子下发目标模式与选中项并返回是否真正落位（`true` 为落位，`false` 为被新路由覆盖或销毁）。文章间切换按顺次收回旧卡、定位目标再抽出新卡执行；`liveBackground="home"` 时非主页在当前路由落位后 `pause()`，页面切回可见（`visibilitychange`）时会续完未完成的过渡再重新暂停；直接落地非主页时显示海报；`"off"`、`.rl-lite`、无 WebGL2 或加载失败时回退海报；`prefers-reduced-motion` 下关闭波浪并直接落位。
 - **设备与效果**：`Settings.compact` 在构造时判定一次（`pointer: coarse` 且 `min(screen.width, screen.height) < 600`）；`Settings.lite` 取偏好 `fullEffects`（默认读 config）为 `off`，或 `auto` 且 `compact`；`Settings.listView` 优先读用户偏好，否则等于 `compact`。切换“完整效果”时写入偏好、清除 `rl-booted` 并重载页面；精简效果下禁用画质、帧率、透射与抗锯齿四项设置。
 - **交互与存储**：选择状态由 shell 持有，scene 的 `select` / `activate` 事件回流至 shell；`ACCESS FILE` / `Enter` / `activate` 发起 PJAX 导航，由到达后的路由统一驱动 `detail` 抽出。快捷键：主页 `←→` 切列、`↑↓` 切档、`Enter` 打开、`L` 切视图；全局 `/` 检索、`Esc` 关闭最顶层浮层或返回（输入框聚焦、浮层打开或带修饰键时忽略）。存储键：localStorage `rl-settings`、`rl-saved`（存储页面 `.Path`，加载 `archive.json` 时自动将旧版文件号迁移为 `.Path` 并按路径去重）、scene 自用 `rl-quality:<renderer>`；sessionStorage `rl-booted`。`archive.load()` 与 `SearchService` 在网络失败后均会释放失败缓存以便重试。

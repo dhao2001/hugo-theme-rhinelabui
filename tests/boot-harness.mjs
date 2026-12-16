@@ -94,7 +94,7 @@ export async function sceneBootFixture(page, { boot = "always", kind = "home", r
         if (state.holdMount) await state.mountGate;
         return {
           ready, waitUntilReady: () => ready,
-          select() {}, setMode: async () => true, cancelIntro() { state.events.push(["cancel-intro", performance.now()]); }, setTheme() {}, setQuality() {},
+          select() {}, setLayout() {}, setMode: async () => true, cancelIntro() { state.events.push(["cancel-intro", performance.now()]); }, setTheme() {}, setQuality() {},
           setFrameRateCap() {}, setTransmission() {}, setAntialias() {}, setReducedMotion() {},
           getQuality: () => ({ level: "high", scale: 1, capture: 1, fps: 60, auto: false }),
           on: () => () => {}, pause() {}, resume() { state.events.push(["resume", performance.now()]); },

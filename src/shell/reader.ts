@@ -41,23 +41,77 @@ export class Reader implements PageFeature {
       }, { signal });
       figure.append(button, status);
     });
-    const links = [...root.querySelectorAll<HTMLAnchorElement>(".rl-toc a[href*='#']")];
-    const headings = links.map(link => {
-      try { return document.getElementById(decodeURIComponent(new URL(link.href).hash.slice(1))); } catch { return null; }
-    }).filter((heading): heading is HTMLElement => !!heading);
-    if (!headings.length || !("IntersectionObserver" in window)) return;
-    const visible = new Set<Element>();
-    const observer = new IntersectionObserver(entries => {
-      if (signal.aborted) return;
-      entries.forEach(entry => { if (entry.isIntersecting) visible.add(entry.target); else visible.delete(entry.target); });
-      const active = headings.find(heading => visible.has(heading)) ?? [...headings].reverse().find(heading => heading.getBoundingClientRect().top < innerHeight * .3) ?? headings[0];
-      links.forEach(link => {
-        const matches = new URL(link.href).hash === `#${encodeURIComponent(active.id)}` || new URL(link.href).hash === `#${active.id}`;
-        link.classList.toggle("rl-active", matches);
-        if (matches) link.setAttribute("aria-current", "location"); else link.removeAttribute("aria-current");
-      });
-    }, { rootMargin: "-10% 0px -65% 0px", threshold: 0 });
-    headings.forEach(heading => observer.observe(heading));
-    return () => observer.disconnect();
+    const reader = root.querySelector<HTMLElement>(".rl-reader");
+    if (reader) return trackReading(reader, signal);
   }
+}
+
+// First heading below the reading line. Only probe O(log n) boxes per scroll frame.
+function nextHeading(headings: HTMLElement[], line: number) {
+  let low = 0, high = headings.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (headings[mid].getBoundingClientRect().top <= line) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+function trackReading(reader: HTMLElement, signal: AbortSignal) {
+  const links = new Map<HTMLElement, HTMLAnchorElement>();
+  for (const link of reader.querySelectorAll<HTMLAnchorElement>(".rl-toc a[href*='#']")) {
+    try {
+      const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+      if (target) links.set(target, link);
+    } catch { /* Ignore malformed fragments. */ }
+  }
+  const headings = [...links.keys()];
+  const anchors = [...reader.querySelectorAll<HTMLElement>(".rl-reader-head h1,.rl-prose :is(h1,h2,h3,h4,h5,h6)")];
+  let active: HTMLAnchorElement | undefined;
+  let anchor: HTMLElement | undefined;
+  let offset = 0, width = innerWidth, frame = 0;
+  const update = () => {
+    frame = 0;
+    // ResizeObserver runs after RAF. Publish the new header height before
+    // measuring the reflow, so its later notification cannot shift the anchor.
+    if (width !== innerWidth) {
+      const header = document.getElementById("rl-hud-top");
+      if (header) document.documentElement.style.setProperty("--rl-header-height", `${header.getBoundingClientRect().height}px`);
+    }
+    const line = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    // A width change can rewrap the whole article and add/remove the showcase.
+    // Keep the last visible heading at its old offset relative to the HUD.
+    if (width !== innerWidth && anchor?.isConnected) {
+      const top = Math.min(line + offset, Math.max(line, innerHeight - 100));
+      scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: "instant" });
+    }
+    width = innerWidth;
+    const next = nextHeading(headings, line + 1);
+    const current = links.get(headings[Math.max(0, next - 1)]);
+    if (active !== current) {
+      active?.classList.remove("rl-active");
+      active?.removeAttribute("aria-current");
+      active = current;
+      active?.classList.add("rl-active");
+      active?.setAttribute("aria-current", "location");
+    }
+    anchor = undefined;
+    if (!scrollY || !reader.dataset.readingLayout) return;
+    const index = nextHeading(anchors, line + 1);
+    const previous = anchors[index - 1];
+    anchor = previous?.getBoundingClientRect().bottom >= line ? previous : anchors[index];
+    if (!anchor || anchor.getBoundingClientRect().top > innerHeight - 48) {
+      const bounds = reader.getBoundingClientRect();
+      anchor = document.elementFromPoint(bounds.left + bounds.width / 2, line + 8)
+        ?.closest<HTMLElement>(".rl-prose > *") ?? undefined;
+    }
+    if (anchor) offset = anchor.getBoundingClientRect().top - line;
+  };
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+  addEventListener("scroll", schedule, { passive: true, signal });
+  addEventListener("resize", schedule, { signal });
+  const observer = new ResizeObserver(schedule);
+  observer.observe(reader);
+  schedule();
+  return () => { cancelAnimationFrame(frame); observer.disconnect(); };
 }

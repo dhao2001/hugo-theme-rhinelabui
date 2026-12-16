@@ -1,4 +1,4 @@
-import type { AntialiasPreference, FrameRateCap, QualityPreference, TransmissionPreference } from "../shared/contract";
+import type { PageKind, AntialiasPreference, FrameRateCap, QualityPreference, TransmissionPreference } from "../shared/contract";
 import { reducedMotion } from "../shared/boot-policy";
 import { ViewTransition } from "./view-transition";
 import { compactScreen } from "./device";
@@ -95,5 +95,5 @@ export function roll(element: HTMLElement | null, value: string, reduced: boolea
   if (!reduced) element.animate([{ opacity: 0, transform: "translateY(.45em)", filter: "blur(1px)" }, { opacity: 1, transform: "translateY(0)", filter: "blur(0)" }], { duration, easing: "cubic-bezier(.22,1,.36,1)" });
 }
 export const pad = (value: number) => String(value).padStart(2, "0");
-export const kind = () => document.querySelector<HTMLElement>("#rl-swap")?.dataset.rlKind ?? "page";
+export const kind = () => (document.querySelector<HTMLElement>("#rl-swap")?.dataset.rlKind ?? "page") as PageKind;
 export const announce = (message: string) => { const node = document.querySelector("#rl-announcer"); if (node) node.textContent = message; };

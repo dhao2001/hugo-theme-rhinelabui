@@ -1,5 +1,6 @@
 import type { MountScene, RunBoot, SceneController, SceneMode, SceneQualityState, BootHandle, BootPreparePhase, SceneOptions } from "../shared/contract";
 import type { Archive } from "./archive";
+import { measureLayout, observeLayout } from "./scene-layout";
 import { kind } from "./settings";
 import type { Settings } from "./settings";
 import { BOOT_SESSION_KEY, shouldPlayBoot } from "../shared/boot-policy";
@@ -16,6 +17,9 @@ export class SceneManager {
   onActivate = () => {};
   onQuality = (_state: SceneQualityState) => {};
   constructor(private settings: Settings, private archive: Archive) {
+    if (!settings.lite && settings.config.liveBackground !== "off") observeLayout(() => {
+      if (this.controller && document.documentElement.classList.contains("rl-live")) this.controller.setLayout(measureLayout());
+    });
     // Arm this on non-home routes too: PJAX can paint the home DOM before rl:navigate.
     document.documentElement.classList.toggle("rl-scene-pending", !settings.lite && settings.config.liveBackground !== "off");
     document.addEventListener("visibilitychange", () => {
@@ -44,7 +48,7 @@ export class SceneManager {
           modelUrl: this.settings.config.modelURL, modelData, preparation, labelBrand: this.settings.config.brand.name,
           index, dark: this.settings.dark, quality: this.settings.quality, fps: this.settings.fps,
           transmission: this.settings.transmission, antialias: this.settings.antialias, reducedMotion: this.settings.reduced,
-          initialMode: this.mode, initialSelection: this.archive.selection, awaitIntro,
+          initialMode: this.mode, initialLayout: measureLayout(), initialSelection: this.archive.selection, awaitIntro,
         });
         if (current && !current()) { controller.dispose(); return; }
         this.controller = controller;
@@ -101,11 +105,16 @@ export class SceneManager {
     const cold = !document.documentElement.classList.contains("rl-live");
     if (!cold) controller.resume();
     // Publish the latest route before preparation submits the first visible frame.
+    controller.setLayout(measureLayout());
     const transition = controller.setMode(this.mode, cold, this.archive.selection);
     if (cold && !await this.waitUntilReady(controller)) return;
     if (!await transition || revision !== this.modeRevision) return;
     if (cold) {
+      const reader = scrollY && kind() === "post" && document.querySelector(".rl-reader");
+      const before = reader && reader.getBoundingClientRect().top;
       this.reveal();
+      if (reader && typeof before === "number") scrollBy({ top: reader.getBoundingClientRect().top - before, behavior: "instant" });
+      controller.setLayout(measureLayout());
       controller.resume();
     }
     if (kind() !== "home" && this.settings.config.liveBackground !== "all") controller.pause();
