@@ -7,17 +7,7 @@ export const BOOT_TIMING = {
   referenceScanStart: 487,
   logoFrames: 50,
   splitFrames: 23,
-  // Centered boxes intersect initially; reveal ink only after their split clears.
-  identityFadeDelayFraction: 0.28,
-  identityFadeFraction: 0.4,
-  nameDelayFrames: 1,
-  nameFrames: 18,
-  requestGapFrames: 12,
-  processingGapFrames: 25,
-  dotsDelayFrames: 9,
   dotFrames: 4,
-  glitchOffsets: [30, 36, 37],
-  tailFrames: 38,
   scanFrames: 82,
   welcomeFrames: 104,
   entryLeadFrames: 0.5,
@@ -28,24 +18,34 @@ export const BOOT_TIMING = {
 
 const splitStart = BOOT_TIMING.logoFrames;
 const splitEnd = splitStart + BOOT_TIMING.splitFrames;
-const nameStart = splitEnd + BOOT_TIMING.nameDelayFrames;
-const nameEnd = nameStart + BOOT_TIMING.nameFrames;
-const requestStart = nameEnd + BOOT_TIMING.requestGapFrames;
-const processingStart = requestStart + BOOT_TIMING.processingGapFrames;
-const dotsStart = processingStart + BOOT_TIMING.dotsDelayFrames;
-const scanStart = dotsStart + BOOT_TIMING.tailFrames;
+// Typing runs include the first and last glyph; holds begin on the next frame.
+const identityStart = splitStart + 8; // Clear the moving logo before showing the bullet.
+const identityEnd = identityStart + 13;
+const colon = identityEnd + 10;
+const nameStart = colon + 1;
+const nameEnd = nameStart + 18;
+const requestStart = nameEnd + 20;
+const requestEnd = requestStart + 21;
+const clearStart = requestEnd + 23;
+const processingStart = clearStart + 2;
+const processingEnd = processingStart + 17;
+const dotsStart = processingEnd + 9;
+const glitchStart = dotsStart + 30;
+const glitchRepeat = glitchStart + 6;
+const scanStart = glitchRepeat + 2;
 const welcomeStart = scanStart + BOOT_TIMING.scanFrames;
 const welcomeEnd = welcomeStart + BOOT_TIMING.welcomeFrames;
 export const BOOT_FRAMES = {
-  splitStart, splitEnd, nameStart, nameEnd, requestStart, processingStart,
-  dotsStart, scanStart, welcomeStart, welcomeEnd,
+  splitStart, splitEnd, identityStart, identityEnd, colon, nameStart, nameEnd,
+  requestStart, requestEnd, clearStart, processingStart, processingEnd,
+  dotsStart, glitchStart, glitchRepeat, scanStart, welcomeStart, welcomeEnd,
   arrayEntry: welcomeEnd - BOOT_TIMING.entryLeadFrames,
 } as const;
 
-// Warm follows processing into the completed dots' static hold as auth timing changes.
+// The completed text stays still during warm while the logo contour continues.
 export const BOOT_PREPARE_FRAMES: Record<BootPreparePhase, number> = {
   context: nameEnd,
-  warm: processingStart + BOOT_TIMING.splitFrames,
+  warm: dotsStart + 14,
   settle: scanStart + 555 - BOOT_TIMING.referenceScanStart,
 };
 
@@ -53,6 +53,6 @@ export const BOOT_LAYOUT = {
   logoCenterY: 531.3,
   authFontSize: 21.35,
   logoTravel: 294,
-  identityTravel: 54,
-  linePitch: 36,
+  authLeft: 931,
+  authRightMargin: 60,
 } as const;

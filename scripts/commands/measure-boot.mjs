@@ -118,20 +118,30 @@ export async function run({ server: hosted, browser, cli, output, info }) {
     return { count: values.length, p50: at(.5), p75: at(.75), p95: at(.95), max: at(1), over33: values.filter(v => v > 33.4).length, over50: values.filter(v => v > 50).length };
   };
   const ms = frame => frame * 1000 / BOOT_TIMING.fps;
-  const phases = [
-    { name: "logo", start: 0, end: ms(BOOT_FRAMES.splitStart) },
-    { name: "split / ID CONFIRMED", start: ms(BOOT_FRAMES.splitStart), end: ms(BOOT_FRAMES.splitEnd) },
-    { name: "split hold", start: ms(BOOT_FRAMES.splitEnd), end: ms(BOOT_FRAMES.nameStart) },
-    { name: "name typing", start: ms(BOOT_FRAMES.nameStart), end: ms(BOOT_FRAMES.nameEnd) },
-    { name: "name hold", start: ms(BOOT_FRAMES.nameEnd), end: ms(BOOT_FRAMES.requestStart) },
-    { name: "REQUEST blink", start: ms(BOOT_FRAMES.requestStart), end: ms(BOOT_FRAMES.requestStart + 9) },
-    { name: "REQUEST hold", start: ms(BOOT_FRAMES.requestStart + 9), end: ms(BOOT_FRAMES.processingStart) },
-    { name: "START blink", start: ms(BOOT_FRAMES.processingStart), end: ms(BOOT_FRAMES.dotsStart) },
-    { name: "dots", start: ms(BOOT_FRAMES.dotsStart), end: ms(BOOT_PREPARE_FRAMES.warm) },
-    { name: "dots / glitch", start: ms(BOOT_PREPARE_FRAMES.warm), end: ms(BOOT_FRAMES.scanStart) },
-    { name: "scan", start: ms(BOOT_FRAMES.scanStart), end: ms(BOOT_FRAMES.welcomeStart) },
-    { name: "welcome", start: ms(BOOT_FRAMES.welcomeStart), end: ms(BOOT_FRAMES.welcomeEnd) },
+  const f = BOOT_FRAMES;
+  const boundaries = [
+    ["logo", 0],
+    ["split", f.splitStart],
+    ["ID typing", f.identityStart],
+    ["ID hold", f.identityEnd + 1],
+    ["separator", f.colon],
+    ["name typing", f.nameStart],
+    ["name hold", f.nameEnd],
+    ["REQUEST typing", f.requestStart],
+    ["REQUEST hold", f.requestEnd + 1],
+    ["clear", f.clearStart],
+    ["START typing", f.processingStart],
+    ["START hold", f.processingEnd + 1],
+    ["dots", f.dotsStart],
+    ["warm hold", BOOT_PREPARE_FRAMES.warm],
+    ["glitch", f.glitchStart],
+    ["scan", f.scanStart],
+    ["scan settle", BOOT_PREPARE_FRAMES.settle],
+    ["welcome", f.welcomeStart],
   ];
+  const phases = boundaries.map(([name, start], i) => ({
+    name, start: ms(start), end: ms(boundaries[i + 1]?.[1] ?? f.welcomeEnd),
+  }));
   const phase = time => phases.find(item => time >= item.start && time < item.end)?.name
     ?? (time < 0 ? "preboot" : "array/intro");
   const overlap = (start, duration, from, to) =>

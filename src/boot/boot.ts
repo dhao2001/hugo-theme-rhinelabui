@@ -2,7 +2,7 @@ import { bootMotion } from "./boot-motion";
 import { bootMarkContour } from "./brand";
 import type { BootOptions } from "../shared/contract";
 import { BootLettering } from "./boot-lettering";
-import { BOOT_LAYOUT } from "./boot-timing";
+import { BOOT_FRAMES, BOOT_LAYOUT } from "./boot-timing";
 const ns = "http://www.w3.org/2000/svg";
 const arc = (r: number, start: number, sweep: number, x = 960, y = 540) => {
   const point = (a: number) => `${x + Math.cos(a) * r},${y + Math.sin(a) * r}`;
@@ -24,12 +24,16 @@ export class BootSequence {
   private satellites: SVGCircleElement[];
   private caps: SVGCircleElement[];
   private companyInk: HTMLElement[];
-  private authLines: HTMLElement[];
-  private authLettering: BootLettering[];
+  private authLettering: BootLettering;
+  private authIdentity: string;
+  private authScale = { identity: 1, request: 1, processing: 1 };
+  private authScreen: keyof typeof this.authScale = "identity";
   constructor(private stage: HTMLElement, private options: BootOptions) {
     [
       ".rl-boot-boot-logo",
       ".rl-boot-auth-status",
+      ".rl-boot-auth-line",
+      ".rl-boot-auth-message",
       ".rl-boot-scan",
       ".rl-boot-scan > span",
       ".rl-boot-welcome",
@@ -103,13 +107,12 @@ export class BootSequence {
     new BootLettering(this.brandLines[0], ["brand"], options.useLetteringArt).setText(options.brand.name);
     // Bind after collecting the original ring paths. Phrase artwork also has
     // SVG paths, and must never be included in the scan's animated geometry.
-    this.authLines = Array.from(stage.querySelectorAll<HTMLElement>(".rl-boot-auth-line"));
-    const keys = [["identity"], ["request"], ["processing", "processingGlitch"]] as const;
-    this.authLettering = this.authLines.map((line, i) =>
-      new BootLettering(line.querySelector<HTMLElement>(".rl-boot-auth-message")!, [...keys[i]], options.useLetteringArt),
-    );
-    this.el(".rl-boot-auth-status").style.top = `${BOOT_LAYOUT.logoCenterY}px`;
-    this.el(".rl-boot-auth-status").style.setProperty("--rl-boot-auth-font-size", `${BOOT_LAYOUT.authFontSize}px`);
+    this.authIdentity = `ID CONFIRMED : ${options.operator}`;
+    this.authLettering = BootLettering.auth(this.el(".rl-boot-auth-message"), this.authIdentity, options.useLetteringArt);
+    const status = this.el(".rl-boot-auth-status");
+    status.style.left = `${BOOT_LAYOUT.authLeft}px`;
+    status.style.top = `${BOOT_LAYOUT.logoCenterY}px`;
+    status.style.setProperty("--rl-boot-auth-font-size", `${BOOT_LAYOUT.authFontSize}px`);
     for (const [selector, key, text] of [
       [".rl-boot-scan > span", "permission", "PERMISSION AUTHORIZED"],
       [".rl-boot-welcome-heading", "welcome", "WELCOME TO"],
@@ -118,6 +121,20 @@ export class BootSequence {
     this.companyInk.forEach((el) =>
       new BootLettering(el.querySelector("span")!, ["company"], options.useLetteringArt).setText(options.useLetteringArt ? "RHINE LAB.LLC." : options.brand.name),
     );
+  }
+  // Measure complete phrases in stage pixels only at mount and resize. The
+  // padded glitch shares the processing scale, keeping its suffix stationary.
+  fitAuth = () => {
+    const line = this.el(".rl-boot-auth-line");
+    const available = 1920 - BOOT_LAYOUT.authLeft - BOOT_LAYOUT.authRightMargin;
+    const fit = (text: string) => Math.min(1, available / this.authLettering.measureLine(line, text));
+    this.authScale.identity = fit(this.authIdentity);
+    this.authScale.request = fit("REQUEST RECEIVED");
+    this.authScale.processing = fit("START PROCESSING...");
+    this.applyAuthScale();
+  };
+  private applyAuthScale() {
+    this.el(".rl-boot-auth-line").style.setProperty("--rl-boot-auth-scale", String(this.authScale[this.authScreen]));
   }
   private el(selector: string) {
     return this.nodes.get(selector)!;
@@ -154,12 +171,13 @@ export class BootSequence {
       `translate(${s.logo.minusX} 70) scale(${s.logo.symbolScale})`,
     );
     this.opacity(".rl-boot-auth-status", s.authVisible);
-    this.authLines.forEach((line, i) => {
-      const state = s.auth[i];
-      line.style.opacity = String(state.opacity);
-      line.style.transform = `translate(${state.x}px, calc(-50% + ${state.y / BOOT_LAYOUT.authFontSize}em))`;
-      this.authLettering[i].setText(state.text);
-    });
+    const screen = s.f < BOOT_FRAMES.requestStart ? "identity"
+      : s.f < BOOT_FRAMES.processingStart ? "request" : "processing";
+    if (screen !== this.authScreen) {
+      this.authScreen = screen;
+      this.applyAuthScale();
+    }
+    this.authLettering.setText(s.auth);
     this.opacity(".rl-boot-brand", 1);
     this.el(".rl-boot-brand").style.transform = "none";
     this.brandLines.forEach((node, i) => {

@@ -14,6 +14,7 @@ const bundle = build({
     resolveDir: projectRoot, loader: "ts" },
   bundle: true, write: false, format: "iife", target: "es2022",
 });
+const tokens = readFile(new URL("../assets/rhine/css/tokens.css", import.meta.url), "utf8");
 const css = readFile(new URL("../assets/rhine/css/boot.css", import.meta.url), "utf8");
 
 // Node cannot import the source TS directly; share the same timing exports with
@@ -34,18 +35,22 @@ export async function pauseBootClock(page) {
   await page.clock.pauseAt(epoch + 1000);
 }
 
-export async function bootFixture(page, { artwork = true, reducedMotion = false, manual = true, logoOnly = false } = {}) {
+export async function bootFixture(page, { artwork = true, operator = "JOYCE MOORE", theme = "light",
+  reducedMotion = false, manual = true, logoOnly = false } = {}) {
   await page.setContent('<!doctype html><html><head></head><body><div id="rl-boot"></div></body></html>');
+  await page.addStyleTag({ content: await tokens });
   await page.addStyleTag({ content: await css });
   await page.addScriptTag({ content: (await bundle).outputFiles[0].text });
-  await page.evaluate(({ artwork, reducedMotion, manual, logoOnly }) => {
+  await page.evaluate(({ artwork, operator, theme, reducedMotion, manual, logoOnly }) => {
+    document.documentElement.dataset.rlTheme = theme;
     const { runBoot, BootSequence } = window.bootTest;
     const host = document.getElementById("rl-boot");
     let release;
     const gate = new Promise(resolve => { release = resolve; });
-    window.bootState = { entries: 0, prepares: 0, phases: [], events: [], release };
-    const options = { host, brand: { name: "RHINE LAB", tagline: "BIOCHEMICAL TECHNOLOGY", system: "ANALYSIS", systemMark: "◈" },
-      operator: "JOYCE MOORE", useLetteringArt: artwork, reducedMotion, logoOnly,
+    window.bootState = { skips: 0, entries: 0, prepares: 0, phases: [], events: [], release };
+    const options = { host, brand: { name: artwork ? "RHINE LAB" : "CUSTOM LAB", tagline: "BIOCHEMICAL TECHNOLOGY", system: "ANALYSIS", systemMark: "◈" },
+      operator, useLetteringArt: artwork, reducedMotion, logoOnly,
+      onSkip() { window.bootState.skips++; },
       onPrepare(phase) { window.bootState.prepares++; window.bootState.phases.push({ phase, time: performance.now() }); window.bootState.events.push(phase); },
       onArrayEntry() { window.bootState.entries++; return gate; } };
     if (manual) {
@@ -63,7 +68,7 @@ export async function bootFixture(page, { artwork = true, reducedMotion = false,
       window.bootState.seek = seconds => window.bootState.sequence.update(seconds);
     } else window.bootState.handle = runBoot(options);
     window.bootState.events.push("returned");
-  }, { artwork, reducedMotion, manual, logoOnly });
+  }, { artwork, operator, theme, reducedMotion, manual, logoOnly });
 }
 
 // Run the production boot and shell together; only the heavyweight scene module is a recording test double.
@@ -155,17 +160,18 @@ const seconds = frame => frame / BOOT_TIMING.fps;
 export const captureMoments = {
   "01-logo-draw-mid": seconds(9),
   "02-split-20": seconds(BOOT_FRAMES.splitStart + BOOT_TIMING.splitFrames * .2),
-  "03-split-40": seconds(BOOT_FRAMES.splitStart + BOOT_TIMING.splitFrames * .4),
+  "03-identity-first": seconds(BOOT_FRAMES.identityStart),
   "04-split-complete": seconds(BOOT_FRAMES.splitEnd),
-  "05-name-half": seconds(BOOT_FRAMES.nameStart + BOOT_TIMING.nameFrames / 2),
+  "05-name-half": seconds((BOOT_FRAMES.nameStart + BOOT_FRAMES.nameEnd) / 2),
   "06-name-complete": seconds(BOOT_FRAMES.nameEnd),
-  "07-request-blink-on": seconds(BOOT_FRAMES.requestStart + 4),
-  "08-request-blink-off": seconds(BOOT_FRAMES.requestStart + 5),
-  "09-request-settled": seconds(BOOT_FRAMES.requestStart + 9),
-  "10-processing-blink-on": seconds(BOOT_FRAMES.processingStart + 4),
-  "11-processing-blink-off": seconds(BOOT_FRAMES.processingStart + 5),
+  "07-request-first": seconds(BOOT_FRAMES.requestStart),
+  "08-request-complete": seconds(BOOT_FRAMES.requestEnd),
+  "09-clear": seconds(BOOT_FRAMES.clearStart),
+  "10-processing-first": seconds(BOOT_FRAMES.processingStart),
+  "11-processing-complete": seconds(BOOT_FRAMES.processingEnd),
   "12-three-dots": seconds(BOOT_PREPARE_FRAMES.warm),
-  "13-glitch": seconds(BOOT_FRAMES.dotsStart + BOOT_TIMING.glitchOffsets[0]),
-  "14-scan-start": seconds(BOOT_FRAMES.scanStart),
-  "15-welcome": seconds(BOOT_FRAMES.welcomeStart + 66),
+  "13-glitch": seconds(BOOT_FRAMES.glitchStart),
+  "14-restored": seconds(BOOT_FRAMES.scanStart - 3),
+  "15-scan-start": seconds(BOOT_FRAMES.scanStart),
+  "16-welcome": seconds(BOOT_FRAMES.welcomeStart + 66),
 };

@@ -19,7 +19,7 @@ async function clockPage() {
   return page;
 }
 
-test("preparation nodes retain the name hold and completed processing blink hold, once each", async () => {
+test("preparation nodes retain the name hold and completed processing hold, once each", async () => {
   const page = await clockPage();
   try {
     await bootFixture(page, { manual: false });
@@ -45,24 +45,35 @@ test("preparation nodes retain the name hold and completed processing blink hold
   } finally { await page.close(); }
 });
 
-test("context and warm release inside static auth windows after the new blink", async () => {
+test("context and warm keep text and placement static while the warm contour advances", async () => {
   const page = await browser.newPage();
   try {
     await bootFixture(page);
+    assert.deepEqual(BOOT_PREPARE_FRAMES, { context: 100, warm: 206, settle: 298 });
     const windows = await page.evaluate(() => {
       const { bootMotion, BOOT_FRAMES: f, BOOT_PREPARE_FRAMES: prepare, BOOT_TIMING: timing } = window.bootTest;
-      return [[f.nameEnd, f.requestStart], [prepare.warm, f.dotsStart + timing.glitchOffsets[0]]].map(([start, end]) => {
+      return [[f.nameEnd, f.requestStart], [prepare.warm, f.glitchStart]].map(([start, end]) => {
         const samples = [];
         for (let frame = start; frame < end; frame += .25) {
           const state = bootMotion(frame / timing.fps, "JOYCE MOORE", "RHINE·LAB");
-          samples.push({ auth: state.auth, logo: state.logo, brand: state.brand });
+          const { start: contour, length, ...placement } = state.logo;
+          samples.push({ contour, length, placement, auth: state.auth, visible: state.authVisible, brand: state.brand });
         }
         return samples;
       });
     });
-    for (const samples of windows) {
-      assert.ok(samples.length > 1);
-      for (const sample of samples) assert.deepEqual(sample, samples[0]);
+    assert.deepEqual(windows.map(samples => samples.length), [20 * 4, 16 * 4]);
+    assert.deepEqual(windows.map(samples => samples[0].auth), ["ID CONFIRMED : JOYCE MOORE", "START PROCESSING..."]);
+    for (const [index, samples] of windows.entries()) {
+      const { contour, length, ...initial } = samples[0];
+      assert.ok(initial.visible);
+      for (const [i, sample] of samples.entries()) {
+        const { contour: current, length: span, ...fixed } = sample;
+        assert.deepEqual(fixed, initial);
+        assert.ok(Math.abs(span - length) < 1e-9);
+        if (!index) assert.equal(current, contour);
+        else if (i) assert.ok(current > samples[i - 1].contour);
+      }
     }
   } finally { await page.close(); }
 });

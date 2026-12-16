@@ -54,15 +54,14 @@ export const brandTrack = (frame: number, line: number) => {
 };
 
 // INTERNAL DATABASE's original hard-cut ink track, relative to reference frame 626.
-// Auth lines reuse every visible / blank frame, settling from local frame 9.
 export function databaseBlinkOpacity(localFrame: number): number {
   const frame = Math.floor(localFrame + 0.00001);
   return frame < 0 || frame === 2 || frame === 3 || frame === 5 || frame === 8 ? 0 : 1;
 }
 
-// Shared normalized decay for the logo / identity split; corner brand offsets stay intact.
+// Sample the corner brand curve over the configured logo slide duration.
 export const splitRemaining = (localFrame: number) =>
-  track(brandKeys, localFrame) / brandX[0];
+  track(brandKeys, localFrame * (brandX.length - 1) / BOOT_TIMING.splitFrames) / brandX[0];
 
 // Frames 590–591 cut the layer out; its spatial trajectory keeps advancing.
 const highlightKeys: readonly Key[] = [
