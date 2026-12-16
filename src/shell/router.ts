@@ -1,3 +1,4 @@
+import { HudMorph } from "./hud-morph";
 import { announce } from "./settings";
 import type { Settings } from "./settings";
 import { currentScrollElement } from "./scrollbar";
@@ -13,12 +14,14 @@ function sameDocument(url: URL | HTMLAnchorElement) {
 export class Router {
   private cache = new Map<string, Promise<string>>();
   private controller?: AbortController;
+  private hud: HudMorph;
   private revision = 0;
   private entry: Entry;
   private currentURL = location.href;
   private scriptURL = document.querySelector<HTMLScriptElement>('script#rl-shell[src]')?.src;
   private requestedURL?: string;
   constructor(private settings: Settings) {
+    this.hud = new HudMorph(settings);
     this.entry = history.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: scrollX, y: scrollY } };
     history.replaceState({ ...history.state, rl: this.entry }, "");
     history.scrollRestoration = "manual";
@@ -122,8 +125,9 @@ export class Router {
       if (page.documentElement.lang !== document.documentElement.lang) throw new Error("Language changed");
       if (!next || !current || !script || new URL(script.getAttribute("src")!, href).href !== this.scriptURL) throw new Error("Shell changed");
       document.documentElement.classList.add("rl-swapping");
-      if (!this.settings.reduced) await document.documentElement.animate([], { duration: 180 }).finished;
+      if (!this.settings.reduced && document.documentElement.animate) await document.documentElement.animate([], { duration: 180 }).finished;
       if (revision !== this.revision) return;
+      const morph = this.hud.capture(revision);
       document.dispatchEvent(new CustomEvent("rl:beforeswap", { detail: { url: href } }));
       if (!restore) {
         this.entry = { id: crypto.randomUUID(), scroll: { x: 0, y: 0 } };
@@ -152,8 +156,8 @@ export class Router {
         fresh.textContent = old.textContent;
         old.replaceWith(fresh);
       }
-      // Let the browser commit the outgoing state naturally. The second RAF is
-      // after that layout/paint, so focus and scroll do not flush the DOM swap.
+      morph?.();
+      // Keep focus and scroll restoration independent of HUD animation timing.
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       if (revision !== this.revision) return;
       document.querySelector<HTMLElement>("#rl-main")?.focus({ preventScroll: true });

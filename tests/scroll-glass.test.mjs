@@ -427,17 +427,15 @@ test("custom scrollbar hides on short content and reappears when resizing makes 
   } finally { await context.close(); }
 });
 
-test("coarse touch devices keep native page scrolling without the custom scrollbar", async () => {
+test("touch devices use the custom thumb and retain native document panning", async () => {
   const { context, page, errors } = await open({ viewport: { width: 390, height: 844 },
     screen: { width: 390, height: 844 }, hasTouch: true, isMobile: true, settings: { listView: true } });
   try {
     await page.goto(server.origin);
     await settled(page);
     assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), true);
-    assert.equal(await page.locator("html.rl-scrollbar").count(), 0);
-    assert.equal(await page.locator("#rl-scrollbar").isVisible(), false);
-    assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), "none",
-      "native page scrollbar is not suppressed on touch devices");
+    await page.locator("html.rl-scrollbar #rl-scrollbar").waitFor();
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), "none");
     const before = await page.locator(".rl-fallback a.rl-record").first().boundingBox();
     await page.mouse.move(195, 450);
     await page.mouse.wheel(0, 500);
@@ -446,6 +444,28 @@ test("coarse touch devices keep native page scrolling without the custom scrollb
     assert.ok(after.y < before.y - 100, "phone list moves with the native document");
     assert.equal(await page.locator(".rl-fallback").evaluate(list => list.scrollTop), 0,
       "phone list is not a nested scrolling viewport");
+    await page.goto(server.origin + longest.url);
+    await settled(page, "post");
+    const client = await context.newCDPSession(page);
+    const touch = (type, x, y) => client.send("Input.dispatchTouchEvent", {
+      type, touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+    });
+    const thumb = await page.locator(".rl-scrollbar-thumb").boundingBox();
+    const track = await page.locator(".rl-scrollbar-track").boundingBox();
+    const middle = thumb.y + thumb.height / 2;
+    await touch("touchStart", thumb.x - 8, middle);
+    await touch("touchMove", 230, middle + (track.height - thumb.height) / 2);
+    await touch("touchEnd");
+    const dragged = await scrollbarGeometry(page);
+    assert.ok(Math.abs(dragged.top / dragged.max - .5) < .03, JSON.stringify(dragged));
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.waitForFunction(() => !document.querySelector(".rl-dragging") &&
+      document.querySelector(".rl-scrollbar-thumb").getBoundingClientRect().top < 160);
+    await touch("touchStart", track.x + 6, track.y + track.height * .9);
+    assert.equal(await page.evaluate(() => scrollY), 0, "touching the track does not page");
+    for (const fraction of [.8,.7,.6,.5]) await touch("touchMove", track.x + 6, track.y + track.height * fraction);
+    await touch("touchEnd");
+    await page.waitForFunction(() => scrollY > 80);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
@@ -505,7 +525,15 @@ test("without JavaScript the desktop fallback stays readable and scrolls with th
     assert.ok(await page.locator(".rl-fallback").isVisible());
     assert.equal(await page.locator(".rl-list-toggle").isVisible(), false);
     assert.equal(await page.locator("html.rl-scrollbar").count(), 0);
-    assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), "none");
+    const progress = await page.evaluate(() => ({
+      supported: CSS.supports("animation-timeline:scroll(root block)") && CSS.supports("scrollbar-width:none"),
+      native: getComputedStyle(document.documentElement).scrollbarWidth,
+      indicator: getComputedStyle(document.body, "::after").animationName,
+    }));
+    if (progress.supported) {
+      assert.equal(progress.native, "none");
+      assert.equal(progress.indicator, "rl-reading-progress");
+    } else assert.notEqual(progress.native, "none");
     const first = await page.locator(".rl-fallback a.rl-record").first().boundingBox();
     await page.mouse.move(500, 450);
     await page.mouse.wheel(0, 500);
