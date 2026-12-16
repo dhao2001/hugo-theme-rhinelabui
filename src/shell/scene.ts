@@ -37,6 +37,7 @@ export class SceneManager {
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         ++this.modeRevision;
+        this.archive.resetHover();
         this.controller?.pause();
       } else void this.navigate();
     });
@@ -67,6 +68,7 @@ export class SceneManager {
         if (current && !current()) { controller.dispose(); return; }
         this.visitData = undefined;
         this.controller = controller;
+        controller.on("hover", selection => this.archive.hover(selection));
         controller.on("select", selection => { if (!this.blocked && kind() === "home") this.archive.select(selection, false); });
         controller.on("activate", selection => { if (!this.blocked && kind() === "home") { this.archive.select(selection); this.onActivate(); } });
         controller.on("quality", state => { this.quality = state; this.onQuality(state); });
@@ -85,6 +87,7 @@ export class SceneManager {
     return this.loading;
   }
   private fallback() {
+    this.archive.resetHover();
     this.failed = true;
     this.controller?.dispose();
     this.controller = undefined;
@@ -157,6 +160,7 @@ export class SceneManager {
     if (kind() !== "home") { await this.navigate(); return; }
     const shouldBoot = replay || shouldPlayBoot(true, this.settings.config.boot, this.settings.reduced);
     if (!shouldBoot) { document.documentElement.classList.remove("rl-boot-pending"); await this.navigate(); return; }
+    this.archive.resetHover();
     const revision = ++this.bootRevision;
     ++this.modeRevision;
     this.boot?.cancel();

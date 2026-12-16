@@ -39,6 +39,18 @@ html.rl-listview #rl-scene{pointer-events:none}
 .rl-read-file{display:flex;align-items:center;gap:calc(70 * var(--rl-u));margin:calc(25 * var(--rl-u)) 0 0 calc(58 * var(--rl-u));font-size:max(12px,calc(14 * var(--rl-u)));letter-spacing:1px;text-decoration:none;min-height:44px;width:max-content}
 .rl-read-file>span{font-size:24px;transition:transform .3s}.rl-read-file:hover>span{transform:translateX(9px)}
 .rl-archive-counter{position:absolute;bottom:calc(115 * var(--rl-u));left:var(--rl-edge)}
+/* The counter anchors the preview. Even at full width it ends before the callout at 50.52vw. */
+.rl-hover-label{display:none;position:absolute;left:0;bottom:calc(100% + 16px);width:max-content;max-width:min(42vw,640px);pointer-events:none;font-size:clamp(12px,calc(13 * var(--rl-u)),16px);line-height:20px;color:var(--rl-ink);text-shadow:0 1px 4px rgba(var(--rl-paper-rgb),.85);opacity:0;transform:translateY(4px);transition:opacity 140ms,transform 140ms var(--rl-ease)}
+.rl-hover-label.is-visible{opacity:1;transform:none}
+@starting-style{.rl-hover-label.is-visible{opacity:0;transform:translateY(4px)}}
+[data-rl-motion=reduced] .rl-hover-label{transition:none}
+.rl-hover-row{display:flex;white-space:nowrap}
+.rl-hover-id,.rl-hover-sep{flex:none}
+.rl-hover-sep{color:var(--rl-muted);white-space:pre}
+.rl-hover-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media screen and (hover:hover) and (pointer:fine) and (orientation:landscape) and (min-width:1200px) and (min-height:700px){
+  html.rl-live[data-rl-kind=home]:not(.rl-lite,.rl-listview,[data-rl-view-change],.rl-swapping,.rl-booting,.rl-boot-pending,.rl-modal-open) .rl-hover-label:not([hidden]){display:block}
+}
 .rl-tiny-label{font-size:max(9px,calc(11 * var(--rl-u)));letter-spacing:1.7px}
 .rl-archive-counter>div{font-size:calc(58 * var(--rl-u));line-height:1.1;margin-top:calc(16 * var(--rl-u));display:flex;gap:calc(21 * var(--rl-u));align-items:baseline;font-variant-numeric:tabular-nums}
 .rl-archive-counter i{font-style:normal;font-weight:300;font-size:calc(32 * var(--rl-u));color:var(--rl-muted)}

@@ -317,6 +317,7 @@ class ArchiveScene implements SceneController {
     }
   }
   holdIntro() {
+    this.cancelPointer();
     this.awaitingIntro = true;
   }
   playIntro() {
@@ -755,8 +756,8 @@ class ArchiveScene implements SceneController {
   private navigatingDrag = false;
   private archiveMomentum: { motion: ArchivePlaneMomentum; time: number } | null = null;
   private holdingArchive = false;
-  private cancelPointer = () => {};
-  private pendingHover: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'> | null = null;
+  private cancelPointer = (_keepMouse = false) => {};
+  private clearHover = (_keepMouse = false) => {};
   private flushHover = () => {};
   private rotation = 0;
   private targetRotation = 0;
@@ -1297,6 +1298,8 @@ class ArchiveScene implements SceneController {
     this.scenePass.setSamples(sceneSamples(quality, preference, this.superPerformance, this.renderer.capabilities.maxSamples));
   }
   setQuality(preference: QualityPreference) {
+    // Shell reapplies quality on every settings change, including view switches.
+    this.clearHover();
     if (this.initialized && preference === this.qualityPreference) return;
     this.wakeCadence();
     if (preference !== this.qualityPreference) {
@@ -1617,8 +1620,8 @@ class ArchiveScene implements SceneController {
   private selectIndex(index: number, navigation?: ArchiveNavigation) {
     if (index < 0 || !this.options.index.records[index]) return;
     this.wakeCadence();
-    if (!this.navigatingDrag) this.cancelPointer();
-    this.setHover(null);
+    if (!this.navigatingDrag) this.cancelPointer(true);
+    else this.clearHover(true);
     this.lastInteraction = this.clock;
     const next = index;
     const canonical = this.data.fileLocation(index);
@@ -1895,45 +1898,66 @@ class ArchiveScene implements SceneController {
     let wheelTotal = 0,
       wheelTime = 0;
     const pointers = new Set<number>();
-    const hover = (e: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>) => {
-      if (
-        e.pointerType !== "mouse" ||
-        (this.mode !== "archive" && this.mode !== "detail") ||
-        this.archiveMomentum
-      )
-        return;
-      const r = canvas.getBoundingClientRect();
-      this.pointer.set(
-        (e.clientX - r.left) / r.width - 0.5,
-        (e.clientY - r.top) / r.height - 0.5,
-      );
-      const cell = this.canBrowse() ? this.pickCell(e.clientX, e.clientY) : null;
-      this.setHover(cell);
-      canvas.style.cursor = this.canBrowse() ? cell ? "pointer" : "grab" : "default";
+    let mouse: Pick<PointerEvent, "clientX" | "clientY"> | null = null;
+    let pendingHover = false;
+    let lastPick = -Infinity;
+    this.clearHover = (keepMouse = false) => {
+      if (!keepMouse) mouse = null;
+      pendingHover = false;
+      lastPick = -Infinity;
+      this.setHover(null);
+      canvas.style.cursor = this.canBrowse() ? "grab" : "default";
     };
     this.flushHover = () => {
-      const sample = this.pendingHover;
-      this.pendingHover = null;
-      if (sample) hover(sample);
+      if (!mouse) return;
+      if (document.hidden || this.paused || activePointer !== null || this.archiveMomentum ||
+          canvas.closest("[inert]") || document.documentElement.matches(
+            ".rl-modal-open,.rl-booting,.rl-boot-pending,.rl-swapping,[data-rl-view-change]")) {
+        this.clearHover();
+        return;
+      }
+      if (pendingHover) {
+        const r = canvas.getBoundingClientRect();
+        this.pointer.set(
+          (mouse.clientX - r.left) / r.width - 0.5,
+          (mouse.clientY - r.top) / r.height - 0.5,
+        );
+      }
+      // Detail still uses the mouse for parallax. Only archive tracks need a hit.
+      if (!this.canBrowse() || document.documentElement.classList.contains("rl-listview")) {
+        this.clearHover();
+        return;
+      }
+      if (this.seeking || !this.tracksAligned(.06)) {
+        if (pendingHover || this.hoverCell || Number.isFinite(lastPick)) this.clearHover(true);
+        return;
+      }
+      // Pick against the last presented matrices once after settlement, then
+      // sample breathing at most 10 Hz, skipping empty space above the rack.
+      if (!pendingHover && Number.isFinite(lastPick) &&
+          (!this.idleGain || this.clock - lastPick < .1 || (!this.hoverCell && this.pointer.y < -.4))) return;
+      pendingHover = false;
+      lastPick = this.clock;
+      const cell = this.pickCell(mouse.clientX, mouse.clientY);
+      this.setHover(cell);
+      canvas.style.cursor = cell ? "pointer" : "grab";
     };
-    const reset = () => {
-      this.pendingHover = null;
+    const reset = (keepMouse = false) => {
+      this.clearHover(keepMouse);
       const id = activePointer;
       activePointer = null;
       this.dragTrack = null;
       this.holdingArchive = false;
       browse = false;
-      this.setHover(null);
-      canvas.style.cursor = this.canBrowse() ? "grab" : "default";
       if (id !== null && canvas.hasPointerCapture(id))
         canvas.releasePointerCapture(id);
     };
-    this.cancelPointer = () => {
+    this.cancelPointer = (keepMouse = false) => {
       cancelled = true;
       this.stopMomentum();
       pointers.clear();
       wheelTotal = 0;
-      reset();
+      reset(keepMouse);
     };
     const moveArchive = (e: PointerEvent) => {
       const pending = !this.archiveDrag.active;
@@ -1963,9 +1987,9 @@ class ArchiveScene implements SceneController {
     };
     canvas.addEventListener("pointerdown", (e) => {
       this.wakeCadence();
+      this.clearHover();
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (!this.canBrowse()) return;
-      this.pendingHover = null;
       pointers.add(e.pointerId);
       if (pointers.size > 1) {
         cancelled = true;
@@ -1986,7 +2010,6 @@ class ArchiveScene implements SceneController {
       this.holdingArchive = browse;
       startTrack = { lane: this.columnCamera.value, row: this.rail.value };
       this.archiveDrag.start(e.clientX, e.clientY, this.dragProjection(), e.timeStamp);
-      this.setHover(null);
       canvas.setPointerCapture(e.pointerId);
     }, { signal: this.inputEvents.signal });
     canvas.addEventListener("pointermove", (e) => {
@@ -1994,7 +2017,12 @@ class ArchiveScene implements SceneController {
       if (activePointer !== null && e.pointerId !== activePointer) return;
       if (activePointer === null) {
         // Coalesce uncaptured hover only; dragging and release velocity stay immediate.
-        this.pendingHover = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
+        if (e.pointerType !== "mouse" || e.buttons || pointers.size || this.archiveMomentum) {
+          this.clearHover();
+          return;
+        }
+        mouse = { clientX: e.clientX, clientY: e.clientY };
+        pendingHover = true;
         return;
       }
       if (cancelled) return;
@@ -2035,6 +2063,7 @@ class ArchiveScene implements SceneController {
       reset();
     }, { signal: this.inputEvents.signal });
     canvas.addEventListener("pointercancel", (e) => {
+      this.clearHover();
       pointers.delete(e.pointerId);
       if (e.pointerId === activePointer) {
         cancelled = true;
@@ -2050,9 +2079,8 @@ class ArchiveScene implements SceneController {
     }, { signal: this.inputEvents.signal });
     canvas.addEventListener("pointerleave", () => {
       this.wakeCadence();
-      this.pendingHover = null;
+      this.clearHover();
       this.pointer.set(0, 0);
-      this.setHover(null);
     }, { signal: this.inputEvents.signal });
     canvas.addEventListener(
       "wheel",
@@ -2095,6 +2123,8 @@ class ArchiveScene implements SceneController {
       },
       { ...{ passive: false }, signal: this.inputEvents.signal },
     );
+    matchMedia("screen and (hover: hover) and (pointer: fine) and (orientation: landscape) and (min-width: 1200px) and (min-height: 700px)")
+      .addEventListener("change", () => this.clearHover(), { signal: this.inputEvents.signal });
     window.addEventListener("blur", () => this.cancelPointer(), { signal: this.inputEvents.signal });
     document.addEventListener("visibilitychange", () => {
       this.governor.setSamplingEligible(false);

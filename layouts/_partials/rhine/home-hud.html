@@ -16,7 +16,9 @@
     </div>
     <a class="rl-read-file" data-rl-action="open" href="{{ $record.url }}">ACCESS FILE <span aria-hidden="true">→</span></a>
   </div></div>
-  <div class="rl-archive-counter"><span class="rl-tiny-label">ARCHIVE / SELECT</span><div><span data-rl-field="number">01</span><i>/</i><span class="rl-count-total" data-rl-field="total">{{ printf "%02d" $column.count }}</span></div></div>
+  <div class="rl-archive-counter">
+    <span class="rl-hover-label" aria-hidden="true" hidden><span class="rl-hover-row"><span class="rl-hover-id"></span><span class="rl-hover-sep"> / </span><span class="rl-hover-title"></span></span></span>
+    <span class="rl-tiny-label">ARCHIVE / SELECT</span><div><span data-rl-field="number">01</span><i>/</i><span class="rl-count-total" data-rl-field="total">{{ printf "%02d" $column.count }}</span></div></div>
   <div class="rl-archive-navigation rl-archive-controls">
     <button type="button" data-rl-action="prev" aria-label="Previous archive">↑</button>
     <div class="rl-file-ticks" aria-label="Archive records">{{ range seq $column.count }}<button type="button" data-rl-row="{{ sub . 1 }}" aria-label="Select archive {{ . }}" aria-pressed="{{ eq . 1 }}"{{ if eq . 1 }} class="selected"{{ end }}></button>{{ end }}</div>

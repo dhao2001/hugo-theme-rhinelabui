@@ -16,8 +16,16 @@ export class Archive {
   private ticks?: HTMLElement;
   private tickObserver = new ResizeObserver(() => this.layoutTicks());
   private saved = readSaved();
+  private hoverMedia = matchMedia("screen and (hover:hover) and (pointer:fine) and (orientation:landscape) and (min-width:1200px) and (min-height:700px)");
+  private hoverTimer?: number;
+  private hoverLayout = new ResizeObserver(() => this.fitHover());
   onSelect = (_selection: SceneSelection) => {};
   constructor(private settings: Settings) {
+    this.hoverMedia.addEventListener("change", () => this.resetHover());
+    // Also covers overlays opened by extensions.
+    new MutationObserver(() => {
+      if (document.documentElement.classList.contains("rl-modal-open")) this.resetHover();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     addEventListener("storage", event => {
       if (event.key === "rl-saved") {
         this.saved = readSaved(); this.migrateSaved(); this.refreshSaved();
@@ -37,7 +45,67 @@ export class Archive {
       throw error;
     });
   }
-  get current(): ArchiveRecord | undefined { return this.index?.records.find(record => record.column === this.selection.column && record.row === this.selection.row); }
+  private recordAt({ column, row }: SceneSelection) {
+    return this.index?.records.find(record => record.column === column && record.row === row);
+  }
+  get current(): ArchiveRecord | undefined { return this.recordAt(this.selection); }
+
+  hover(selection: SceneSelection | null) {
+    if (!this.hoverMedia.matches || document.hidden || !document.documentElement.matches(
+      ".rl-live[data-rl-kind=home]:not(.rl-lite,.rl-listview,[data-rl-view-change],.rl-swapping,.rl-booting,.rl-boot-pending,.rl-modal-open)"
+    )) return this.resetHover();
+
+    const label = document.querySelector<HTMLElement>(".rl-hover-label");
+    if (!label) return;
+    const reduced = this.settings.reduced;
+    if (!selection) {
+      if (reduced || label.hidden) return this.resetHover();
+      label.classList.remove("is-visible");
+      if (this.hoverTimer === undefined) {
+        this.hoverTimer = window.setTimeout(() => this.resetHover(), 140);
+      }
+      return;
+    }
+
+    clearTimeout(this.hoverTimer);
+    this.hoverTimer = undefined;
+    const key = `${selection.column}:${selection.row}`;
+    const previous = label.dataset.key;
+    if (previous !== key) {
+      const record = this.recordAt(selection);
+      if (!record) return this.resetHover();
+      label.dataset.key = key;
+      label.querySelector(".rl-hover-id")!.textContent = record.id;
+      label.querySelector(".rl-hover-title")!.textContent = record.title;
+      if (previous) animateRoll(label.querySelector<HTMLElement>(".rl-hover-row")!, reduced, 220);
+      else {
+        for (const element of document.querySelectorAll("#rl-hud-top,.rl-archive-counter,.rl-archive-hud")) {
+          this.hoverLayout.observe(element, { box: "border-box" });
+        }
+        this.fitHover();
+      }
+    }
+    label.classList.add("is-visible");
+  }
+  private fitHover() {
+    const label = document.querySelector<HTMLElement>(".rl-hover-label[data-key]");
+    if (!label) return;
+    // Use the fixed HUD's layout coordinates, independent of the counter's entrance animation.
+    const headerHeight = document.querySelector<HTMLElement>("#rl-hud-top")?.offsetHeight ?? 0;
+    label.hidden = label.parentElement!.offsetTop < headerHeight + 16 + 20;
+  }
+  resetHover() {
+    clearTimeout(this.hoverTimer);
+    this.hoverTimer = undefined;
+    this.hoverLayout.disconnect();
+    const label = document.querySelector<HTMLElement>(".rl-hover-label[data-key]");
+    if (!label) return;
+    animateRoll(label.querySelector<HTMLElement>(".rl-hover-row")!, true);
+    label.hidden = true;
+    label.classList.remove("is-visible");
+    delete label.dataset.key;
+  }
+
   select(selection: SceneSelection, mirror = true) {
     if (!this.index) return;
     const column = Math.max(0, Math.min(this.index.columns.length - 1, selection.column));
