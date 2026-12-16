@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { sampleCurve } from "./decryption";
 import { VisitStock } from "./visit-stock";
+import { lightWell } from "./visit-finish";
 import { VisitHero } from "./visit-hero";
 import { VisitLighting, rackId, rackVertex, railExposure, trayCount, sampleCount } from "./visit-lighting";
 import type { SceneOptions } from "../shared/contract";
@@ -43,7 +44,6 @@ export class Visit {
   readonly tray: THREE.BufferGeometry;
   readonly material = new THREE.MeshBasicMaterial({
     side: THREE.DoubleSide,
-    fog: false,
   });
   private readonly values = new Float32Array(13);
   private readonly frame = { value: 789 };
@@ -51,6 +51,7 @@ export class Visit {
   readonly pitch = { value: 0.62 };
   private readonly samples: Float32Array;
   private readonly opening = { value: 0 };
+  private readonly fogStrength = { value: 1 };
   private readonly softness = { value: new THREE.Vector4() };
   private readonly light: THREE.DataTexture;
   private readonly ramps: THREE.DataTexture;
@@ -113,11 +114,30 @@ export class Visit {
       this.bindRack(shader);
       shader.vertexShader = "attribute float visitId;\nuniform float visitOpening;\n" +
         vertex + shader.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n" + rackVertex);
-      shader.fragmentShader = header + this.lighting.program +
+      shader.uniforms.visitWell = { value: this.lighting.finish.well };
+      shader.uniforms.visitFog = this.fogStrength;
+      // MeshBasicMaterial supplies -mvPosition.z and converts fogColor to
+      // the target space (linear before OutputPass, sRGB on the low canvas).
+      shader.fragmentShader = header + this.lighting.program + lightWell + "uniform float visitFog;\n" +
         shader.fragmentShader.replace(
           "#include <opaque_fragment>",
           "outgoingLight=laminate();\n#include <opaque_fragment>",
-        );
+        ).replace("#include <fog_fragment>", `
+          #ifdef USE_FOG
+          float haze=visitFog*smoothstep(fogNear,fogFar,vFogDepth);
+          vec3 backdrop=fogColor;
+          if(visitTime<738.){
+            vec2 uv=.5+.5*visitScreen.xy/visitScreen.w;
+            // Follow the authored sweep, fading the rightmost rails even
+            // on tiers without lens diffusion.
+            float edge=visitWell.x+.08;
+            haze=smoothstep(edge-.17,edge+.16,uv.x)*smoothstep(673.,679.,visitTime)
+              *(1.-smoothstep(705.,738.,visitTime));
+            if(visitStandard) backdrop=wallColor(uv,fogColor);
+          }
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,backdrop,haze);
+          #endif
+        `);
     };
   }
   private bindRack(shader: Shader) {
@@ -206,6 +226,7 @@ export class Visit {
   }
   update(source: number | null, detail: number, dark: number) {
     const settle = source === null ? 1 : THREE.MathUtils.smoothstep(source, 756, 792);
+    this.fogStrength.value = settle;
     const f = THREE.MathUtils.lerp(source ?? 789, 789, settle);
     this.frame.value = f;
     this.stock.update(THREE.MathUtils.lerp(source ?? 900, 900, settle));

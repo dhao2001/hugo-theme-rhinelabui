@@ -17,12 +17,24 @@ const stops = [0,65,98,131,159,178,192,203,212,219,226,229,237,246,255];
 const factor = [0,.435,.684,.829,.929,1,1,1,1,.70,.315,0,.232,.13,0];
 const weight = [0,.61,.85,.92,1,1,1,1,.874,.58,.32,0,.39,.28,0];
 
+// Both the opening rack and the backdrop sample the same light well in
+// screen coordinates. Its base is the linear Standard clear color.
+export const lightWell = `
+  uniform vec3 visitWell;
+  vec3 wallColor(vec2 uv, vec3 base) {
+    vec2 xy=uv-visitWell.xy;
+    float level=visitWell.z*exp(-dot(vec2(21.,2.84),xy*xy));
+    return mix(base,vec3(.226966,.097587,.039546),level);
+  }
+`;
+
 export class VisitFinish {
   readonly ink = new THREE.Vector3();
   readonly trail = new THREE.Vector2();
   readonly standard = { value: false };
   readonly wall: THREE.Mesh;
-  private readonly well = new THREE.Vector3();
+  readonly well = new THREE.Vector3();
+  readonly background = new THREE.Color(0xeae5e2);
   private readonly keys: Track[];
   private readonly controls = new Float32Array(21);
   private readonly grade = new THREE.DataTexture(new Uint8Array(256 * 4), 256, 1);
@@ -32,22 +44,18 @@ export class VisitFinish {
     const { channels, wall } = JSON.parse(new TextDecoder().decode(data));
     this.keys = channels;
     if (this.keys.length !== 29 || wall.length !== 4) throw Error("Unexpected Visit finish");
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(wall.flat(), 3));
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    const geometry = new THREE.PlaneGeometry(2, 2);
     const material = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide,
-      uniforms: { well: { value: this.well } },
+      uniforms: { visitWell: { value: this.well }, base: { value: this.background } },
       vertexShader: `
         varying vec4 clip;
         void main(){ clip=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clip; }`,
       fragmentShader: `
         varying vec4 clip;
-        uniform vec3 well;
+        uniform vec3 base;
+        ${lightWell}
         void main(){
-          vec2 xy=.5+.5*clip.xy/clip.w-well.xy;
-          float level=well.z*exp(-dot(vec2(21.,2.84),xy*xy));
-          gl_FragColor=vec4(mix(vec3(.822786,.783538,.760525),vec3(.226966,.097587,.039546),level),1.);
+          gl_FragColor=vec4(wallColor(.5+.5*clip.xy/clip.w,base),1.);
         }`,
     });
     this.wall = new THREE.Mesh(geometry, material);
@@ -55,6 +63,16 @@ export class VisitFinish {
     this.wall.visible = false;
     this.grade.minFilter = this.grade.magFilter = THREE.LinearFilter;
     this.grade.needsUpdate = true;
+  }
+  frameWall(camera: THREE.PerspectiveCamera) {
+    // Fit the actual quad just inside the far plane so the beauty and
+    // override depth passes see the same backdrop, even on ultrawide screens.
+    const depth = .98 * camera.far;
+    const halfHeight = 1.01 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    this.wall.quaternion.copy(camera.quaternion);
+    this.wall.position.copy(camera.position);
+    this.wall.translateZ(-depth);
+    this.wall.scale.set(halfHeight * camera.aspect, halfHeight, 1);
   }
   install(pass: OutputPass) {
     Object.assign(pass.uniforms, {

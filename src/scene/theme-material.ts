@@ -79,9 +79,9 @@ export function themeMaterial(material: THREE.Material, name: string, instanced 
   return amount;
 }
 
-type Baseline = { background: THREE.Color; fog?: THREE.Color; intensity: number; exposure: number; lights: { light: THREE.Light; intensity: number }[]; floor?: { material: THREE.MeshStandardMaterial; color: THREE.Color } };
+type Baseline = { background: THREE.Color; intensity: number; exposure: number; lights: { light: THREE.Light; intensity: number }[]; floor?: { material: THREE.MeshStandardMaterial; color: THREE.Color } };
 const scenes = new WeakMap<THREE.Scene, Baseline>();
-const background = new THREE.Color("#11181b"), floorColor = new THREE.Color("#192125"), mistColor = new THREE.Color("#263136");
+const background = new THREE.Color("#11181b"), floorColor = new THREE.Color("#192125");
 export function themeEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRenderer, amount: number) {
   let baseline = scenes.get(scene);
   if (!baseline) {
@@ -89,12 +89,11 @@ export function themeEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
     scene.traverse(object => { if (object instanceof THREE.Light) lights.push({ light: object, intensity: object.intensity }); });
     const floor = scene.getObjectByName("archive-floor") as THREE.Mesh | undefined;
     const material = floor?.material as THREE.MeshStandardMaterial | undefined;
-    baseline = { background: (scene.background as THREE.Color).clone(), fog: scene.fog?.color.clone(), intensity: scene.environmentIntensity,
+    baseline = { background: (scene.background as THREE.Color).clone(), intensity: scene.environmentIntensity,
       exposure: renderer.toneMappingExposure, lights, floor: material ? { material, color: material.color.clone() } : undefined };
     scenes.set(scene, baseline);
   }
   (scene.background as THREE.Color).copy(baseline.background).lerp(background, amount);
-  if (scene.fog && baseline.fog) scene.fog.color.copy(baseline.fog).lerp(mistColor, amount);
   if (baseline.floor) baseline.floor.material.color.copy(baseline.floor.color).lerp(floorColor, amount);
   scene.environmentIntensity = THREE.MathUtils.lerp(baseline.intensity, .56, amount);
   renderer.toneMappingExposure = THREE.MathUtils.lerp(baseline.exposure, 1.02, amount);

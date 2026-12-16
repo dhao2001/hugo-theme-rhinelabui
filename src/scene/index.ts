@@ -699,6 +699,8 @@ class ArchiveScene implements SceneController {
   // All visible foreground geometry is beyond 5; retain the framing and lens.
   readonly camera = new THREE.PerspectiveCamera(34, 16 / 9, 5, 300);
   private composer!: EffectComposer;
+  private floor!: THREE.Mesh;
+  private floorFade = { value: 0 };
   private ao!: SharedDepthAO;
   private bokeh!: BokehPass;
   private instances: THREE.InstancedMesh[] = [];
@@ -862,6 +864,8 @@ class ArchiveScene implements SceneController {
     // beauty, normal, depth and transmission renders reuse those same matrices.
     this.scene.matrixWorldAutoUpdate = false;
     this.scene.fog = new THREE.Fog("#eae5e1", 22, 47);
+    // Keep a single linear color through theme waves and the Standard gate.
+    this.scene.fog.color = this.scene.background;
     this.light = createArchiveLighting(this.renderer, this.scene, lightingLook);
     this.light.castShadow = true;
     Object.assign(this.light.shadow.camera, {
@@ -876,11 +880,21 @@ class ArchiveScene implements SceneController {
     this.light.shadow.normalBias = lightingLook === "refined" ? 0.018 : 0.035;
     this.light.shadow.bias = lightingLook === "refined" ? -0.00012 : -0.0003;
     this.light.shadow.radius = 4;
-    const floor = new THREE.Mesh(
+    const floor = this.floor = new THREE.Mesh(
       new THREE.PlaneGeometry(200, 200),
       new THREE.MeshStandardMaterial({ color: "#d8c9b9", roughness: 0.95 }),
     );
     floor.rotation.x = -Math.PI / 2;
+    floor.material.onBeforeCompile = shader => {
+      shader.uniforms.floorFade = this.floorFade;
+      shader.fragmentShader = "uniform float floorFade;\n" + shader.fragmentShader.replace(
+        "#include <fog_fragment>", `
+          #include <fog_fragment>
+          #ifdef USE_FOG
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,floorFade);
+          #endif
+        `);
+    };
     floor.name = "archive-floor";
     floor.position.y = -4.63;
     floor.receiveShadow = true;
@@ -1487,7 +1501,7 @@ class ArchiveScene implements SceneController {
           post.add(new THREE.Mesh(geometry, material));
         ao.dispose();
       }
-      if (quality.depthOfField) {
+      if (!direct) {
         addOverride(this.bokeh.materialDepth);
         post.add(new THREE.Mesh(geometry, this.bokeh.materialBokeh));
       }
@@ -1765,7 +1779,7 @@ class ArchiveScene implements SceneController {
       Math.max(1, Math.floor(dimensions.width * this.quality.aoResolution)),
       Math.max(1, Math.floor(dimensions.height * this.quality.aoResolution)),
     );
-    this.ao.setSharing(this.ao.enabled && this.bokeh.enabled && this.quality.aoResolution === 1 && !this.superPerformance);
+    this.ao.setSharing(this.ao.enabled && this.quality.depthOfField > 0 && this.quality.aoResolution === 1 && !this.superPerformance);
     this.container.dataset.renderQuality = JSON.stringify({
       ...JSON.parse(this.container.dataset.renderQuality!),
       msaa: this.scenePass.samples,
@@ -2484,21 +2498,29 @@ class ArchiveScene implements SceneController {
     if (rack) {
       const { standard, wall } = rack.finish;
       standard.value = frame < 756 && dark === 0 && !this.superPerformance;
-      if (standard.value) (this.scene.background as THREE.Color).setHex(0xeae5e2);
+      if (standard.value) (this.scene.background as THREE.Color).copy(rack.finish.background);
       wall.visible = standard.value && frame < 738;
-      wall.position.set(0, -4.6, gateZ);
+      // The first sweep dissolves the rack into the light well. A physical
+      // floor would still show through between the faded silhouettes.
+      this.floorFade.value = THREE.MathUtils.smoothstep(frame, 673, 681)
+        * (1 - THREE.MathUtils.smoothstep(frame, 738, 744));
+      this.floor.visible = this.floorFade.value < 1;
       if (rack.blend) {
         this.camera.fov = rack.camera(this.camera.position, this.cameraAim, this.camera.fov, gate, gateZ);
         this.camera.lookAt(this.cameraAim);
       }
+      if (wall.visible) rack.finish.frameWall(this.camera);
     }
     const fog = this.scene.fog as THREE.Fog;
     // The camera position is damped after its target distance changes. Anchor
     // fog to the rendered camera, or entry puts the array behind the far plane
     // until the camera catches up (a brief white wash that exit never showed).
     const renderedDistance = this.camera.position.distanceTo(this.cameraAim);
-    fog.near = renderedDistance + THREE.MathUtils.lerp(5 - 4 * dark, -1, detail);
-    fog.far = renderedDistance + THREE.MathUtils.lerp(25 - 9 * dark, 12, detail);
+    fog.near = renderedDistance + THREE.MathUtils.lerp(5 - 2 * dark, 5, detail);
+    // Use five of the existing eight units of overscan for the detail
+    // fade. The pool stays the same size with three units left in reserve.
+    const visibilityDepth = renderedDistance + THREE.MathUtils.lerp(25 - 9 * dark, 12, detail);
+    fog.far = visibilityDepth + 5 * detail;
 
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();
@@ -2516,7 +2538,7 @@ class ArchiveScene implements SceneController {
           this.cells.push({ lane: selectedLane + l, row: selectedRow + r });
       }
     } else this.cells = fixed ? Array.from({ length: 160 }, (_, i) => poolCell(i))
-      : this.visibility.update(this.camera, fog.far, trackX, entryZ + this.rail.value, false);
+      : this.visibility.update(this.camera, visibilityDepth, trackX, entryZ + this.rail.value, false);
     const hidden = new Set(this.outgoing.map(o => cellKey(o.cell)));
     const showSelected = !rack?.blend && !this.data.empty &&
       (this.mode !== "ambient" || this.lift.value > .001 || this.detail > .001);
@@ -2564,17 +2586,27 @@ class ArchiveScene implements SceneController {
     this.themeUpdates?.commit();
     const focalPoint = this.model.position
       .clone()
-      .add(new THREE.Vector3(0, 2, 0))
+      .add(new THREE.Vector3(0, 1.85, 0))
       .applyMatrix4(this.camera.matrixWorldInverse);
     const bokehUniforms = this.bokeh.uniforms as Record<
       string,
       { value: number }
     >;
+    // Bring in the full-resolution depth pass late in extraction on tiers
+    // where archive DOF is disabled. Re-evaluate on every paused replacement.
+    const inspection = !this.superPerformance && (this.mode === "detail" || this.resolveMode)
+      ? THREE.MathUtils.smoothstep(detail, .78, .98) : 0;
+    const lens = Math.max(this.quality.depthOfField / 100, inspection);
+    if (this.bokeh.enabled !== (lens > 0)) {
+      this.bokeh.enabled = lens > 0;
+      this.container.dataset.renderQuality = JSON.stringify({
+        ...JSON.parse(this.container.dataset.renderQuality!), depthOfField: this.bokeh.enabled ? 100 : 0,
+      });
+    }
     bokehUniforms.focus.value = -focalPoint.z;
+    bokehUniforms.focusRange.value = 1.15 * detail;
     bokehUniforms.aperture.value =
-      (THREE.MathUtils.lerp(0.0003, 0.0008, detail) *
-        this.quality.depthOfField) /
-      100;
+      THREE.MathUtils.lerp(0.0003, 0.0012, detail) * lens;
     if (rack?.blend) {
       bokehUniforms.focus.value = THREE.MathUtils.lerp(-focalPoint.z, rack.focus, rack.blend);
       bokehUniforms.aperture.value = THREE.MathUtils.lerp(bokehUniforms.aperture.value,
@@ -2611,7 +2643,7 @@ class ArchiveScene implements SceneController {
       state.floats(...this.camera.projectionMatrix.elements, ...this.camera.matrixWorldInverse.elements,
         ...this.camera.position.toArray(),
         fog.near, fog.far, dark, this.subduedIndex.value,
-        bokehUniforms.focus.value, bokehUniforms.aperture.value);
+        bokehUniforms.focus.value, bokehUniforms.focusRange.value, bokehUniforms.aperture.value);
       this.scene.traverse(object => {
         state.add(object.id, Number(object.visible));
         if (!(object instanceof THREE.Mesh)) return;

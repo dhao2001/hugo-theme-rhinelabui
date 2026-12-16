@@ -15,6 +15,12 @@ export class SharedDepthAO extends SSAOPass {
   private depthClear = new Float32Array([1, 1, 1, 1]);
   constructor(scene: THREE.Scene, camera: THREE.Camera, width: number, height: number, kernel = 32) {
     super(scene, camera, width, height, kernel);
+    // Multiplying AO after fog would draw dark seams back onto invisible
+    // cards. Fade occlusion to neutral using the same view depth.
+    this.ssaoMaterial.uniforms.archiveFog = { value: new THREE.Vector2() };
+    this.ssaoMaterial.fragmentShader = 'uniform vec2 archiveFog;\n' +
+      this.ssaoMaterial.fragmentShader.replace('1.0 - occlusion',
+        '1.0 - occlusion * (1.0 - smoothstep(archiveFog.x, archiveFog.y, -viewZ))');
     // PR #15: fullscreen AO targets never use a depth attachment.
     // SSAO multiplies the beauty buffer. Its neutral input is white, so
     // reducing opacity must interpolate towards one instead of black.
@@ -36,6 +42,8 @@ export class SharedDepthAO extends SSAOPass {
     this.normalMaterial.customProgramCacheKey = () => `archive-normal-packed-depth-v1-${this.sharing}`;
   }
   render(renderer: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget, delta: number, mask: boolean) {
+    const fog = this.scene.fog;
+    if (fog instanceof THREE.Fog) this.ssaoMaterial.uniforms.archiveFog.value.set(fog.near, fog.far);
     const hidden: THREE.Object3D[] = [];
     this.scene.traverseVisible(object => { if (object.userData.excludeFromAO) hidden.push(object); });
     for (const object of hidden) object.visible = false;
@@ -77,6 +85,15 @@ export class SharedDepthBokeh extends BokehPass {
   private quad: FullScreenQuad;
   constructor(scene: THREE.Scene, camera: THREE.Camera, params: BokehPassParameters, private source: () => SharedDepthAO) {
     super(scene, camera, params);
+    // r183 renamed the override material, while @types still exposes the
+    // public name. Precompile the exact packed-depth variant used by render().
+    this.materialDepth = (this as unknown as { _materialDepth: THREE.MeshDepthMaterial })._materialDepth;
+    // The tilted cassette extends about one world unit either side of
+    // its centre. Keep that entire depth interval in focus at inspection.
+    this.materialBokeh.uniforms.focusRange = { value: 0 };
+    this.materialBokeh.fragmentShader = 'uniform float focusRange;\n' +
+      this.materialBokeh.fragmentShader.replace('factor * aperture',
+        'max(abs(factor) - focusRange, 0.) * aperture');
     this.quad = new FullScreenQuad(this.materialBokeh);
   }
   setSize(width: number, height: number) { super.setSize(width, height); this.width = width; this.height = height; }
