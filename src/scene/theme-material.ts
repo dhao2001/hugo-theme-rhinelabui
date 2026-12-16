@@ -45,7 +45,7 @@ function panelShader(shader: THREE.WebGLProgramParametersWithUniforms, theme: st
 }
 
 /** Extend existing optical shaders; one float per instance avoids new meshes or passes. */
-export function themeMaterial(material: THREE.Material, name: string, instanced = false, subduedIndex = { value: 0 }) {
+export function themeMaterial(material: THREE.Material, name: string, instanced = false, subduedIndex = { value: 0 }, film = false) {
   const amount = { value: 0 };
   const before = material.onBeforeCompile;
   const cache = material.customProgramCacheKey.bind(material)();
@@ -67,9 +67,9 @@ export function themeMaterial(material: THREE.Material, name: string, instanced 
     const dark = printed
       ? "mix(vec3(0.87, 0.89, 0.82), vec3(0.021, 0.036, 0.044), saturate(dot(diffuseColor.rgb, vec3(.2126,.7152,.0722)) / 0.80))"
       : name === "Frosted_Polymer" && !instanced
-        ? "mix(rhineDarkSurface, vec3(0.98, 0.995, 1.0), glassRevealAtHeight(archiveClarity, vPanel.y / 3.7))"
+        ? "mix(rhineDarkSurface, vec3(0.98, 0.995, 1.0), archiveReveal)"
         : name === "Index_Inlay" ? "mix(rhineDarkSurface, vec3(0.030, 0.042, 0.048), rhineSubduedIndex)" : "rhineDarkSurface";
-    if (name === "Frosted_Polymer" || name === "Ivory_Edges") {
+    if (!film && (name === "Frosted_Polymer" || name === "Ivory_Edges")) {
       panelShader(shader, mix, instanced ? "0.0" : "archiveQuality", name === "Frosted_Polymer" && !instanced);
     }
     const output = printed ? "outgoingLight" : "diffuseColor.rgb";

@@ -147,3 +147,35 @@ test("live Film frames survive drag, compile, pipeline rebuild, theme wave and p
   t.diagnostic(`${frames.length} WebGL frames, live tier requests ${monitor.compiles.join(", ")}`);
   assert.deepEqual(errors, []);
 });
+
+for (const film of [true, false]) {
+  test(`${film ? "Film" : "404 fallback"} uses the correct shell shading on selected and returning cards`, async t => {
+    const { page, errors } = await open(t);
+    if (!film) await page.route("**/visit-lighting.*", route => route.fulfill({ status: 404 }));
+    await page.goto(fixture.server.origin);
+    await waitLive(page);
+    await page.evaluate(monitorFrames);
+    for (const dark of [true, false]) {
+      await page.waitForFunction(() => scene.lift.value > .35 && !scene.outgoing.length);
+      const shells = await page.evaluate(dark => {
+        scene.setTheme(dark, true);
+        scene.select({ column: 0, row: dark ? 1 : 2 });
+        return [scene.model, scene.outgoing[0].group].map(group =>
+          ["Frosted_Polymer", "Ivory_Edges"].map(name => {
+            const mesh = group.children.find(child => child.userData.surface === name);
+            const shader = { uniforms: {}, vertexShader: "#include <begin_vertex>\n#include <project_vertex>",
+              fragmentShader: "#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n#include <opaque_fragment>" };
+            mesh.material.onBeforeCompile(shader, scene.renderer);
+            return { hero: !!shader.uniforms.heroPlate, panel: /vPanel|float seam|vec3 glint/.test(shader.fragmentShader),
+              joint: shader.fragmentShader.includes("abs(vPanel.z - 0.105)") };
+          }));
+      }, dark);
+      for (const group of shells) for (const shell of group) {
+        assert.deepEqual(shell, { hero: film, panel: !film, joint: !film });
+      }
+      await page.waitForFunction(theme => window.film.frames.at(-1)?.theme === theme, Number(dark));
+    }
+    assertDraws(await page.evaluate(() => film));
+    assert.deepEqual(errors.filter(e => film || !/Failed to load resource.*404/.test(e)), []);
+  });
+}

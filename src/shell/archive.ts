@@ -1,10 +1,6 @@
 import type { ArchiveIndex, ArchiveRecord, SceneSelection } from "../shared/contract";
 import { pad, roll, persist, stored, announce } from "./settings";
 import type { Settings } from "./settings";
-import { phoneQuery } from "./scrollbar";
-
-// Phones and tablets keep their 44px tick targets; only desktop landscape compresses ticks to fit.
-const fitTicksQuery = matchMedia("(min-width:900px) and (min-height:600px) and (orientation:landscape)");
 
 function readSaved() {
   const values = stored<unknown>("rl-saved", []);
@@ -131,31 +127,14 @@ export class Archive {
   private layoutTicks() {
     const ticks = this.ticks;
     if (!ticks || !ticks.clientWidth) return;
-    const button = ticks.firstElementChild;
-    if (!(button instanceof HTMLElement)) return;
-    ticks.style.removeProperty("--rl-tick-fit-width");
-    ticks.style.removeProperty("--rl-tick-fit-gap");
-    if (fitTicksQuery.matches) {
-      const width = button.getBoundingClientRect().width;
-      const gap = parseFloat(getComputedStyle(ticks).columnGap) || 0;
-      const count = ticks.children.length;
-      const natural = count * width + (count - 1) * gap;
-      if (ticks.scrollWidth > ticks.clientWidth) {
-        const available = ticks.getBoundingClientRect().width;
-        const ratio = available / natural;
-        const fittedWidth = Math.max(6, width * ratio);
-        const fittedGap = Math.max(0, (available - count * fittedWidth) / Math.max(1, count - 1));
-        ticks.style.setProperty("--rl-tick-fit-width", `${fittedWidth}px`);
-        ticks.style.setProperty("--rl-tick-fit-gap", `${fittedGap}px`);
-      }
-    }
     const selected = ticks.querySelector<HTMLElement>(".selected");
     if (selected && ticks.scrollWidth > ticks.clientWidth) {
       const bounds = ticks.getBoundingClientRect();
       const selection = selected.getBoundingClientRect();
-      if (selection.left < bounds.left || selection.right > bounds.right) {
-        ticks.scrollLeft += selection.left - bounds.left - (ticks.clientWidth - selection.width) / 2;
-      }
+      ticks.scrollTo({
+        left: ticks.scrollLeft + selection.left - bounds.left - (bounds.width - selection.width) / 2,
+        behavior: this.settings.reduced ? "instant" : "smooth",
+      });
     }
     this.maskTicks();
   }
@@ -163,9 +142,6 @@ export class Archive {
   private maskTicks() {
     const ticks = this.ticks;
     if (!ticks) return;
-    if (phoneQuery.matches) {
-      ticks.style.removeProperty("mask-image"); return;
-    }
     const left = ticks.scrollLeft > 1;
     const right = ticks.scrollLeft + ticks.clientWidth < ticks.scrollWidth - 1;
     ticks.style.maskImage = left || right ? `linear-gradient(to right,${left ? "transparent,#000 10px" : "#000"},${right ? "#000 calc(100% - 10px),transparent" : "#000"})` : "none";

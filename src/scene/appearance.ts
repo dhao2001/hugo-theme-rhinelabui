@@ -43,6 +43,7 @@ export class CardAppearance {
         mesh.userData.themeAmount = themeMaterial(mesh.material as THREE.Material, "Printed_Canvas");
         continue;
       }
+      const film = palette.low && this.stock;
       const mat = palette.high.clone();
       // A second face would be included in Three's opaque transmission
       // capture, hiding the reels behind the back of the lid.
@@ -85,7 +86,9 @@ export class CardAppearance {
           );
           shader.fragmentShader = shader.fragmentShader.replace(
             "#include <roughnessmap_fragment>",
-            `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, ${CLEAR_ROUGHNESS}, glassRevealAtHeight(archiveClarity, vPanel.y / 3.7));`,
+            `float archiveReveal = glassRevealAtHeight(archiveClarity, ${film ? "localPoint" : "vPanel"}.y / 3.7);
+            #include <roughnessmap_fragment>
+            roughnessFactor = mix(roughnessFactor, ${CLEAR_ROUGHNESS}, archiveReveal);`,
           );
         } else if (!palette.low) {
           // Stable screen-space coverage adds internal geometry without an
@@ -95,13 +98,12 @@ export class CardAppearance {
             "#include <color_fragment>\nfloat coverage = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\nif (archiveQuality <= coverage) discard;",
           );
         }
-        if (palette.low && this.stock)
-          this.stock.hero.shellMaterial(shader, name, this.stock.mould);
+        if (film) film.hero.shellMaterial(shader, name, film.mould);
       };
       mat.customProgramCacheKey = () =>
-        `archive-surface-clarity-${Boolean(this.stock)}-${name}-${Boolean(palette.low)}`;
+        `archive-surface-clarity-${Boolean(film)}-${name}-${Boolean(palette.low)}`;
       mesh.userData.subduedIndex = { value: 0 };
-      mesh.userData.themeAmount = themeMaterial(mat, name, false, mesh.userData.subduedIndex);
+      mesh.userData.themeAmount = themeMaterial(mat, name, false, mesh.userData.subduedIndex, Boolean(film));
     }
   }
 
