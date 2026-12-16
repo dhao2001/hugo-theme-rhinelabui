@@ -123,11 +123,24 @@ export class Settings {
   }
 }
 
-export function roll(element: HTMLElement | null, value: string, reduced: boolean, duration = 300) {
-  if (!element || element.textContent === value) return;
-  element.getAnimations().forEach(animation => animation.cancel());
-  element.textContent = value;
-  if (!reduced) element.animate([{ opacity: 0, transform: "translateY(.45em)", filter: "blur(1px)" }, { opacity: 1, transform: "translateY(0)", filter: "blur(0)" }], { duration, easing: "cubic-bezier(.22,1,.36,1)" });
+const rolls = new WeakMap<HTMLElement, Animation>();
+
+export function animateRoll(element: HTMLElement, reduced: boolean, duration = 300, { blur = false } = {}) {
+  rolls.get(element)?.cancel();
+  if (reduced) {
+    rolls.delete(element);
+    return;
+  }
+  const frames: PropertyIndexedKeyframes = { opacity: [0, 1], transform: ["translateY(.45em)", "translateY(0)"] };
+  if (blur) frames.filter = ["blur(1px)", "blur(0)"];
+  rolls.set(element, element.animate(frames, { duration, easing: "cubic-bezier(.22,1,.36,1)" }));
+}
+
+export function roll(element: HTMLElement | null, value: string, reduced: boolean, duration = 300, force = false) {
+  if (!element) return;
+  if (element.textContent !== value) element.textContent = value;
+  else if (!force && !reduced) return;
+  animateRoll(element, reduced, duration, { blur: true });
 }
 export const pad = (value: number) => String(value).padStart(2, "0");
 export const kind = () => (document.querySelector<HTMLElement>("#rl-swap")?.dataset.rlKind ?? "page") as PageKind;

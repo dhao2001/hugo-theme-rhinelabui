@@ -554,6 +554,7 @@ test("archive controls fit short and overflowing columns across desktop, portrai
         const rail = document.querySelector(".rl-file-ticks");
         const label = document.querySelector(".rl-column-navigation strong");
         return { nav: box(".rl-archive-navigation"), rail: box(".rl-file-ticks"), tick: box(".rl-file-ticks button"),
+          tickHeight: rail.firstElementChild.offsetHeight,
           arrows: [...document.querySelectorAll(".rl-archive-controls>button")].map(b => b.getBoundingClientRect().toJSON()),
           column: box(".rl-column-navigation"), counter: box(".rl-archive-counter"), list: box(".rl-list-toggle"),
           edge: parseFloat(getComputedStyle(document.querySelector(".rl-column-navigation")).right),
@@ -562,7 +563,10 @@ test("archive controls fit short and overflowing columns across desktop, portrai
       });
       const label = `${width}×${height}, ${count} files`;
       assert.ok(g.arrows.every(a => a.width === 44 && a.height === 44 && a.left >= 0 && a.right <= width), label);
-      assert.ok(g.nav.width - g.rail.width <= 104 && g.tick.height === 44, label);
+      assert.ok(g.nav.width - g.rail.width <= 104, label);
+      assert.equal(g.tickHeight, 44, label);
+      // Fractional translateY can round the two DOMRect edges independently.
+      assert.ok(Math.abs(g.tick.height - 44) < .001, `${label}, rendered tick height ${g.tick.height}`);
       assert.equal(g.overflow, count === 18, label);
       assert.equal(g.clipped, count === 18, label);
       if (portrait || short) {

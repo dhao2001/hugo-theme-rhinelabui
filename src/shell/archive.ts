@@ -1,5 +1,5 @@
 import type { ArchiveIndex, ArchiveRecord, SceneSelection } from "../shared/contract";
-import { pad, roll, persist, stored, announce } from "./settings";
+import { animateRoll, pad, roll, persist, stored, announce } from "./settings";
 import type { Settings } from "./settings";
 
 function readSaved() {
@@ -12,6 +12,7 @@ export class Archive {
   index?: ArchiveIndex;
   selection: SceneSelection = { column: 0, row: 0 };
   private memory = new Map<number, number>();
+  private rendered = new WeakMap<HTMLElement, SceneSelection>();
   private ticks?: HTMLElement;
   private tickObserver = new ResizeObserver(() => this.layoutTicks());
   private saved = readSaved();
@@ -94,6 +95,11 @@ export class Archive {
   render() {
     const record = this.current;
     if (!record || !this.index) return;
+    const hud = document.querySelector<HTMLElement>(".rl-archive-hud");
+    const previous = hud && this.rendered.get(hud);
+    const columnChanged = !!previous && previous.column !== record.column;
+    const recordChanged = columnChanged || (!!previous && previous.row !== record.row);
+    const reduced = this.settings.reduced;
     const column = this.index.columns[record.column];
     const values: Record<string, string> = {
       id: record.id, title: record.title, subtitle: record.subtitle, summary: record.summary,
@@ -102,7 +108,8 @@ export class Archive {
       columnIndex: pad(record.column + 1), columnTotal: pad(this.index.columns.length), columnName: column.name,
     };
     for (const [name, value] of Object.entries(values)) {
-      document.querySelectorAll<HTMLElement>(`[data-rl-field="${name}"]`).forEach(node => roll(node, value, this.settings.reduced));
+      document.querySelectorAll<HTMLElement>(`[data-rl-field="${name}"]`).forEach(node =>
+        roll(node, value, reduced, 300, name === "reading" && recordChanged));
     }
     document.querySelectorAll<HTMLAnchorElement>('[data-rl-action="open"]').forEach(link => { link.href = record.url; });
     const ticks = document.querySelector<HTMLElement>(".rl-file-ticks");
@@ -120,11 +127,13 @@ export class Archive {
         this.tickObserver.observe(ticks);
         ticks.addEventListener("scroll", () => this.maskTicks(), { passive: true });
       }
-      this.layoutTicks();
+      this.layoutTicks(columnChanged || reduced);
+      if (columnChanged || reduced) animateRoll(ticks, reduced);
     }
+    if (hud) this.rendered.set(hud, { column: record.column, row: record.row });
     this.refreshSaved();
   }
-  private layoutTicks() {
+  private layoutTicks(instant = this.settings.reduced) {
     const ticks = this.ticks;
     if (!ticks || !ticks.clientWidth) return;
     const selected = ticks.querySelector<HTMLElement>(".selected");
@@ -133,8 +142,10 @@ export class Archive {
       const selection = selected.getBoundingClientRect();
       ticks.scrollTo({
         left: ticks.scrollLeft + selection.left - bounds.left - (bounds.width - selection.width) / 2,
-        behavior: this.settings.reduced ? "instant" : "smooth",
+        behavior: instant ? "instant" : "smooth",
       });
+    } else if (instant) {
+      ticks.scrollTo({ left: 0, behavior: "instant" });
     }
     this.maskTicks();
   }
