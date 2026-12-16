@@ -3,6 +3,8 @@ import { reducedMotion } from "../shared/boot-policy";
 import { ViewTransition } from "./view-transition";
 import { compactScreen } from "./device";
 
+export const antialiasChoices: AntialiasPreference[] = ["auto", "4x", "2x", "smaa", "off"];
+
 export interface Config {
   archiveURL: string; searchClientURL: string; sceneURL: string; bootURL: string; modelURL: string;
   posterURL: { dark: string; light: string }; homeURL: string;
@@ -56,7 +58,10 @@ export class Settings {
   get quality(): QualityPreference { return this.values.quality ?? this.config.quality; }
   get fps(): FrameRateCap { return this.values.fps ?? this.config.fps ?? "max"; }
   get transmission(): TransmissionPreference { return this.values.transmission ?? this.config.transmission ?? "auto"; }
-  get antialias(): AntialiasPreference { return this.values.antialias ?? this.config.antialias ?? "auto"; }
+  get antialias(): AntialiasPreference {
+    const value = this.values.antialias ?? this.config.antialias;
+    return antialiasChoices.includes(value) ? value : "auto";
+  }
   update(values: Partial<Preferences>) { Object.assign(this.values, values); persist("rl-settings", this.values); this.apply(values.listView !== undefined); }
   applyView(animate = false) {
     const listView = this.listView;

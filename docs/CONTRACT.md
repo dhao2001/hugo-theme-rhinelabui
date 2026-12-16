@@ -67,7 +67,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
   "posterURL": {"dark": "…", "light": "…"},
   "homeURL": "/", "theme": "dark|light|auto", "liveBackground": "home|all|off",
   "boot": "session|always|off", "quality": "auto|high|medium|low", "fps": "60|max",
-  "transmission": "auto|full|half", "antialias": "auto|4x|2x|off", "fullEffects": "auto|on|off",
+  "transmission": "auto|full|half", "antialias": "auto|4x|2x|smaa|off", "fullEffects": "auto|on|off",
   "brand": {"name","tagline","system","systemMark","poweredBy"}, "operator": "…",
   "i18n": { "searchPlaceholder": "…", … } }
 ```
@@ -113,7 +113,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 - **场景布局接口**：类型定义见 `src/shared/contract.ts`（`ReadingLayoutMode`、`SceneRect`、`SceneLayoutInput`），由 `SceneOptions.initialLayout` 与 `SceneController.setLayout(layout)` 传入纯 CSS 像素坐标。`src/shell/scene-layout.ts` 在挂载、PJAX 切页、`ResizeObserver`（合并单帧 RAF）与方向变化时测量文章页的静止参考展示矩形（排除文档滚动与 PJAX 位移）；Scene 根据抽出姿态包围盒将磁碟投影适配进展示区（限制轴 88%，变化 `< 0.5px` 跳过），未传入展示区时回退 `archiveFraming`，暂停态 `detail` 在展示区变化时同帧重算相机并补画。
 - **场景模式**：home → `archive`；post → `detail`（选中当前文章卡）；其余页 → `ambient`。路由到达后由 `setMode(mode, immediate?, selection?)` 原子下发目标模式与选中项并返回是否真正落位（`true` 为落位，`false` 为被新路由覆盖或销毁）。文章间切换按顺次收回旧卡、定位目标再抽出新卡执行；`liveBackground="home"` 时非主页在当前路由落位后 `pause()`，页面切回可见（`visibilitychange`）时会续完未完成的过渡再重新暂停；直接落地非主页时显示海报；`"off"`、`.rl-lite`、无 WebGL2 或加载失败时回退海报；`prefers-reduced-motion` 下关闭波浪并直接落位。
 - **设备与效果**：`Settings.compact` 在构造时判定一次（`pointer: coarse` 且 `min(screen.width, screen.height) < 600`）；`Settings.lite` 取偏好 `fullEffects`（默认读 config）为 `off`，或 `auto` 且 `compact`；`Settings.listView` 优先读用户偏好，否则等于 `compact`。切换“完整效果”时写入偏好、清除 `rl-booted` 并重载页面；精简效果下禁用画质、帧率、透射与抗锯齿四项设置。
-- **交互与存储**：选择状态由 shell 持有，scene 的 `select` / `activate` 事件回流至 shell；`ACCESS FILE` / `Enter` / `activate` 发起 PJAX 导航，由到达后的路由统一驱动 `detail` 抽出。快捷键：主页 `←→` 切列、`↑↓` 切档、`Enter` 打开、`L` 切视图；全局 `/` 检索、`Esc` 关闭最顶层浮层或返回（输入框聚焦、浮层打开或带修饰键时忽略）。存储键：localStorage `rl-settings`、`rl-saved`（存储页面 `.Path`，加载 `archive.json` 时自动将旧版文件号迁移为 `.Path` 并按路径去重）、scene 自用 `rl-quality:<renderer>`；sessionStorage `rl-booted`。`archive.load()` 与 `SearchService` 在网络失败后均会释放失败缓存以便重试。
+- **交互与存储**：选择状态由 shell 持有，scene 的 `select` / `activate` 事件回流至 shell；`ACCESS FILE` / `Enter` / `activate` 发起 PJAX 导航，由到达后的路由统一驱动 `detail` 抽出。快捷键：主页 `←→` 切列、`↑↓` 切档、`Enter` 打开、`L` 切视图；全局 `/` 检索、`Esc` 关闭最顶层浮层或返回（输入框聚焦、浮层打开或带修饰键时忽略）。存储键：localStorage `rl-settings`、`rl-saved`（存储页面 `.Path`，加载 `archive.json` 时自动将旧版文件号迁移为 `.Path` 并按路径去重）、scene 自用 `rl-quality:v5:<renderer>:<pixelBucket>:<dpr4>`；sessionStorage `rl-booted`。`archive.load()` 与 `SearchService` 在网络失败后均会释放失败缓存以便重试。
 
 ### 开场与准备门禁
 
@@ -134,12 +134,12 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 
 类型定义见 `src/shared/contract.ts`（`QualityPreference`、`FrameRateCap`、`TransmissionPreference`、`AntialiasPreference`、`SceneQualityState`）。`SceneOptions` 中四项均必填，站点默认分别为 `auto`、`max`、`auto`、`auto`，本地设置优先。
 
-- `setQuality(preference)`：手动档位固定档位与 `scale=1`（节拍调度照常）；切回 `auto` 沿用当前状态。
+- `setQuality(preference)`：手动档位固定档位与 `scale=1`（节拍调度照常）；切回 `auto` 后从当前状态重新按实时负载评估。
 - `setFrameRateCap(cap)`：`max` 跟随刷新率，`60` 为上限，均按整数刷新除数调度，archive 稳定 2 s 后降至约 30 fps。
-- `setTransmission(preference)`：`full` / `half` 固定 capture；`auto` 沿用当前值（首次校准自动按预算选半 capture）。
-- `setAntialias(preference)`：`auto` 跟随档位（high / medium 默认 4×）；`4x` / `2x` / `off` 覆盖 high / medium 并受 `maxSamples` 约束；`low` 保持原生 canvas 抗锯齿。切换不重编 program，独立于自动画质体系。
-- `getQuality()` 与 `quality` 事件结构一致：`level`、`scale`、`capture`、`fps`、`auto`。设置弹窗在 `auto` 模式下显示实际值并实时监听 `quality` 事件刷新。
-- `auto` 策略：有效记忆（schema v4）直接使用，否则隐藏校准后锁定；运行中仅在 archive settled 状态持续 5 s 严重过载时下调 0.08 分辨率并写回（详见 `DESIGN.md`「自动画质」）。
+- `setTransmission(preference)`：`full`（`1`）/ `half`（`0.5`）固定 capture；`auto` 按档位与负载在 `1` / `0.75` / `0.5` 间调节，不再与档位预设二次相乘塌缩。
+- `setAntialias(preference)`：`auto` 跟随档位与调速器（high / medium 起步 4×，必要时可降至 2× / off）；`4x` / `2x` / `smaa` / `off` 覆盖 high / medium 并独立于自动调速（`4x` / `2x` 受 `maxSamples` 约束，`smaa` 位于 Bokeh 之后、`OutputPass` 之前并与场景 MSAA 互斥）；`low` 保持原生 canvas 抗锯齿。
+- `getQuality()` 与 `quality` 事件结构一致：`level`、`scale`、`capture`（`1 | 0.75 | 0.5`）、`fps`、`auto`。设置弹窗在 `auto` 模式下显示实际值并实时监听 `quality` 事件刷新。
+- `auto` 策略（`auto-v2`）：按 `rl-quality:v5:<renderer>:<pixelBucket>:<dpr4>` 记忆（每 0.5 MP 分桶、DPR 按 0.25 分档）。无记忆时从 `medium` 起步校准并落位；运行中在活动 `archive` 窗口采用双向迟滞调节——连续 2 个 1 s 窗口超预算（`p75 > budget` 或 `p95 > 1.25 × budget`）时按 `capture → DOF → AO → 阴影 → MSAA → scale → low` 逐项降级并冷却 2 s；连续 10 个活动窗口稳定富裕（`p75 < 0.65 × budget` 且 `p95 < 0.85 × budget`、无显著 `gpuWait`）时尝试向上恢复一级并观察 3 s，观察期超标则退回并冻结升档 30 s（idle 不触发升档，手动项不被覆盖）。
 - 任何运行时 resize（宿主尺寸、画质、兜底）在下一个可提交 GPU 帧中改尺寸并立即补画；暂停状态下改设置同样安排替换帧，防止 `setPixelRatio` 清空画布后留白。
 - `rl-debug=perf` 暴露的 `__rlPerf()` 与 `__rlScene.capture()` 为调试接口，不纳入稳定契约。
 

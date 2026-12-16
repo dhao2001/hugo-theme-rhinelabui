@@ -5,7 +5,7 @@ import { startFixture, openPage, waitLive } from "./harness.mjs";
 
 const timeout = 300000;
 const viewport = { width: 320, height: 180 };
-const preferences = ["auto", "4x", "2x", "off"];
+const preferences = ["auto", "4x", "2x", "smaa", "off"];
 const defaults = { high: 4, medium: 4, low: 0 };
 let fixture, browser, server;
 
@@ -20,17 +20,19 @@ function assertTiming(frame, quality) {
   if (quality !== "low") assert.ok(frame?.gpu?.output > 0, "high and medium use the composer");
 }
 
-async function capture(page, quality, requested) {
+async function capture(page, quality, requested, smaa = false) {
   const maxSamples = getCapabilities()?.maxSamples ?? await page.evaluate(() => {
     const gl = document.querySelector("#rl-scene canvas").getContext("webgl2");
     return gl.getParameter(gl.MAX_SAMPLES);
   });
   const samples = Math.min(requested, maxSamples);
-  await page.waitForFunction(({ quality, samples }) => {
+  const antialias = quality === "low" ? "native" : smaa ? "smaa" : samples ? `${samples}x` : "off";
+  await page.waitForFunction(({ quality, samples, antialias }) => {
     const state = window.__rlPerf().state;
     const render = JSON.parse(state.renderQuality);
-    return state.quality === quality && state.msaa === samples && render.sceneSamples === samples;
-  }, { quality, samples }, { timeout });
+    return state.quality === quality && state.msaa === samples && render.sceneSamples === samples &&
+      state.antialias === antialias && render.antialias === antialias;
+  }, { quality, samples, antialias }, { timeout });
   const result = await page.evaluate(async () => {
     const capture = await window.__rlScene.capture({ dark: true, time: 60 });
     const canvas = document.querySelector("#rl-scene canvas");
@@ -38,9 +40,11 @@ async function capture(page, quality, requested) {
     return {
       capture, state: window.__rlPerf().state,
       contextAA: gl.getContextAttributes().antialias,
-      maxSamples: gl.getParameter(gl.MAX_SAMPLES),
+      maxSamples: gl.getParameter(gl.MAX_SAMPLES), error: gl.getError(),
     };
   });
+  assert.equal(result.error, 0);
+  assert.equal(result.capture.antialias, antialias);
   assert.equal(result.state.quality, quality);
   assert.equal(result.state.msaa, samples);
   assert.equal(result.state.fast, quality === "low", "only low uses the direct renderer");
@@ -50,6 +54,7 @@ async function capture(page, quality, requested) {
   assert.equal(result.contextAA, true, "all preferences retain native canvas AA");
   assert.ok(samples <= result.maxSamples, "scene samples respect renderer capability");
   if (getCapabilities()?.timer.verified) assertTiming(result.capture.frame, quality);
+  assert.equal(Object.hasOwn(result.capture.frame.cpuStages ?? {}, "smaa"), smaa, "SMAA only runs when requested on composer tiers");
   if (quality === "low") {
     assert.equal(result.capture.frame?.gpu?.output, undefined, "low never runs the composer output");
   }
@@ -84,7 +89,22 @@ describe("setting-based scene MSAA", () => {
           assert.equal(current.programsAfter, programs, `${preference}: rendering does not add programs`);
           assert.ok(await canvas.evaluate(element => element.isConnected), "AA switches keep the same canvas/context");
         }
+        for (let i = 0; i < 2; i++) {
+          await select.selectOption("smaa");
+          const active = await capture(page, quality, 0, true);
+          assert.equal(active.programsAfter, programs + 3, "three exclusive SMAA passes");
+          assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("rl-settings")).antialias), "smaa");
+          await select.selectOption(i ? "off" : "4x");
+          const restored = await capture(page, quality, i ? 0 : 4);
+          assert.equal(restored.programsAfter, programs, "switching back releases all SMAA programs");
+        }
         if (quality === "medium") {
+          await select.selectOption("smaa");
+          await page.reload();
+          await waitLive(page);
+          await capture(page, quality, 0, true);
+          await page.locator('[data-rl-action="settings"]').click();
+          assert.equal(await select.inputValue(), "smaa");
           // Verify that the persisted override reaches scene construction, not
           // merely the restored select (low intentionally ignores overrides).
           await select.selectOption("2x");
@@ -111,7 +131,7 @@ describe("setting-based scene MSAA", () => {
       await page.locator('[data-rl-action="settings"]').click();
       const select = page.locator('select[name="antialias"]');
       assert.equal(await select.inputValue(), "auto");
-      for (const preference of ["4x", "2x", "off", "auto"]) {
+      for (const preference of ["4x", "2x", "smaa", "off", "auto"]) {
         await select.selectOption(preference);
         assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("rl-settings")).antialias), preference);
         const current = await capture(page, "low", 0);
@@ -127,4 +147,73 @@ describe("setting-based scene MSAA", () => {
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
+});
+
+test("paused detail and ambient replace AA inside the draw that paints the new pipeline", { timeout }, async () => {
+  const { context, page, errors } = await openPage(browser, { quality: "medium", viewport: { width: 480, height: 300 } });
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.route(/\/scene\.[^/?]+\.js$/, route => route.fulfill({
+      contentType: "text/javascript",
+      body: `import mount from ${JSON.stringify(route.request().url() + "?original")};
+        export default async (...args) => window.scene = await mount(...args);`,
+    }));
+    await page.goto(server.origin + "/?rl-debug=perf");
+    await waitLive(page);
+    const { records } = await (await fetch(server.origin + "/archive.json")).json();
+    for (const [mode, url] of [["detail", records[0].url], ["ambient", "/about/"]]) {
+      await page.evaluate(url => window.Rhine.navigate(url), url);
+      await page.waitForFunction(mode => scene.mode === mode && scene.paused, mode, { timeout });
+      const result = await page.evaluate(async () => {
+        const { composer, scenePass, bokeh, renderer, drawFrame, resize } = scene;
+        const { render } = composer;
+        const draws = [], sizes = [];
+        let active = 0, serial = 0;
+        scene.drawFrame = function (...args) {
+          active = ++serial;
+          try { return drawFrame.apply(this, args); }
+          finally { active = 0; }
+        };
+        scene.resize = function () {
+          sizes.push(active);
+          return resize.call(this);
+        };
+        composer.render = function (...args) {
+          render.apply(this, args);
+          const aa = scene.antialias;
+          const passes = this.passes;
+          draws.push({ draw: active, aa, paused: scene.paused, samples: scenePass.samples,
+            ordered: passes.at(-3) === bokeh && passes.at(-2) === scene.smaa,
+            error: renderer.getContext().getError(), textures: renderer.info.memory.textures });
+        };
+        try {
+          for (const aa of ["smaa", "2x", "smaa", "off"]) {
+            const start = draws.length;
+            scene.setAntialias(aa);
+            for (let i = 0; i < 300 && !draws.slice(start).some(d => d.aa === aa); i++)
+              await new Promise(requestAnimationFrame);
+          }
+          return { draws, sizes };
+        } finally {
+          scene.drawFrame = drawFrame;
+          scene.resize = resize;
+          composer.render = render;
+        }
+      });
+      const { draws, sizes } = result;
+      assert.ok(sizes.length >= 4);
+      for (const size of sizes) assert.ok(size && draws.some(draw => draw.draw === size), "resize immediately repainted");
+      for (const draw of draws) {
+        assert.ok(draw.draw && draw.paused);
+        assert.equal(draw.error, 0);
+        assert.equal(draw.ordered, draw.aa === "smaa", "SMAA follows Bokeh and precedes Output");
+        if (draw.aa === "smaa") assert.equal(draw.samples, 0);
+      }
+      const replacements = draws.filter(draw => sizes.includes(draw.draw));
+      assert.deepEqual(replacements.map(d => d.aa), ["smaa", "2x", "smaa", "off"]);
+      assert.equal(replacements[0].textures, replacements[2].textures, "repeated SMAA does not grow texture memory");
+      assert.equal(replacements[0].textures - replacements[3].textures, 4, "both targets and both LUTs released");
+    }
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
 });

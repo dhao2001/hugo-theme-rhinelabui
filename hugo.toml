@@ -27,6 +27,8 @@
   boot = "session"
   # Default render quality: "auto" | "high" | "medium" | "low".
   quality = "auto"
+  # Antialiasing: "auto" | "4x" | "2x" | "smaa" | "off". Low uses native canvas AA.
+  antialias = "auto"
   # Optional stylesheet URL that provides extra webfonts. Empty = system font stack.
   fontCSS = ""
   # Shown in the footer HUD next to the clock.

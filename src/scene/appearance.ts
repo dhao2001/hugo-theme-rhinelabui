@@ -1,11 +1,11 @@
 // Ported from RhineLabUI. Copyright (c) 2026 LBEILC, MIT.
 import * as THREE from "three";
-import { glassRevealGLSL, frostedTransmissionGLSL, FROSTED_ROUGHNESS } from "./glass-reveal.ts";
+import { glassRevealGLSL, frostedTransmissionGLSL, CLEAR_ROUGHNESS } from "./glass-reveal.ts";
 import { internalOpticsFragment } from "./internal-optics.ts";
-import { themeMaterial } from "./theme-material";
+import { themeMaterial } from "./theme-material.ts";
 
 type Surface = THREE.MeshPhysicalMaterial;
-type Palette = { high: Surface; low?: Surface };
+type Palette = { high: Surface; low?: Surface; fast?: Surface };
 
 // The array and selected file share geometry. Morph their surface properties
 // on one mesh so transparent shells never overlap during a quality change.
@@ -18,6 +18,17 @@ export class CardAppearance {
 
   register(name: string, high: Surface, low?: Surface) {
     this.palettes.set(name, { high, low });
+  }
+
+  private fast = false;
+  setFast(enabled: boolean) {
+    this.fast = enabled;
+  }
+
+  registerFast(name: string, fast: Surface) {
+    // Owned by the instanced mesh. Returning copies must match its actual
+    // opaque baseline even when the top-level quality changes mid-flight.
+    this.palettes.get(name)!.fast = fast;
   }
 
   prepare(group: THREE.Group) {
@@ -46,16 +57,8 @@ export class CardAppearance {
           "uniform float archiveQuality;\nuniform float archiveClarity;\n" +
           shader.fragmentShader;
         if (name === "Frosted_Polymer") {
-          shader.vertexShader =
-            "varying float vArchiveHeight;\nvarying vec2 vArchiveProjectedAxis;\n" + shader.vertexShader;
-          shader.vertexShader = shader.vertexShader.replace(
-            "#include <begin_vertex>",
-            "#include <begin_vertex>\nvArchiveHeight = position.y / 3.7;",
-          );
-          shader.fragmentShader =
-            "varying float vArchiveHeight;\nvarying vec2 vArchiveProjectedAxis;\n" +
-            glassRevealGLSL +
-            shader.fragmentShader;
+          shader.vertexShader = "varying vec2 vArchiveProjectedAxis;\n" + shader.vertexShader;
+          shader.fragmentShader = "varying vec2 vArchiveProjectedAxis;\n" + glassRevealGLSL + shader.fragmentShader;
           shader.vertexShader = shader.vertexShader.replace(
             "#include <project_vertex>",
             "#include <project_vertex>\nvArchiveProjectedAxis = 1.85 * vec2(projectionMatrix[0][0] * modelViewMatrix[1][0], projectionMatrix[1][1] * modelViewMatrix[1][1]) / max(0.0001, abs(mvPosition.z));",
@@ -64,16 +67,19 @@ export class CardAppearance {
             "#include <transmission_pars_fragment>",
             frostedTransmissionGLSL + "\n" + THREE.ShaderChunk.transmission_pars_fragment.replace(
               "float lod = log2( transmissionSamplerSize.x ) * applyIorToRoughness( roughness, ior );",
-              "float lod = archiveTransmissionLod(roughness, ior, transmissionSamplerSize);",
+              // Three clamps physical roughness to .0525. Even fully revealed
+              // glass would therefore blend two bicubic mips on both faces.
+              // Resolve the clear centre directly, feathering into the bevel.
+              `float sharp = 1.0 - smoothstep(0.06, 0.16, roughness);
+              if (sharp >= 1.0) return textureLod(transmissionSamplerMap, fragCoord, 0.0);
+              float lod = archiveTransmissionLod(roughness, ior, transmissionSamplerSize);
+              if (sharp > 0.0) return mix(textureBicubic(transmissionSamplerMap, fragCoord, lod),
+                textureLod(transmissionSamplerMap, fragCoord, 0.0), sharp);`,
             ),
           );
           shader.fragmentShader = shader.fragmentShader.replace(
-            "#include <color_fragment>",
-            "#include <color_fragment>\ndiffuseColor.rgb *= mix(mix(vec3(0.40, 0.30, 0.20), vec3(1.0, 0.98, 0.94), smoothstep(0.1, 1.0, vArchiveHeight)), vec3(1.0), archiveQuality);",
-          );
-          shader.fragmentShader = shader.fragmentShader.replace(
             "#include <roughnessmap_fragment>",
-            `#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(0.28, ${FROSTED_ROUGHNESS}, archiveQuality), 0.025, glassRevealAtHeight(archiveClarity, vArchiveHeight));`,
+            `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, ${CLEAR_ROUGHNESS}, glassRevealAtHeight(archiveClarity, vPanel.y / 3.7));`,
           );
         } else if (!palette.low) {
           // Stable screen-space coverage adds internal geometry without an
@@ -92,20 +98,22 @@ export class CardAppearance {
   }
 
   setClarity(group: THREE.Group, value: number) {
-    const clarity = THREE.MathUtils.clamp(value, 0, 1);
+    const reveal = THREE.MathUtils.clamp(value, 0, 1);
     group.traverse((child) => {
       if (!(child instanceof THREE.Mesh) || !child.userData.glassClarity)
         return;
+      const quality = child.userData.appearance.value as number;
+      const clarity = reveal * quality;
       child.userData.glassClarity.value = clarity;
       if (child.userData.surface !== "Frosted_Polymer") return;
       const mat = child.material as Surface;
       const palette = this.palettes.get("Frosted_Polymer")!;
-      const quality = child.userData.appearance.value as number;
+      const rack = this.fast ? palette.fast : palette.low;
       const baseline = (
         key: "thickness" | "transmission" | "attenuationDistance",
       ) =>
         THREE.MathUtils.lerp(
-          palette.low?.[key] ?? palette.high[key],
+          rack?.[key] ?? palette.high[key],
           palette.high[key],
           quality,
         );
@@ -115,8 +123,8 @@ export class CardAppearance {
         clarity,
       );
       mat.transmission = THREE.MathUtils.lerp(
-        baseline("transmission"),
-        0.985,
+        Math.max(0.000001, baseline("transmission")),
+        0.995,
         clarity,
       );
       mat.attenuationDistance = THREE.MathUtils.lerp(
@@ -144,7 +152,8 @@ export class CardAppearance {
         continue;
       }
       mesh.userData.appearance.value = value;
-      const { high, low } = palette;
+      const { high } = palette;
+      const low = this.fast ? palette.fast : palette.low;
       if (!low) continue;
       const mat = mesh.material as Surface;
       mat.color.copy(low.color).lerp(high.color, value);
@@ -179,6 +188,8 @@ export class CardAppearance {
       // Keep the same transmission shader/pass throughout the transition.
       if (high.transmission > 0)
         mat.transmission = Math.max(0.000001, mat.transmission);
+      if (high.clearcoat > 0)
+        mat.clearcoat = Math.max(0.000001, mat.clearcoat);
     }
   }
 

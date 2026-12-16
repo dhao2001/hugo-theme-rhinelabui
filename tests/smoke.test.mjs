@@ -105,7 +105,7 @@ describe("home", () => {
       await page.locator('[data-rl-action="settings"]').click();
       const select = page.locator('select[name="transmission"]');
       assert.equal(await select.inputValue(), "auto");
-      assert.match(await select.locator('option[value="auto"]').textContent(), /自动 · 完整|AUTO · FULL/);
+      assert.match(await select.locator('option[value="auto"]').textContent(), /自动 · 75%|AUTO · 75%/);
       let programs;
       for (const transmission of ["full", "half", "full", "half"]) {
         await select.selectOption(transmission);
@@ -114,7 +114,7 @@ describe("home", () => {
         programs ??= capture.programsBefore;
         assert.equal(capture.programsBefore, programs);
         assert.equal(capture.programsAfter, programs, `${transmission} does not compile programs`);
-        assert.equal(capture.captureScale, transmission === "half" ? .375 : .75);
+        assert.equal(capture.captureScale, transmission === "half" ? .5 : 1);
         assert.equal(await page.evaluate(() => window.__rlPerf().governor.capture), transmission === "half" ? .5 : 1);
       }
       await page.reload();
@@ -122,7 +122,8 @@ describe("home", () => {
       await page.locator('[data-rl-action="settings"]').click();
       assert.equal(await select.inputValue(), "half");
       await select.selectOption("auto");
-      assert.match(await select.locator('option[value="auto"]').textContent(), /自动 · 完整|AUTO · FULL/);
+      await page.waitForFunction(() => window.__rlPerf().state.capture === .75);
+      assert.match(await select.locator('option[value="auto"]').textContent(), /自动 · 75%|AUTO · 75%/);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

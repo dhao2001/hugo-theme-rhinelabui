@@ -12,16 +12,18 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { createArchiveLighting, type LightingLook } from "./archive-lighting";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { SMAAPass } from "three/addons/postprocessing/SMAAPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
-import { qualityPresets } from "./render-quality";
+import { qualityPresets, renderDimensions, sceneSamples, type RenderQuality } from "./render-quality";
 import { MSAAScenePass } from "./msaa-scene-pass";
 import { applyTextureQuality, resizeQuality } from "./quality-renderer";
+import { FROSTED_ROUGHNESS } from "./glass-reveal";
 import { CardAppearance } from "./appearance";
 import { configureInternalOptics } from "./internal-optics";
 import { PerfProbe, perfEnabled } from "./perf-probe";
 import { GPUFrameTiming } from "./gpu-frame-timing";
-import { QualityGovernor, RefreshClock, CALIBRATION_BUDGET, QUALITY_MEMORY_VERSION, parseRememberedQuality, percentile, type QualityResult, type CaptureScale } from "./quality-governor";
+import { QualityGovernor, RefreshClock, CALIBRATION_BUDGET, qualityMemoryKey, parseRememberedQuality, percentile, type QualityResult, type CaptureScale } from "./quality-governor";
 import { DecryptionController } from "./decryption";
 import {
   cellKey,
@@ -53,7 +55,6 @@ import {
   returnStep,
 } from "./motion";
 
-const msaaOverrides: Record<Exclude<AntialiasPreference, "auto">, number> = { "4x": 4, "2x": 2, off: 0 };
 const detailRotation = -.12;
 const calibrationShots = [26.4, 26.7, 27] as const;
 
@@ -92,7 +93,10 @@ class ArchiveScene implements SceneController {
   private qualityStorageKey!: string;
   private rememberedQuality = false;
   private activeLevel: QualityLevel = "high";
-  private compiledTiers = new Set<QualityLevel>();
+  private compiledTiers = new Set<string>();
+  private pendingQuality?: ReturnType<QualityGovernor["state"]>;
+  private rendererName = "";
+  private replacingFrame = false;
   private tierCompile: Promise<void> | null = null;
   private aoVariants = new Map<number, SharedDepthAO>();
   private compileMaterials: THREE.Material[] = [];
@@ -182,6 +186,7 @@ class ArchiveScene implements SceneController {
   }
   setMode(mode: SceneMode, immediate = false, selection?: SceneSelection): Promise<boolean> {
     if (this.disposed) return Promise.resolve(false);
+    this.governor.setSamplingEligible(false);
     this.resolveMode?.(false);
     const result = new Promise<boolean>(resolve => { this.resolveMode = resolve; });
     this.cancelDrawRetry();
@@ -320,7 +325,7 @@ class ArchiveScene implements SceneController {
     this.lastInteraction = this.clock;
     try {
       await yieldPreparation();
-      await this.compileTier(this.activeLevel);
+      await this.compileTier(this.activeLevel, this.quality);
       await this.options.preparation?.("warm");
       await yieldPreparation();
       await this.warmTier();
@@ -328,46 +333,35 @@ class ArchiveScene implements SceneController {
       if (performance.now() >= this.gateDeadline) this.prepareReleased = true;
       this.baselineResolve();
       if (this.qualityPreference === "auto" && !this.rememberedQuality && !this.prepareReleased) {
-        const baselineCapture = this.captureScale;
-        const fullMs = await this.measureCapture();
-        let halfMs: number | undefined;
-        if (!this.prepareReleased && baselineCapture === 1 && this.options.transmission === "auto" &&
-            fullMs > CALIBRATION_BUDGET) {
-          this.captureScale = .5;
-          halfMs = await this.measureCapture();
-          this.captureScale = baselineCapture;
-        }
-        if (!this.prepareReleased) this.governor.calibrate(performance.now(), fullMs, halfMs);
+        const baseline = this.governor.memory();
+        const baselineMs = await this.measureCapture();
+        const changed = !this.prepareReleased && !document.hidden && !this.pendingQuality &&
+          this.governor.calibrate(performance.now(), baselineMs);
         const measured = this.governor.state();
         this.perf?.mark("prepare measured", { level: measured.level, scale: measured.scale, capture: measured.capture,
-          fullMs, halfMs, budget: CALIBRATION_BUDGET, shots: calibrationShots });
-        // One starting tier and at most one measured target: no hidden tier search.
-        if (!this.prepareReleased) {
-          if (measured.level !== this.activeLevel) await this.compileTier(measured.level);
-          if (!this.prepareReleased && (measured.level !== this.activeLevel || measured.scale !== this.qualityScale ||
-              measured.capture !== this.captureScale)) {
-            await this.options.preparation?.("settle");
-            // The reveal deadline can release the baseline while the boot gate waits.
-            if (!this.prepareReleased) {
-              this.qualityScale = measured.scale;
-              this.captureScale = measured.capture;
-              this.activeLevel = measured.level;
-              this.applyQuality(measured.level);
-              this.targetWarm = this.warmTier();
-              await this.targetWarm;
-              this.targetWarm = null;
-            }
+          baselineMs, budget: CALIBRATION_BUDGET, shots: calibrationShots });
+        if (changed) {
+          await this.compileTier(measured.level, measured.quality);
+          if (!this.prepareReleased) await this.options.preparation?.("settle");
+          // The reveal deadline can release the baseline during optional compilation.
+          if (this.prepareReleased || this.pendingQuality) this.governor.lockQuality(baseline);
+          else {
+            this.qualityScale = measured.scale;
+            this.captureScale = measured.capture;
+            this.activeLevel = measured.level;
+            this.applyQuality(measured.level, measured.quality);
+            this.targetWarm = this.warmTier();
+            await this.targetWarm;
+            this.targetWarm = null;
           }
         }
-      }
-      else if (this.qualityPreference === "auto") this.perf?.mark("prepare measured", {
+      } else if (this.qualityPreference === "auto") this.perf?.mark("prepare measured", {
         skipped: this.rememberedQuality ? "remembered locked quality" : "reveal deadline; using compiled warm baseline" });
-      if (this.qualityPreference === "auto") this.governor.lockQuality({
-        level: this.activeLevel, scale: this.qualityScale, capture: this.captureScale });
       this.measuring = false;
       this.submitPreparedView();
       this.preparing = false;
-      this.persistQuality();
+      if (this.pendingQuality) this.applyGovernorQuality();
+      else this.persistQuality();
       this.perf?.mark("scene ready", { level: this.activeLevel, programs: this.renderer.info.programs?.length ?? 0 });
       this.readyResolve();
       if (this.introRequested) { this.introRequested = false; this.playIntro(); }
@@ -486,6 +480,7 @@ class ArchiveScene implements SceneController {
     const due = this.refresh.tick(milliseconds, this.governor.state().k);
     this.governor.setRefresh(this.refresh.period);
     this.perf?.beginTick(ready, !due);
+    if (!ready && due) this.governor.gpuWait();
     if (ready && due) this.drawFrame(milliseconds / 1000);
     this.perf?.endTick();
     this.raf = requestAnimationFrame(this.frame);
@@ -519,7 +514,7 @@ class ArchiveScene implements SceneController {
     }
     // A resize clears the drawing buffer. Commit it only once a replacement
     // frame can be submitted, never between the DOM swap and a paced GPU tick.
-    if (this.resizePending) { this.resizePending = false; this.resize(); }
+    this.commitFrameSettings();
     let cinematic: { reveal: number; lift: number; zoom: number; time: number } | undefined;
     if (this.introStart !== null) {
       const elapsed = Math.max(0, time - this.introStart);
@@ -593,6 +588,7 @@ class ArchiveScene implements SceneController {
     this.aoVariants.clear();
     for (const material of this.compileMaterials) material.dispose();
     this.compileMaterials = [];
+    this.releaseSMAA();
     if (this.composer) {
       for (const pass of this.composer.passes) pass.dispose();
       this.composer.dispose();
@@ -608,6 +604,7 @@ class ArchiveScene implements SceneController {
   setSuperPerformance(enabled: boolean) {
     if (this.superPerformance === enabled) return;
     this.superPerformance = enabled;
+    this.appearance.setFast(enabled);
     for (const inst of this.instances) {
       const original = (inst.userData.fullMaterial ??= inst.material) as THREE.MeshPhysicalMaterial;
       if (enabled && !inst.userData.fastMaterial) {
@@ -616,11 +613,11 @@ class ArchiveScene implements SceneController {
         fast.customProgramCacheKey = original.customProgramCacheKey.bind(original);
         fast.transmission = 0;
         fast.clearcoat = 0;
-        fast.roughness = Math.max(.45, original.roughness);
+        fast.roughness = Math.max(.34, original.roughness);
+        this.appearance.registerFast(original.name.replace(/\.\d+$/, ""), fast);
         inst.userData.fastMaterial = fast;
       }
       inst.material = enabled ? inst.userData.fastMaterial : original;
-      inst.visible = !enabled || original.name.replace(/\.\d+$/, "") !== "Titanium_Fasteners";
     }
   }
   private themeAttribute?: THREE.InstancedBufferAttribute;
@@ -705,12 +702,14 @@ class ArchiveScene implements SceneController {
   private clock = 0;
   private loaded = false;
   private labelCanvas = document.createElement("canvas");
-  private labelTexture?: THREE.CanvasTexture;
+  private labelTexture?: THREE.Texture;
   private labelMark = new Image();
   private motion: MotionPreferences = fullMotion();
   private quality = qualityPresets.high;
   private appliedQuality = "";
   private scenePass!: MSAAScenePass;
+  private smaa?: SMAAPass;
+  private pendingSMAA?: SMAAPass;
   private captureDistant = false;
   private aoKernelSize = 32;
   private perf?: PerfProbe;
@@ -741,15 +740,15 @@ class ArchiveScene implements SceneController {
     const canvas = this.renderer.domElement;
     const context = this.renderer.getContext() as WebGL2RenderingContext;
     performance.mark("rl:setup quality start");
-    let start: QualityResult = { level: "high", scale: 1, capture: 1 };
+    let start: QualityResult | undefined;
     const debug = context.getExtension("WEBGL_debug_renderer_info");
-    const rendererName = String(context.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : context.RENDERER));
-    this.qualityStorageKey = `rl-quality:${rendererName}`;
+    this.rendererName = String(context.getParameter(debug ? debug.UNMASKED_RENDERER_WEBGL : context.RENDERER));
+    this.qualityStorageKey = this.memoryKey();
     try {
       const saved = parseRememberedQuality(localStorage.getItem(this.qualityStorageKey));
-      if (saved && options.quality === "auto") { start = saved; this.rememberedQuality = true; }
+      if (saved) { start = saved; this.rememberedQuality = true; }
     } catch { /* GPU memory is optional when storage is unavailable. */ }
-    this.governor = new QualityGovernor(options.quality, options.fps, start, options.transmission);
+    this.governor = new QualityGovernor(options.quality, options.fps, start, options.transmission, options.antialias);
     const probe = perfEnabled();
     this.gpu = new GPUFrameTiming(context, this.measureGPUFrame, probe);
     performance.mark("rl:setup quality end");
@@ -784,6 +783,7 @@ class ArchiveScene implements SceneController {
       this.refresh.reset();
     }, { signal: this.inputEvents.signal });
     document.addEventListener("visibilitychange", () => {
+      this.governor.setSamplingEligible(false);
       this.refresh.reset();
       this.wakeCadence();
     }, { signal: this.inputEvents.signal });
@@ -852,6 +852,7 @@ class ArchiveScene implements SceneController {
     }, () => this.ao);
     this.composer.addPass(this.bokeh);
     this.composer.addPass(new OutputPass());
+    if (options.antialias === "smaa" && this.governor.state().level !== "low") await this.prepareSMAA();
     performance.mark("rl:setup bokeh end");
     await yieldPreparation();
     performance.mark("rl:setup bindings start");
@@ -877,15 +878,16 @@ class ArchiveScene implements SceneController {
     performance.mark("rl:setup probe start");
     if (probe) {
       this.perf = new PerfProbe(this.renderer, this.composer,
-        pass => pass === this.ao ? "ssao" : pass === this.bokeh ? "dof" : pass instanceof RenderPass ? "scene" : pass instanceof OutputPass ? "output" : "pass",
-        () => ({ mode: this.mode, paused: this.paused, quality: this.governor.state().level, renderQuality: this.container.dataset.renderQuality, fast: this.superPerformance, msaa: this.scenePass.samples, captureScale: this.renderer.transmissionResolutionScale, governor: this.governor.state() }),
+        pass => pass === this.ao ? "ssao" : pass === this.bokeh ? "dof" : pass === this.smaa ? "smaa" : pass instanceof RenderPass ? "scene" : pass instanceof OutputPass ? "output" : "pass",
+        () => ({ mode: this.mode, paused: this.paused, quality: this.activeLevel, level: this.activeLevel, scale: this.qualityScale,
+          antialias: this.antialias, capture: this.captureScale, renderQuality: this.container.dataset.renderQuality, fast: this.superPerformance, msaa: this.scenePass.samples, captureScale: this.renderer.transmissionResolutionScale, governor: this.governor.state() }),
         this.measureGPUFrame);
       window.__rlScene = {
         capture: async ({ dark = this.options.dark, hover = false, time = 60, distant = false } = {}) => {
           await this.ready;
           this.pause();
           await this.drainGPU();
-          if (this.resizePending) { this.resizePending = false; this.resize(); }
+          this.commitFrameSettings();
           this.introStart = null;
           this.awaitingIntro = false;
           this.looping = true;
@@ -915,7 +917,7 @@ class ArchiveScene implements SceneController {
           return { programsBefore: programs, programsAfter: this.renderer.info.programs?.length ?? 0,
             frame: this.perf?.snapshot().frames.at(-1), camera: this.camera.matrixWorld.toArray(),
             captureScale: this.renderer.transmissionResolutionScale, hovered: this.hoverCell !== null,
-            msaa: this.scenePass.samples, renderQuality: JSON.parse(this.container.dataset.renderQuality!) };
+            antialias: this.antialias, msaa: this.scenePass.samples, renderQuality: JSON.parse(this.container.dataset.renderQuality!) };
         },
       };
     }
@@ -953,12 +955,14 @@ class ArchiveScene implements SceneController {
       const source = mesh.material as THREE.MeshStandardMaterial;
       const name = source.name.replace(/\.\d+$/, "");
       const mat = source.clone() as THREE.MeshPhysicalMaterial;
-      mat.envMapIntensity = 0.6;
+      mat.envMapIntensity = 0.85;
       if (name === "Frosted_Polymer") {
         mat.color.set("#fffdfa");
         mat.transmission = 0.9;
         mat.thickness = 0.12;
-        mat.roughness = 0.21;
+        mat.roughness = FROSTED_ROUGHNESS;
+        mat.clearcoat = 0.12;
+        mat.clearcoatRoughness = 0.17;
         mat.ior = 1.46;
         mat.attenuationColor = new THREE.Color("#eee6df");
         mat.attenuationDistance = 2;
@@ -970,27 +974,32 @@ class ArchiveScene implements SceneController {
       if (name === "Printed_Label") mat.color.set("#eae5dc");
       if (name === "Ivory_Edges") {
         mat.color.set("#f0e7df");
-        mat.roughness = 0.31;
-        mat.transmission = 0.65;
+        mat.roughness = 0.24;
+        mat.transmission = 0.47;
         mat.thickness = 0.04;
       }
       if (name === "Optical_Diffuser") {
-        mat.color.set("#e2dad4");
+        mat.color.set("#eee8de");
         mat.transmission = 0;
         mat.roughness = 0.7;
       }
       if (name === "Subsurface_Optics") {
         mat.color.set(this.lightingLook === "refined" ? "#b9a796" : "#b9aba1");
-        mat.roughness = 0.48;
-        mat.metalness = 0.05;
+        mat.roughness = 0.36;
+        mat.metalness = 0.08;
+      }
+      if (name === "Optical_Film_Edge") {
+        mat.color.set("#9a897b");
+        mat.roughness = 0.22;
+        mat.metalness = 0.22;
       }
       if (name === "Optical_Edges") {
         // Internal refractive shoulders must be in the opaque capture: WebGL's
         // screen-space transmission cannot recursively sample another glass mesh.
         mat.transmission = 0;
         mat.color.set(this.lightingLook === "refined" ? "#d8c7b5" : "#d4c7be");
-        mat.roughness = 0.26;
-        mat.metalness = 0.08;
+        mat.roughness = 0.18;
+        mat.metalness = 0.14;
       }
       configureInternalOptics(name, mat);
       if (name === "Carbon_Ink") { geom.dispose(); mat.dispose(); continue; }
@@ -1025,20 +1034,6 @@ class ArchiveScene implements SceneController {
         }
         arrayMat.transparent = false;
         arrayMat.color.set("#fff7ed");
-        arrayMat.onBeforeCompile = (shader) => {
-          shader.vertexShader =
-            "varying float vPanelHeight;\n" + shader.vertexShader;
-          shader.vertexShader = shader.vertexShader.replace(
-            "#include <begin_vertex>",
-            "#include <begin_vertex>\nvPanelHeight = position.y / 3.7;",
-          );
-          shader.fragmentShader =
-            "varying float vPanelHeight;\n" + shader.fragmentShader;
-          shader.fragmentShader = shader.fragmentShader.replace(
-            "#include <color_fragment>",
-            "#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(0.40, 0.30, 0.20), vec3(1.0, 0.98, 0.94), smoothstep(0.1, 1.0, vPanelHeight));",
-          );
-        };
         arrayMat.roughness = 0.28;
         arrayMat.clearcoat = 0.3;
         arrayMat.clearcoatRoughness = 0.25;
@@ -1072,21 +1067,11 @@ class ArchiveScene implements SceneController {
     this.scene.add(this.shadowCoverage.mesh);
     await yieldPreparation();
     performance.mark("rl:label texture start");
-    this.labelCanvas.width = 1024;
-    this.labelCanvas.height = 440;
-    this.labelTexture = new THREE.CanvasTexture(this.labelCanvas);
-    this.labelTexture.colorSpace = THREE.SRGBColorSpace;
-    this.labelTexture.anisotropy =
-      this.renderer.capabilities.getMaxAnisotropy();
-    const label = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.99, 0.46),
-      new THREE.MeshBasicMaterial({
-        map: this.labelTexture,
-        toneMapped: false,
-        transparent: true,
-        depthWrite: false,
-      }),
-    );
+    this.labelCanvas.width = 1536;
+    this.labelCanvas.height = 660;
+    const ink = this.labelMaterial(this.labelCanvas);
+    this.labelTexture = ink.map!;
+    const label = new THREE.Mesh(new THREE.PlaneGeometry(0.99, 0.46), ink);
     label.position.set(-1.36, 3.04, 0.255);
     this.model.add(label);
     this.appearance.prepare(this.model);
@@ -1149,11 +1134,67 @@ class ArchiveScene implements SceneController {
     if (this.options.antialias === preference) return;
     this.options.antialias = preference;
     this.wakeCadence();
-    // Sampling does not change shader defines. Reuse the tier's existing compile
-    // gate instead of introducing another program variant or governor control.
+    this.governor.setAntialias(preference);
+    if (preference === "smaa" && this.governor.state().level !== "low" && !this.smaa) {
+      this.requestSMAA();
+      return;
+    }
     this.applyGovernorQuality();
   }
+  private get antialias() {
+    if (this.superPerformance) return "native";
+    if (this.smaa && this.composer.passes.includes(this.smaa)) return "smaa";
+    return this.scenePass.samples ? `${this.scenePass.samples}x` : "off";
+  }
+  private releaseSMAA() {
+    this.pendingSMAA?.dispose();
+    this.pendingSMAA = undefined;
+    if (!this.smaa) return;
+    this.composer.removePass(this.smaa);
+    this.smaa.dispose();
+    this.smaa = undefined;
+  }
+  private requestSMAA() {
+    if (this.pendingSMAA) return;
+    void this.prepareSMAA().then(ready => {
+      if (ready && !this.disposed && this.options.antialias === "smaa") this.applyGovernorQuality();
+    });
+  }
+  private async prepareSMAA() {
+    const pass = this.pendingSMAA = new SMAAPass();
+    // Three loads the two embedded lookup images asynchronously. A paused
+    // reader gets only one replacement draw, so wait for both before swapping.
+    try {
+      const lookups = Object.values(pass).filter(value => value instanceof THREE.Texture);
+      await Promise.all(lookups.map(texture => (texture.image as HTMLImageElement).decode()));
+      for (const texture of lookups) texture.needsUpdate = true;
+    } catch {
+      if (this.pendingSMAA === pass) this.releaseSMAA();
+      return false;
+    }
+    if (this.pendingSMAA !== pass) return false;
+    this.pendingSMAA = undefined;
+    this.smaa = pass;
+    return true;
+  }
+  private configureAA(quality: RenderQuality) {
+    const preference = this.options.antialias;
+    if (!this.superPerformance && preference === "smaa") {
+      if (!this.smaa) {
+        // Returning from direct low with a persisted override.
+        this.requestSMAA();
+        return;
+      }
+      this.scenePass.setSamples(0);
+      if (!this.composer.passes.includes(this.smaa))
+        this.composer.insertPass(this.smaa, this.composer.passes.indexOf(this.bokeh) + 1);
+      return;
+    }
+    this.releaseSMAA();
+    this.scenePass.setSamples(sceneSamples(quality, preference, this.superPerformance, this.renderer.capabilities.maxSamples));
+  }
   setQuality(preference: QualityPreference) {
+    if (this.initialized && preference === this.qualityPreference) return;
     this.wakeCadence();
     if (preference !== this.qualityPreference) {
       this.qualityPreference = preference;
@@ -1170,14 +1211,25 @@ class ArchiveScene implements SceneController {
     const settled = archiveSettled && !this.paused && !document.hidden &&
       !this.awaitingIntro && !this.preparing && !this.tierCompile;
     this.governor.updateCadence(now, settled, this.motion.idleWave);
-    this.governor.setSamplingEligible(settled);
-    if (this.preparing || this.tierCompile) return;
-    if (this.governor.update(now, settled)) this.applyGovernorQuality();
+    // Camera motion and dragging are real archive work. Only use settlement
+    // to enter idle cadence, otherwise sustained interaction could never adapt.
+    const active = !this.paused && !document.hidden && this.mode === "archive" &&
+      this.introStart === null && !this.awaitingIntro && !this.resolveMode &&
+      !this.preparing && !this.tierCompile && !this.pendingQuality && !this.resizePending &&
+      !document.documentElement.classList.contains("rl-swapping");
+    if (this.governor.update(now, active)) this.applyGovernorQuality();
+    if (this.governor.consumeMemoryChange() && !this.pendingQuality && !this.tierCompile) this.persistQuality();
     this.notifyQuality();
   }
+  private memoryKey() {
+    // Bucket the full baseline backing store, independent of adaptive scale.
+    const size = renderDimensions(qualityPresets.medium, this.viewportWidth, this.viewportHeight,
+      1, devicePixelRatio, this.renderer.capabilities.maxTextureSize);
+    return qualityMemoryKey(this.rendererName, size.width * size.height, devicePixelRatio);
+  }
   private persistQuality() {
-    const { level, scale, capture, auto } = this.getQuality();
-    if (auto) try { localStorage.setItem(this.qualityStorageKey, JSON.stringify({ version: QUALITY_MEMORY_VERSION, level, scale, capture })); } catch { /* Optional. */ }
+    if (this.qualityPreference !== "auto" || this.qualityStorageKey !== this.memoryKey()) return;
+    try { localStorage.setItem(this.qualityStorageKey, JSON.stringify(this.governor.memory())); } catch { /* Optional. */ }
   }
   private notifyQuality() {
     const state = this.getQuality();
@@ -1186,36 +1238,64 @@ class ArchiveScene implements SceneController {
     this.qualityNotification = key;
     for (const handler of this.events.quality) handler(state);
   }
-  private applyGovernorQuality() {
-    const { level, scale, capture } = this.governor.state();
+  private applyGovernorQuality(redraw = true) {
+    const state = this.governor.state();
     if (!this.initialized) {
-      this.activeLevel = level;
-      this.qualityScale = scale;
-      this.captureScale = capture;
-      this.applyQuality(level);
+      this.activeLevel = state.level;
+      this.qualityScale = state.scale;
+      this.captureScale = state.capture;
+      this.applyQuality(state.level, state.quality);
       return;
     }
+    this.governor.setSamplingEligible(false);
+    this.pendingQuality = state;
     if (this.preparing || this.tierCompile) return;
-    if (level !== this.activeLevel && !this.compiledTiers.has(level)) {
-      this.tierCompile = this.compileTier(level).then(() => {
+    if (!this.compiledTiers.has(this.variantKey(state.level, state.quality))) {
+      this.tierCompile = this.compileTier(state.level, state.quality).then(() => {
         this.tierCompile = null;
         if (!this.disposed) this.applyGovernorQuality();
-      }).catch(() => { this.tierCompile = null; });
+      }).catch(() => { this.tierCompile = null; this.pendingQuality = undefined; });
       return;
     }
-    this.activeLevel = level;
-    this.qualityScale = scale;
-    this.captureScale = capture;
-    this.applyQuality(level);
-    // A quality change replaces the buffer without skipping an in-flight withdrawal.
-    if (this.paused) this.drawFrame(performance.now() / 1000);
-    this.persistQuality();
-    this.notifyQuality();
+    if (redraw && this.paused) this.drawFrame(performance.now() / 1000);
+  }
+  private commitFrameSettings() {
+    if (this.resizePending && !this.preparing) {
+      const key = this.memoryKey();
+      if (key !== this.qualityStorageKey) {
+        this.qualityStorageKey = key;
+        let saved: QualityResult | null = null;
+        try { saved = parseRememberedQuality(localStorage.getItem(key)); } catch { /* Storage is optional. */ }
+        this.governor.lockQuality(saved ?? { level: "medium", scale: 1, capture: .75 });
+        if (this.qualityPreference === "auto") this.applyGovernorQuality(false);
+      }
+    }
+    const pending = !this.tierCompile && this.pendingQuality;
+    this.replacingFrame = !!pending || this.resizePending;
+    if (pending) {
+      this.pendingQuality = undefined;
+      this.activeLevel = pending.level;
+      this.qualityScale = pending.scale;
+      this.captureScale = pending.capture;
+      this.applyQuality(pending.level, pending.quality);
+    }
+    if (this.resizePending) {
+      this.resizePending = false;
+      this.resize();
+    }
+    if (pending) {
+      this.persistQuality();
+      this.notifyQuality();
+    }
+  }
+  private variantKey(level: QualityLevel, quality: RenderQuality) {
+    return [level, quality.shadows > 0, quality.aoSamples, quality.depthOfField].join(":");
   }
   /** Freeze material variants for compileAsync: live renders must not replace
    * the currentProgram that Three polls while an asynchronous compile is pending. */
-  private async compileTier(level: QualityLevel) {
-    if (this.compiledTiers.has(level)) return;
+  private async compileTier(level: QualityLevel, quality: RenderQuality) {
+    const key = this.variantKey(level, quality);
+    if (this.compiledTiers.has(key)) return;
     const started = performance.now();
     const parallelShaderCompile = this.renderer.extensions.has("KHR_parallel_shader_compile");
     performance.mark("rl:prepare compile start", { detail: { level, parallelShaderCompile } });
@@ -1272,7 +1352,7 @@ class ArchiveScene implements SceneController {
       });
     };
     try {
-      this.configureTier(level);
+      this.configureTier(level, quality);
       for (const amount of [0, 1]) {
         this.appearance.apply(this.model, amount);
         this.appearance.setClarity(this.model, amount);
@@ -1313,7 +1393,7 @@ class ArchiveScene implements SceneController {
       work.push({ scene: snapshot(variants), camera: this.camera, target: this.composer.readBuffer, lighting: this.scene });
       work.push({ scene: snapshot(post), camera: postCamera, target: this.composer.readBuffer });
     } finally {
-      this.configureTier(active);
+      this.configureTier(active, this.quality);
       this.appearance.apply(this.model, ease(this.lift.value / .4));
       this.appearance.setClarity(this.model, this.modelClarity());
       this.renderer.setRenderTarget(target);
@@ -1329,26 +1409,25 @@ class ArchiveScene implements SceneController {
         const detail = { level, index, parallelShaderCompile };
         performance.mark("rl:prepare compile submit start", { detail });
         try {
-          this.configureTier(level);
+          this.configureTier(level, quality);
           this.renderer.setRenderTarget(item.target);
           compiling = this.renderer.compileAsync(item.scene, item.camera, item.lighting);
         } finally {
-          this.configureTier(active);
+          this.configureTier(active, this.quality);
           this.renderer.setRenderTarget(target);
           performance.mark("rl:prepare compile submit end", { detail });
         }
         await compiling;
       }
-      this.compiledTiers.add(level);
+      this.compiledTiers.add(key);
     }
     finally { geometry.dispose(); variants.clear(); post.clear(); }
     performance.mark("rl:prepare compile end", { detail: {
       level, ms: performance.now() - started, programs: this.renderer.info.programs?.length ?? 0 } });
   }
-  private configureTier(level: QualityLevel) {
-    const changedShadows = this.renderer.shadowMap.enabled !== (qualityPresets[level].shadows > 0);
+  private configureTier(level: QualityLevel, quality: RenderQuality) {
+    const changedShadows = this.renderer.shadowMap.enabled !== (quality.shadows > 0);
     this.setSuperPerformance(level === "low");
-    const quality = qualityPresets[level];
     if (quality.aoSamples && quality.aoSamples !== this.aoKernelSize) {
       const old = this.ao;
       this.aoVariants.set(this.aoKernelSize, old);
@@ -1369,8 +1448,6 @@ class ArchiveScene implements SceneController {
     this.ao.enabled = quality.aoSamples > 0;
     this.ao.setSharing(quality.aoResolution === 1 && quality.depthOfField > 0);
     this.bokeh.enabled = quality.depthOfField > 0;
-    const samples = this.options.antialias === "auto" ? quality.msaa : msaaOverrides[this.options.antialias];
-    this.scenePass.setSamples(level === "low" ? 0 : Math.min(samples, this.renderer.capabilities.maxSamples));
     this.renderer.shadowMap.enabled = quality.shadows > 0;
     if (changedShadows) this.scene.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
@@ -1378,12 +1455,12 @@ class ArchiveScene implements SceneController {
       for (const material of materials) material.needsUpdate = true;
     });
   }
-  private applyQuality(level: QualityLevel) {
-    this.configureTier(level);
-    const quality = qualityPresets[level];
-    const key = `${level}:${this.qualityScale}:${this.scenePass.samples}`;
+  private applyQuality(level: QualityLevel, quality: RenderQuality) {
+    this.configureTier(level, quality);
+    this.configureAA(quality);
+    const key = [level, this.qualityScale, this.antialias, quality.shadows, quality.aoSamples,
+      quality.depthOfField, quality.transmission, quality.pixelRatio].join(":");
     if (this.appliedQuality === key) {
-      this.renderer.transmissionResolutionScale = quality.transmission * this.captureScale;
       this.renderState.invalidate();
       return;
     }
@@ -1394,7 +1471,7 @@ class ArchiveScene implements SceneController {
       quality.shadows || 1024,
       this.renderer.capabilities.maxTextureSize,
     );
-    if (this.light.shadow.mapSize.x !== size) {
+    if (this.light.shadow.mapSize.x !== size || !quality.shadows) {
       this.light.shadow.map?.dispose();
       this.light.shadow.map = null;
       this.light.shadow.mapSize.set(size, size);
@@ -1431,17 +1508,10 @@ class ArchiveScene implements SceneController {
       const group = this.model.clone(true);
       const label = group.children[group.children.length - 1] as THREE.Mesh;
       const canvas = document.createElement("canvas");
-      canvas.width = 1024;
-      canvas.height = 440;
-      canvas.getContext("2d")!.drawImage(this.labelCanvas, 0, 0);
-      const map = new THREE.CanvasTexture(canvas);
-      map.colorSpace = THREE.SRGBColorSpace;
-      label.material = new THREE.MeshBasicMaterial({
-        map,
-        toneMapped: false,
-        transparent: true,
-        depthWrite: false,
-      });
+      canvas.width = this.labelCanvas.width;
+      canvas.height = this.labelCanvas.height;
+      canvas.getContext("2d", { alpha: false })!.drawImage(this.labelCanvas, 0, 0);
+      label.material = this.labelMaterial(canvas);
       // Clone carries the selected label material by reference. Replace it
       // before installing appearance shaders, so theme hooks are not appended
       // to the original label a second time on every selection.
@@ -1487,31 +1557,45 @@ class ArchiveScene implements SceneController {
     this.pulses.push({ ...cell, time: this.clock });
     this.pulses = this.pulses.slice(-6);
   }
+  private labelMaterial(canvas: HTMLCanvasElement) {
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = Math.min(this.quality.anisotropy, this.renderer.capabilities.getMaxAnisotropy());
+    // Composite ink on opaque stock before mip generation. Three premultiplies
+    // the final fragment once, after theme conversion and withdrawal opacity.
+    return new THREE.MeshBasicMaterial({
+      map, toneMapped: false, transparent: true, premultipliedAlpha: true, depthWrite: false,
+    });
+  }
   private drawLabel(index: number) {
     if (!this.labelTexture) return;
-    const c = this.labelCanvas.getContext("2d")!;
-    c.fillStyle = "#e6e2d9";
+    const c = this.labelCanvas.getContext("2d", { alpha: false })!;
+    c.setTransform(1.5, 0, 0, 1.5, 0, 0);
+    const paper = "#eeeae1", ink = "#171713";
+    c.fillStyle = paper;
     c.fillRect(0, 0, 1024, 440);
-    c.fillStyle = "#171713";
-    c.fillRect(12, 12, 1000, 6);
-    c.fillRect(12, 419, 1000, 3);
-    c.font = 'bold 81px "Noto Sans CJK SC",sans-serif';
-    c.fillText(this.options.labelBrand, 22, 116, 740);
-    c.font = '32px "Noto Sans CJK SC",sans-serif';
-    c.fillStyle = "#878476";
-    c.fillText("INTERNAL DATABASE", 25, 174);
-    c.fillStyle = "#171713";
-    c.font = 'bold 130px "Noto Sans CJK SC",sans-serif';
+    c.fillStyle = c.strokeStyle = ink;
+    c.lineWidth = 6;
+    c.strokeRect(15, 15, 994, 410);
+    c.fillRect(764, 16, 4, 406);
+    c.fillRect(16, 194, 992, 4);
+    c.font = "800 88px system-ui, sans-serif";
+    c.fillText(this.options.labelBrand, 36, 112, 706);
+    c.font = "600 38px system-ui, sans-serif";
+    c.fillText("INTERNAL DATABASE", 38, 168, 706);
+    c.font = "800 148px system-ui, sans-serif";
     const id = this.options.index.records[index]?.id ?? "";
-    c.fillText("NO." + (id.replace(/\D/g, "") || id || "—"), 22, 360);
-    c.fillRect(782, 32, 221, 39);
-    c.fillStyle = "#eee9de";
-    c.font = '24px "Noto Sans CJK SC",sans-serif';
-    c.fillText("R L / I S", 809, 61);
-    c.fillStyle = "#171713";
-    c.font = 'bold 64px "Noto Sans CJK SC",sans-serif';
-    c.fillText("INFO", 830, 143);
-    c.drawImage(this.labelMark, 790, 242, 210, 98);
+    c.fillText("NO." + (id.replace(/\D/g, "") || id || "—"), 32, 352, 710);
+    c.fillRect(38, 374, 704, 6);
+    for (let i = 0; i <= 32; i++) c.fillRect(38 + i * 22, 380, 4, i % 4 ? 10 : 22);
+    c.fillRect(766, 16, 244, 62);
+    c.fillStyle = paper;
+    c.font = "bold 32px system-ui, sans-serif";
+    c.fillText("R L / I S", 820, 58, 182);
+    c.fillStyle = ink;
+    c.font = "bold 76px system-ui, sans-serif";
+    c.fillText("INFO", 788, 164, 200);
+    c.drawImage(this.labelMark, 784, 260, 210, 98);
     this.labelTexture.needsUpdate = true;
   }
   private ensureInstanceCapacity(required: number) {
@@ -1543,6 +1627,7 @@ class ArchiveScene implements SceneController {
       this.quality,
       this.superPerformance,
       this.qualityScale,
+      this.superPerformance && this.qualityPreference === "auto",
     );
     this.ao.setSize(
       Math.max(1, Math.floor(dimensions.width * this.quality.aoResolution)),
@@ -1552,6 +1637,7 @@ class ArchiveScene implements SceneController {
     this.container.dataset.renderQuality = JSON.stringify({
       ...JSON.parse(this.container.dataset.renderQuality!),
       msaa: this.scenePass.samples,
+      antialias: this.antialias,
       sceneSamples: this.scenePass.samples,
       composerSamples: [this.composer.readBuffer.samples, this.composer.writeBuffer.samples],
       aoSamples: this.ao.enabled ? this.aoKernelSize : 0,
@@ -1882,6 +1968,7 @@ class ArchiveScene implements SceneController {
     );
     window.addEventListener("blur", () => this.cancelPointer(), { signal: this.inputEvents.signal });
     document.addEventListener("visibilitychange", () => {
+      this.governor.setSamplingEligible(false);
       if (document.hidden) this.cancelPointer();
     }, { signal: this.inputEvents.signal });
     window.addEventListener("resize", () => this.cancelPointer(), { signal: this.inputEvents.signal });
@@ -2436,7 +2523,7 @@ class ArchiveScene implements SceneController {
     const shadowDue = !idleCadence || ++this.idleShadowFrames % 2 === 0;
     const updateShadow = this.renderer.shadowMap.enabled && this.shadowDirty && shadowDue;
     this.renderer.shadowMap.needsUpdate = updateShadow;
-    this.renderer.transmissionResolutionScale = this.quality.transmission * this.captureScale;
+    this.renderer.transmissionResolutionScale = this.captureScale;
     this.gpu.begin();
     const programs = this.renderer.info.programs?.length ?? 0;
     try {
@@ -2445,7 +2532,7 @@ class ArchiveScene implements SceneController {
       if (updateShadow) this.shadowDirty = false;
     } finally {
       const excluded = (this.renderer.info.programs?.length ?? 0) > programs ||
-        !this.preparing && (this.introStart !== null || this.awaitingIntro);
+        !this.preparing && (this.introStart !== null || this.awaitingIntro || this.replacingFrame || this.tierCompile !== null);
       if (excluded) this.perf?.excludeCurrentFrame();
       this.gpu.end(excluded);
       this.lastSubmittedFrame = time * 1000;

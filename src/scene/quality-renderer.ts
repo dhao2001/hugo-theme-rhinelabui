@@ -41,6 +41,7 @@ export function resizeQuality(
   quality: RenderQuality,
   superPerformance = false,
   resolutionScale = 1,
+  dynamicLow = false,
 ) {
   const dimensions = renderDimensions(
     resolutionScale === 1 ? quality : { ...quality, scale: quality.scale * resolutionScale },
@@ -49,7 +50,7 @@ export function resizeQuality(
     1, // The shell's fixed viewport host is not a transformed reference stage.
     devicePixelRatio,
     renderer.capabilities.maxTextureSize,
-    superPerformance ? 921_600 : 8_294_400,
+    superPerformance && !dynamicLow ? 921_600 : 8_294_400,
   );
   renderer.getSize(rendererSize);
   const ratioChanged = renderer.getPixelRatio() !== dimensions.ratio;

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { HalfFloatType, PerspectiveCamera, Scene, WebGLRenderTarget } from "three";
+import { qualityPresets, sceneSamples } from "../src/scene/render-quality.ts";
 import { MSAAScenePass } from "../src/scene/msaa-scene-pass.ts";
 
 test("zero samples leave the scene target unallocated, including resize and disposal", () => {
@@ -48,6 +49,8 @@ test("scene MSAA supports 2/4 samples and physical dimensions without multisampl
   let finalDisposed = false;
   pass.target.addEventListener("dispose", () => finalDisposed = true);
   pass.dispose();
+  assert.equal(pass.target, undefined);
+  assert.equal(pass.samples, 0);
   assert.equal(finalDisposed, true);
   assert.equal(buffer.samples, 0);
   buffer.dispose();
@@ -84,3 +87,16 @@ for (const samples of [0, 2, 4]) {
     pass.dispose(); read.dispose(); write.dispose();
   });
 }
+
+
+test("SMAA excludes scene MSAA and manual MSAA ignores automatic sample reductions", () => {
+  const quality = { ...qualityPresets.medium, msaa: 2 };
+  assert.equal(sceneSamples(quality, "auto", false, 8), 2);
+  assert.equal(sceneSamples(quality, "4x", false, 8), 4);
+  assert.equal(sceneSamples(quality, "4x", false, 2), 2);
+  assert.equal(sceneSamples(qualityPresets.high, "2x", false, 8), 2);
+  for (const preference of ["smaa", "off"])
+    assert.equal(sceneSamples(qualityPresets.high, preference, false, 8), 0);
+  for (const preference of ["auto", "4x", "2x", "smaa", "off"])
+    assert.equal(sceneSamples(qualityPresets.low, preference, true, 8), 0);
+});

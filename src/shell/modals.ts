@@ -3,7 +3,7 @@ import { SearchService, type SearchResult } from "./search";
 import type { Archive } from "./archive";
 import type { SceneManager } from "./scene";
 import type { Settings, Preferences } from "./settings";
-import { kind } from "./settings";
+import { antialiasChoices, kind } from "./settings";
 import { BOOT_SESSION_KEY } from "../shared/boot-policy";
 
 export class Modals {
@@ -173,7 +173,7 @@ export class Modals {
       { name: "quality", title: (strings.quality ?? "RENDER QUALITY").toUpperCase(), values: ["auto", "high", "medium", "low"], value: this.settings.quality },
       { name: "fps", title: (strings.frameRate ?? "FRAME RATE").toUpperCase(), values: ["60", "max"], value: this.settings.fps },
       { name: "transmission", title: (strings.transmission ?? "GLASS TRANSMISSION").toUpperCase(), values: ["auto", "full", "half"], value: this.settings.transmission },
-      { name: "antialias", title: (strings.antialias ?? "ANTIALIASING").toUpperCase(), values: ["auto", "4x", "2x", "off"], value: this.settings.antialias },
+      { name: "antialias", title: (strings.antialias ?? "ANTIALIASING").toUpperCase(), values: antialiasChoices, value: this.settings.antialias },
       { name: "motion", title: (strings.motion ?? "MOTION").toUpperCase(), values: ["auto", "reduced", "full"], value: this.settings.values.motion ?? "auto" },
     ];
     for (const choice of choices) {
@@ -207,7 +207,7 @@ export class Modals {
     const transmissionAuto = this.root.querySelector<HTMLOptionElement>('select[name="transmission"] option[value="auto"]');
     if (transmissionAuto) {
       const label = (strings.auto ?? "AUTO").toUpperCase();
-      const effective = state?.capture === .5 ? strings.half ?? "HALF" : strings.transmissionFull ?? "FULL";
+      const effective = state?.capture === .75 ? "75%" : state?.capture === .5 ? strings.half ?? "HALF" : strings.transmissionFull ?? "FULL";
       transmissionAuto.textContent = state ? `${label} · ${effective.toUpperCase()}` : label;
     }
     const values = { theme: this.settings.values.theme ?? this.settings.config.theme,

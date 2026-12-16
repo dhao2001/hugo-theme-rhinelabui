@@ -70,11 +70,11 @@ export type QualityLevel = "high" | "medium" | "low";
 export type QualityPreference = "auto" | QualityLevel;
 export type FrameRateCap = "60" | "max";
 export type TransmissionPreference = "auto" | "full" | "half";
-export type AntialiasPreference = "auto" | "4x" | "2x" | "off";
+export type AntialiasPreference = "auto" | "4x" | "2x" | "smaa" | "off";
 export interface SceneQualityState {
   level: QualityLevel;
   scale: number;
-  capture: 1 | .5;
+  capture: 1 | .75 | .5;
   fps: number;
   auto: boolean;
 }

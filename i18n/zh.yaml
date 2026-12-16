@@ -126,6 +126,8 @@ antialias4x:
   other: "4× MSAA"
 antialias2x:
   other: "2× MSAA"
+smaa:
+  other: "SMAA"
 searchDisabled:
   other: "本站未启用检索。"
 documentCode:

@@ -19,22 +19,22 @@ export function createArchiveLighting(
   scene.userData.archiveEnvironment = environment;
   room.dispose();
   pmrem.dispose();
-  scene.environmentIntensity = refined ? 0.52 : 0.48;
+  scene.environmentIntensity = refined ? 0.52 : 0.5;
   scene.add(
     new THREE.HemisphereLight(
       "#fffaf5",
       refined ? "#b49b80" : "#b4a18c",
-      refined ? 0.5 : 0.65,
+      refined ? 0.5 : 0.54,
     ),
   );
   const key = new THREE.DirectionalLight(
     refined ? "#fff4e5" : "#fff7ed",
-    refined ? 1.7 : 1.4,
+    refined ? 1.7 : 1.64,
   );
   key.position.set(
     ...((refined ? [-8, 14, 4] : [-6, 14, -5]) as [number, number, number]),
   );
-  const fill = new THREE.DirectionalLight("#ffffff", refined ? 0.3 : 0.6);
+  const fill = new THREE.DirectionalLight("#ffffff", refined ? 0.3 : 0.46);
   fill.position.set(7, 8, -10);
   scene.add(key, fill);
   return key;

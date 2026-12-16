@@ -1,34 +1,58 @@
 // Pure measured policy: timestamps and durations are milliseconds; no browser dependencies.
+import type { AntialiasPreference } from "../shared/contract";
+import { qualityPresets, type RenderQuality } from "./render-quality.ts";
+
 export type Tier = "low" | "medium" | "high";
 export type Cap = "60" | "max";
-export type CaptureScale = 1 | .5;
+export type CaptureScale = 1 | .75 | .5;
 export type Transmission = "auto" | "full" | "half";
-export interface QualityResult { level: Tier; scale: number; capture: CaptureScale }
-export const QUALITY_MEMORY_VERSION = 4;
+type Effects = Pick<RenderQuality, "depthOfField" | "aoSamples" | "shadows" | "msaa">;
+export interface QualityResult { level: Tier; scale: number; capture: CaptureScale; effects?: Effects }
+type Profile = Required<QualityResult>;
+export const QUALITY_MEMORY_VERSION = 5;
 export const IDLE_TARGET_FPS = 30;
 export const CALIBRATION_BUDGET = 1000 / 60 * .85;
+const WINDOW_MS = 1000, MIN_SAMPLES = 8;
+const scales = [1, .92, .84, .76, .68, .60];
 export interface RememberedQuality extends QualityResult { version: typeof QUALITY_MEMORY_VERSION }
-/** Renderer-specific storage is reusable only when it belongs to this measurement schema. */
+
+export function qualityMemoryKey(renderer: string, pixels: number, dpr: number) {
+  // Half-megapixel buckets absorb small changes to the browser chrome.
+  return `rl-quality:v${QUALITY_MEMORY_VERSION}:${renderer}:${Math.round(pixels / 500_000)}:${Math.round(dpr * 4)}`;
+}
+
 export function parseRememberedQuality(raw: string | null): QualityResult | null {
   if (!raw) return null;
   try {
-    const saved: unknown = JSON.parse(raw);
-    if (!saved || typeof saved !== "object" ||
-      !("version" in saved) || saved.version !== QUALITY_MEMORY_VERSION ||
-      !("level" in saved) || (saved.level !== "low" && saved.level !== "medium" && saved.level !== "high") ||
-      !("scale" in saved) || typeof saved.scale !== "number" || !Number.isFinite(saved.scale) ||
-      saved.scale < .6 || saved.scale > 1 ||
-      !("capture" in saved) || (saved.capture !== 1 && saved.capture !== .5)) return null;
-    return { level: saved.level, scale: saved.scale, capture: saved.capture };
+    const { version, level, scale, capture, effects } = JSON.parse(raw);
+    if (version !== QUALITY_MEMORY_VERSION || !["low", "medium", "high"].includes(level) ||
+        !scales.includes(scale) || ![1, .75, .5].includes(capture)) return null;
+    if (effects === undefined) return { level, scale, capture };
+    const { depthOfField, aoSamples, shadows, msaa } = effects;
+    if (![0, 100].includes(depthOfField) || ![0, 16, 32].includes(aoSamples) ||
+        ![0, 1024, 2048].includes(shadows) || ![0, 2, 4].includes(msaa) ||
+        (depthOfField && aoSamples !== 32) || (level === "high") !== (aoSamples === 32) ||
+        (level === "low" && (shadows || aoSamples || msaa))) return null;
+    return { level, scale, capture, effects: { depthOfField, aoSamples, shadows, msaa } };
   } catch { return null; }
 }
+
 export interface GovernorState extends QualityResult {
-  /** Runtime budget follows requested cap/idle cadence, before GPU-fit backpressure. */
+  quality: RenderQuality;
   auto: boolean; refreshHz: number; cadence: "active" | "idle"; k: number; fps: number; budget: number;
   gpuP75: number; decision: string; reason: string;
+  timing: "fence" | "timer"; eligible: boolean; windowP75: number; windowP95: number; overloadWindows: number; headroomWindows: number;
+  observationRemaining: number; cooldownUntil: number; freezeUntil: number; gpuWaitRatio: number;
 }
-const tiers: Tier[] = ["low", "medium", "high"];
-const clampScale = (scale: number) => Math.max(.6, Math.min(1, Math.round(scale * 100) / 100));
+
+function profile(level: Tier, result?: QualityResult): Profile {
+  const { depthOfField, aoSamples, shadows, msaa, transmission } = qualityPresets[level];
+  return {
+    level, scale: result?.scale ?? 1, capture: result?.capture ?? transmission as CaptureScale,
+    effects: result?.effects ?? { depthOfField, aoSamples, shadows, msaa },
+  };
+}
+
 export function percentile(values: readonly number[], fraction: number) {
   if (!values.length) return 0;
   const sorted = [...values].sort((a, b) => a - b);
@@ -79,88 +103,146 @@ export class RefreshClock {
   }
 }
 
+// The medium preset sits between full configurations, so keep independent
+// controls instead of a single tier index. Each branch changes one lever.
+function step(current: Profile, up: boolean, captureAuto: boolean, aaAuto: boolean): Profile | null {
+  const { level, capture, scale, effects } = current;
+  const { depthOfField, aoSamples, shadows, msaa } = effects;
+  const change = (patch: Partial<Effects>, next = level) =>
+    ({ ...current, level: next, effects: { ...effects, ...patch } });
+  const index = scales.indexOf(scale);
+  if (!up) {
+    if (captureAuto && capture > .5) return { ...current, capture: capture === 1 ? .75 : .5 };
+    if (depthOfField) return change({ depthOfField: 0 });
+    if (aoSamples) return change({ aoSamples: aoSamples === 32 ? 16 : 0 }, "medium");
+    if (shadows) return change({ shadows: shadows === 2048 ? 1024 : 0 });
+    if (aaAuto && msaa) return change({ msaa: msaa === 4 ? 2 : 0 });
+    if (index < scales.length - 1) return { ...current, scale: scales[index + 1] };
+    if (aaAuto && level !== "low") return { ...current, level: "low" };
+  } else {
+    if (level === "low") return { ...current, level: "medium" };
+    if (index > 0) return { ...current, scale: scales[index - 1] };
+    if (aaAuto && msaa < 4) return change({ msaa: msaa === 0 ? 2 : 4 });
+    if (shadows < 2048) return change({ shadows: shadows ? 2048 : 1024 });
+    if (aoSamples < 32) return change({ aoSamples: aoSamples ? 32 : 16 }, aoSamples ? "high" : "medium");
+    if (!depthOfField) return change({ depthOfField: 100 });
+    if (captureAuto && capture < 1) return { ...current, capture: capture === .5 ? .75 : 1 };
+  }
+  return null;
+}
+
 export class QualityGovernor {
-  private level: Tier;
-  private scale: number;
-  private auto: boolean;
-  private capture: CaptureScale;
+  private current: Profile;
+  private manual: Profile | null;
   private transmission: Transmission;
+  private antialias: AntialiasPreference;
   private cap: Cap;
+  private coarseTiming: boolean;
   private refresh = 1000 / 60;
-  private samples: { time: number; ms: number }[] = [];
+  private samples: number[] = [];
   private p75 = 0;
-  private qualitySamples: { time: number; ms: number }[] = [];
   private samplingEligible = false;
-  private severeSince: number | null = null;
-  private lastChange = -Infinity;
   private decision = "start";
   private reason = "initial quality";
   private settledSince: number | null = null;
   private idle = false;
   private calibrationDone = false;
+  private windowStart: number | null = null;
+  private windowSamples: number[] = [];
+  private waits = 0;
+  private windowP75 = 0;
+  private windowP95 = 0;
+  private gpuWaitRatio = 0;
+  private overload = 0;
+  private headroom = 0;
+  private cooldownUntil = 0;
+  private freezeUntil = 0;
+  private rollback: Profile | null = null;
+  private observation = 0;
+  private memoryChanged = false;
+
   constructor(preference: "auto" | Tier = "auto", cap: Cap = "max",
-    start: QualityResult = { level: "high", scale: 1, capture: 1 }, transmission: Transmission = "auto") {
-    this.auto = preference === "auto";
-    this.level = this.auto ? start.level : preference as Tier;
-    this.scale = this.auto ? clampScale(start.scale) : 1;
+    start: QualityResult = profile("medium"), transmission: Transmission = "auto",
+    antialias: AntialiasPreference = "auto", coarseTiming = false) {
+    this.coarseTiming = coarseTiming;
+    this.current = profile(start.level, start);
+    this.manual = preference === "auto" ? null : profile(preference);
     this.cap = cap;
     this.transmission = transmission;
-    this.capture = transmission === "half" ? .5 : transmission === "full" || !this.auto ? 1 : start.capture;
+    this.antialias = antialias;
   }
-  setRefresh(period: number) { if (Number.isFinite(period) && period > 0) this.refresh = period; }
-  setCap(cap: Cap) { this.cap = cap; this.clearFallback(); }
+
+  memory(): RememberedQuality {
+    const stable = this.rollback ?? this.current;
+    return { version: QUALITY_MEMORY_VERSION, ...stable, effects: { ...stable.effects } };
+  }
+  consumeMemoryChange() {
+    const changed = this.memoryChanged;
+    this.memoryChanged = false;
+    return changed;
+  }
+  setRefresh(period: number) {
+    if (!Number.isFinite(period) || period <= 0) return;
+    if (Math.abs(period - this.refresh) > this.refresh * .05) this.clearWindows();
+    this.refresh = period;
+  }
+  setCap(cap: Cap) { this.cap = cap; this.clearWindows(); }
   /** Input is observed before the next RAF's phase decision, including coalesced hover. */
   input() { this.settledSince = null; this.idle = false; }
   updateCadence(now: number, settled: boolean, idleWave: boolean) {
     if (!settled || !idleWave) { this.input(); return; }
     this.settledSince ??= now;
     this.idle = now - this.settledSince >= 2000;
+    if (this.idle) this.setSamplingEligible(false);
+  }
+  private resetPreference(decision: string, reason: string) {
+    if (this.rollback) this.current = this.rollback;
+    this.rollback = null;
+    this.observation = this.cooldownUntil = this.freezeUntil = 0;
+    this.clearWindows();
+    this.samples.length = this.p75 = 0;
+    this.decision = decision;
+    this.reason = reason;
   }
   setPreference(preference: "auto" | Tier) {
-    this.auto = preference === "auto";
-    this.clearFallback();
-    if (!this.auto) { this.level = preference as Tier; this.scale = 1; }
-    if (this.transmission === "auto" && !this.auto) this.capture = 1;
-    this.samples = []; this.p75 = 0;
-    this.decision = this.auto ? "auto locked" : "locked";
-    this.reason = this.auto ? "retaining current quality without recalibration" : "user tier override; scale locked at 100%";
-    // Returning to auto uses the current state as its lock, never a new prepare.
+    this.manual = preference === "auto" ? null : profile(preference);
+    this.resetPreference(this.manual ? "locked" : "resume", this.manual ? "user tier override" : "reassess active load");
     this.calibrationDone = true;
   }
   setTransmission(preference: Transmission) {
     this.transmission = preference;
-    this.clearFallback();
-    if (preference !== "auto" || !this.auto) this.capture = preference === "half" ? .5 : 1;
-    this.samples = []; this.p75 = 0;
-    this.decision = "transmission";
-    this.reason = preference === "auto" ? "retaining current capture" : `user ${preference} capture override`;
+    this.resetPreference("transmission", preference);
   }
-  private clearFallback() { this.qualitySamples = []; this.severeSince = null; }
-  /** Separate policy eligibility from GPU-fit timing, which also serves manual tiers. */
+  setAntialias(preference: AntialiasPreference) {
+    this.antialias = preference;
+    this.resetPreference("antialias", preference);
+  }
+  private clearWindows() {
+    this.windowStart = null;
+    this.windowSamples.length = this.waits = this.overload = this.headroom = 0;
+  }
   setSamplingEligible(eligible: boolean) {
-    if (eligible === this.samplingEligible) return;
-    this.samplingEligible = eligible;
-    this.clearFallback();
+    const active = eligible && !this.manual && !this.idle;
+    if (active === this.samplingEligible) return;
+    this.samplingEligible = active;
+    this.clearWindows();
   }
-  /** Adopt prepared or remembered quality; initialization may discard an unwarmed target. */
   lockQuality(result: QualityResult) {
-    this.level = result.level; this.scale = clampScale(result.scale); this.capture = result.capture;
+    this.current = profile(result.level, result);
+    this.rollback = null;
+    this.resetPreference("prepared", "warmed quality ready");
     this.calibrationDone = true;
-    this.clearFallback();
-    this.decision = "locked"; this.reason = "prepared quality locked";
   }
+  gpuWait() { if (this.windowStart !== null) this.waits++; }
   sample(ms: number, now: number, excluded = false) {
     if (excluded || !Number.isFinite(ms) || ms <= 0) return false;
-    this.samples.push({ time: now, ms });
-    // Keep a bounded drawn-frame window, not a wall-time window: a slow GPU
-    // still needs enough observations to reject first-use compilation outliers.
+    // GPU fit runs independently of auto policy for manual tiers and idle.
+    this.samples.push(ms);
     if (this.samples.length > 60) this.samples.shift();
-    // Pace from the first result; otherwise software WebGL queues several
-    // multi-second draws before quality has its four-result decision window.
-    this.p75 = percentile(this.samples.map(sample => sample.ms), .75);
-    if (this.samplingEligible && this.auto && now - this.lastChange >= 1000) {
-      this.qualitySamples = this.qualitySamples.filter(sample => now - sample.time <= 5000);
-      this.qualitySamples.push({ time: now, ms });
+    this.p75 = percentile(this.samples, .75);
+    if (this.samplingEligible && now >= this.cooldownUntil) {
+      this.windowStart ??= now;
+      this.windowSamples.push(ms);
     }
     return true;
   }
@@ -168,53 +250,100 @@ export class QualityGovernor {
     const targetK = Math.max(cadenceDivisor(this.refresh, this.cap),
       this.idle ? idleCadenceDivisor(this.refresh) : 1);
     const k = Math.max(targetK, cadenceDivisor(this.refresh, this.cap, this.p75));
-    return { level: this.level, scale: this.scale, capture: this.capture, auto: this.auto, refreshHz: 1000 / this.refresh,
+    const p = this.manual ?? this.current;
+    const capture = this.transmission === "auto" ? p.capture : this.transmission === "half" ? .5 : 1;
+    const level = !this.manual && p.level === "low" && this.antialias !== "auto" ? "medium" : p.level;
+    const quality = { ...qualityPresets[level], ...p.effects, transmission: capture,
+      aoResolution: p.effects.aoSamples === 32 ? 1 : .5 };
+    // Preserve backing dimensions when falling through to direct rendering.
+    if (!this.manual && level === "low") quality.pixelRatio = qualityPresets.medium.pixelRatio;
+    return { level, scale: p.scale, capture, quality, auto: !this.manual, refreshHz: 1000 / this.refresh,
       cadence: this.idle ? "idle" : "active", k, fps: 1000 / (k * this.refresh), budget: targetK * this.refresh * .85,
-      gpuP75: this.p75, decision: this.decision, reason: this.reason };
+      timing: this.coarseTiming ? "fence" : "timer",
+      gpuP75: this.p75, decision: this.decision, reason: this.reason, eligible: this.samplingEligible,
+      windowP75: this.windowP75, windowP95: this.windowP95, gpuWaitRatio: this.gpuWaitRatio,
+      overloadWindows: this.overload, headroomWindows: this.headroom, observationRemaining: this.observation,
+      cooldownUntil: this.cooldownUntil, freezeUntil: this.freezeUntil };
   }
-  /** Returns true only for a severe, sustained settled-archive resolution fallback. */
-  update(now: number, settled: boolean) {
-    this.setSamplingEligible(settled);
-    if (!settled || !this.auto || now - this.lastChange < 1000 || this.scale <= .6) return false;
-    this.qualitySamples = this.qualitySamples.filter(sample => now - sample.time <= 5000);
-    if (this.qualitySamples.length < 4) { this.severeSince = null; return false; }
-    const p75 = percentile(this.qualitySamples.map(sample => sample.ms), .75);
-    if (p75 <= this.state().budget * 1.5) { this.severeSince = null; return false; }
-    this.severeSince ??= now;
-    if (now - this.severeSince < 5000) return false;
-    this.scale = clampScale(this.scale - .08);
-    this.lastChange = now;
-    this.clearFallback();
-    this.decision = "severe scale down";
-    this.reason = "settled GPU p75 exceeds 150% of target cadence budget for 5s";
-    return true;
-  }
-  /** Hidden measurements use the same scene at each capture size before reducing
-   * resolution. No estimate of capture's fraction of total frame cost is needed. */
-  calibrate(now: number, measured: number, halfMeasured?: number) {
-    if (!this.auto || this.calibrationDone) return false;
-    this.calibrationDone = true;
-    if (!Number.isFinite(measured) || measured <= 0) return false;
-    const budget = CALIBRATION_BUDGET;
-    if (measured <= budget) {
-      this.decision = "calibrate stop"; this.reason = "hidden real-scene GPU burst fits quality budget";
+
+  /** Observe disjoint one-second windows. A pause or stale batch cannot supply
+   * missing time, including during probation after a tentative upgrade. */
+  update(now: number, active: boolean) {
+    this.setSamplingEligible(active);
+    if (!this.samplingEligible || now < this.cooldownUntil) return false;
+    this.windowStart ??= now;
+    const elapsed = now - this.windowStart;
+    if (elapsed < WINDOW_MS) return false;
+    const samples = this.windowSamples;
+    if (elapsed > 1.25 * WINDOW_MS || samples.length < MIN_SAMPLES) {
+      this.clearWindows();
       return false;
     }
-    let capture = this.capture;
-    let ms = measured;
-    if (capture === 1 && this.transmission === "auto") {
-      // If the reveal deadline prevented half measurement, preserve the warmed
-      // baseline as the locked value rather than guessing capture savings.
-      if (typeof halfMeasured !== "number" || !Number.isFinite(halfMeasured) || halfMeasured <= 0) return false;
-      capture = .5;
-      ms = halfMeasured;
+    const budget = this.state().budget;
+    this.windowP75 = percentile(samples, .75);
+    this.windowP95 = percentile(samples, .95);
+    this.gpuWaitRatio = this.waits / (this.waits + samples.length);
+    const frozen = this.windowStart < this.freezeUntil;
+    this.windowStart = now;
+    samples.length = this.waits = 0;
+    // RAF polling quantizes a completed fence to the following refresh. Use
+    // the midpoint of that interval unless queue pressure corroborates a stall.
+    const waiting = this.gpuWaitRatio >= .05;
+    const margin = this.coarseTiming && !waiting ? .5 * this.refresh : 0;
+    const over = this.windowP75 > budget + margin || this.windowP95 > 1.25 * budget + margin;
+    const spare = !waiting && this.windowP75 < .65 * budget + margin && this.windowP95 < .85 * budget + margin;
+    if (this.rollback) {
+      if (over) {
+        this.current = this.rollback;
+        this.rollback = null;
+        this.observation = 0;
+        this.freezeUntil = now + 30_000;
+        this.cooldownUntil = now + 2000;
+        this.decision = "rollback";
+        this.reason = "over budget during observation";
+        this.clearWindows();
+        return true;
+      }
+      if (--this.observation === 0) {
+        this.rollback = null;
+        this.decision = "stable";
+        this.reason = "passed three active observation windows";
+        this.memoryChanged = true;
+      }
+      return false;
     }
-    const needed = ms <= budget ? this.scale : this.scale * Math.sqrt(budget / ms);
-    const level = needed < .6 && this.level !== "low" ? tiers[tiers.indexOf(this.level) - 1] : this.level;
-    const scale = clampScale(Math.min(this.scale, needed));
-    this.level = level; this.scale = scale; this.capture = capture;
-    this.lastChange = now; this.clearFallback();
-    this.decision = "calibrate down"; this.reason = "measured capture before resolution and tier";
+    this.overload = over ? this.overload + 1 : 0;
+    this.headroom = spare && !frozen ? this.headroom + 1 : 0;
+    if (this.overload < 2 && this.headroom < 10) return false;
+    const up = this.headroom >= 10;
+    const next = step(this.current, up, this.transmission === "auto", this.antialias === "auto");
+    this.clearWindows();
+    if (!next) return false;
+    if (up) {
+      this.rollback = this.current;
+      this.observation = 3;
+    } else this.cooldownUntil = now + 2000;
+    this.current = next;
+    this.decision = up ? "trial" : "down";
+    this.reason = up ? "ten windows with GPU headroom" : "two windows over p75 or p95 budget";
+    return true;
+  }
+
+  /** Only one optional target can be warmed before the reveal deadline. */
+  calibrate(now: number, measured: number) {
+    if (this.manual || this.calibrationDone) return false;
+    this.calibrationDone = true;
+    if (!Number.isFinite(measured) || measured <= 0) return false;
+    // Hidden fences are polled every 4 ms and cannot demonstrate headroom.
+    const up = !this.coarseTiming && measured < .65 * CALIBRATION_BUDGET;
+    if (!up && measured <= CALIBRATION_BUDGET + (this.coarseTiming ? 4 : 0)) return false;
+    const next = up ? profile("high") : step(this.current, false, this.transmission === "auto", this.antialias === "auto");
+    if (!next) return false;
+    this.current = next;
+    this.clearWindows();
+    if (!up) this.cooldownUntil = now + 2000;
+    this.decision = up ? "calibrate up" : "calibrate down";
+    this.reason = "hidden medium GPU burst";
     return true;
   }
 }
