@@ -1,12 +1,17 @@
-.rl-reader { position: relative; width: min(100%,880px); margin: 0 auto; padding: clamp(24px,4vw,58px); background: var(--rl-panel); border: 1px solid rgba(var(--rl-line-rgb),.45); box-shadow: 0 20px 80px rgba(0,0,0,.1); }
-@supports (backdrop-filter: blur(12px)) { .rl-reader--page { background: rgba(var(--rl-panel-rgb),.86); backdrop-filter: blur(12px); } }
-.rl-reader:not(.rl-reader--page) {
-  border-color: rgba(var(--rl-line-rgb),.75);
-  box-shadow: inset 0 1px rgba(255,255,255,.09), 0 8px 32px rgba(0,0,0,.13);
-  --rl-muted-rgb: var(--rl-reader-muted-rgb);
-  --rl-accent-rgb: var(--rl-reader-accent-rgb);
-  --rl-muted: rgb(var(--rl-muted-rgb));
-  --rl-accent: rgb(var(--rl-accent-rgb));
+.rl-reader { position: relative; width: min(100%,780px); margin: 0 auto; }
+.rl-reader--page { width: min(100%,760px); }
+@media screen {
+  html[data-rl-kind="post"].rl-live .rl-reader::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    inset: -56px calc(50% - 50vw) -120px;
+    background: linear-gradient(transparent,var(--rl-paper) 56px);
+  }
+}
+@media screen and (min-width: 1280px), screen and (min-aspect-ratio: 21/20) and (max-height: 599px) and (min-width: 480px) {
+  html[data-rl-kind="post"].rl-live .rl-reader::before {
+    inset: -56px -100vw -120px -56px;
+    background: linear-gradient(to right,transparent,var(--rl-paper) 56px);
+  }
 }
 .rl-reader-head { padding-bottom: 24px; margin-bottom: 30px; border-bottom: 1px solid var(--rl-line); }
 .rl-reader-eyebrow { display: flex; flex-wrap: wrap; gap: 12px; font-variant-numeric: tabular-nums; font-size: 10px; line-height: 1.7; letter-spacing: .09em; color: var(--rl-accent); }

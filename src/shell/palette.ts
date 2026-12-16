@@ -1,4 +1,4 @@
-const tokens = ["ink", "muted", "line", "paper", "panel", "field", "accent", "reader-muted", "reader-accent"];
+const tokens = ["ink", "muted", "line", "paper", "panel", "field", "accent", "reader-paper", "reader-ink", "reader-muted", "reader-accent"];
 
 interface Channel {
   name: string;

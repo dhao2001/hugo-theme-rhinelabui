@@ -144,7 +144,8 @@ html.rl-listview #rl-scene{pointer-events:none}
   /* Cover the entire header/list seam before measurement and without JavaScript. */
   html:is(.rl-listview,:not(.rl-live):not(.rl-lite)) .rl-home{padding-top:var(--rl-header-height,0px);background:var(--rl-paper)}
   html:is(.rl-listview,:not(.rl-live):not(.rl-lite)) .rl-list-toggle{position:sticky;top:var(--rl-header-height,0px);bottom:auto;left:auto;right:auto;width:100%;min-height:52px;background:linear-gradient(transparent,var(--rl-paper) 30%)}
-  html.no-js[data-rl-kind=home] #rl-hud-top{position:relative;background:var(--rl-paper)}
+  html.no-js[data-rl-kind=home] #rl-hud-top{position:relative}
+  html[data-rl-kind=home]:is(.rl-listview,:not(.rl-live):not(.rl-lite)) #rl-hud-top::before{content:"";bottom:0;background:linear-gradient(var(--rl-paper) 85%,rgba(var(--rl-paper-rgb),.98))}
 }
 @media(orientation:landscape) and (max-height:599px){
   html[data-rl-kind=home] .rl-powered{display:none}

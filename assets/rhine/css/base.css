@@ -22,8 +22,17 @@ img,svg,video { max-width: 100%; }
 #rl-veil { z-index: var(--rl-z-veil); background: var(--rl-paper); opacity: .8; pointer-events: none; transition: opacity .6s var(--rl-ease); }
 [data-rl-kind="home"] #rl-veil,[data-rl-kind="post"] #rl-veil { opacity: 0; }
 [data-rl-kind="post"] #rl-scene { pointer-events: none; }
-#rl-main { position: relative; z-index: var(--rl-z-main); min-height: 100vh; padding: 132px var(--rl-edge) 120px; pointer-events: none; }
+#rl-main { position: relative; z-index: var(--rl-z-main); min-height: 100vh; padding: calc(var(--rl-header-height, 100px) + 32px) var(--rl-edge) calc(120px + env(safe-area-inset-bottom)); pointer-events: none; }
 #rl-swap { pointer-events: auto; }
+@media screen {
+  html:not([data-rl-kind="home"]) #rl-main::before {
+    content: ""; position: absolute; inset: calc(var(--rl-header-height, 100px) - 36px) 0 0;
+    z-index: -1; pointer-events: none;
+    background: linear-gradient(transparent, var(--rl-paper) 56px);
+  }
+  /* Live posts carry their own sheet so the exposed stage stays clear. */
+  html[data-rl-kind="post"].rl-live #rl-main::before { content: none; }
+}
 [data-rl-kind="home"] #rl-main { padding: 0; }
 [data-rl-kind="home"] #rl-swap { pointer-events: none; }
 .rl-eyebrow { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--rl-accent); }

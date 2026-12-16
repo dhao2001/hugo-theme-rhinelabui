@@ -8,8 +8,10 @@
   --rl-light-panel-rgb: 237,235,228; --rl-dark-panel-rgb: 32,42,47;
   --rl-light-field-rgb: 231,227,217; --rl-dark-field-rgb: 42,54,59;
   --rl-light-accent-rgb: 155,114,71; --rl-dark-accent-rgb: 197,161,107;
-  --rl-light-reader-muted-rgb: 97,95,88; --rl-dark-reader-muted-rgb: var(--rl-dark-muted-rgb);
-  --rl-light-reader-accent-rgb: 128,89,49; --rl-dark-reader-accent-rgb: var(--rl-dark-accent-rgb);
+  --rl-light-reader-paper-rgb: 234,229,225; --rl-dark-reader-paper-rgb: 32,31,29;
+  --rl-light-reader-ink-rgb: 69,67,60; --rl-dark-reader-ink-rgb: 238,234,225;
+  --rl-light-reader-muted-rgb: 97,95,88; --rl-dark-reader-muted-rgb: 193,186,172;
+  --rl-light-reader-accent-rgb: 128,89,49; --rl-dark-reader-accent-rgb: 219,179,123;
 
   --rl-ink-rgb: var(--rl-motion-ink-rgb, var(--rl-dark-ink-rgb));
   --rl-muted-rgb: var(--rl-motion-muted-rgb, var(--rl-dark-muted-rgb));
@@ -18,6 +20,8 @@
   --rl-panel-rgb: var(--rl-motion-panel-rgb, var(--rl-dark-panel-rgb));
   --rl-field-rgb: var(--rl-motion-field-rgb, var(--rl-dark-field-rgb));
   --rl-accent-rgb: var(--rl-motion-accent-rgb, var(--rl-dark-accent-rgb));
+  --rl-reader-paper-rgb: var(--rl-motion-reader-paper-rgb, var(--rl-dark-reader-paper-rgb));
+  --rl-reader-ink-rgb: var(--rl-motion-reader-ink-rgb, var(--rl-dark-reader-ink-rgb));
   --rl-reader-muted-rgb: var(--rl-motion-reader-muted-rgb, var(--rl-dark-reader-muted-rgb));
   --rl-reader-accent-rgb: var(--rl-motion-reader-accent-rgb, var(--rl-dark-reader-accent-rgb));
 
@@ -45,6 +49,21 @@
   --rl-panel-rgb: var(--rl-motion-panel-rgb, var(--rl-light-panel-rgb));
   --rl-field-rgb: var(--rl-motion-field-rgb, var(--rl-light-field-rgb));
   --rl-accent-rgb: var(--rl-motion-accent-rgb, var(--rl-light-accent-rgb));
+  --rl-reader-paper-rgb: var(--rl-motion-reader-paper-rgb, var(--rl-light-reader-paper-rgb));
+  --rl-reader-ink-rgb: var(--rl-motion-reader-ink-rgb, var(--rl-light-reader-ink-rgb));
   --rl-reader-muted-rgb: var(--rl-motion-reader-muted-rgb, var(--rl-light-reader-muted-rgb));
   --rl-reader-accent-rgb: var(--rl-motion-reader-accent-rgb, var(--rl-light-reader-accent-rgb));
+}
+
+/* Resolve component colors here so inherited root colors don't bypass the reader tween. */
+:where(html:not([data-rl-kind="home"]) :is(#rl-main,#rl-hud-top,#rl-hud-bottom,#rl-veil,#rl-scene)) {
+  --rl-paper-rgb: var(--rl-reader-paper-rgb);
+  --rl-ink-rgb: var(--rl-reader-ink-rgb);
+  --rl-muted-rgb: var(--rl-reader-muted-rgb);
+  --rl-accent-rgb: var(--rl-reader-accent-rgb);
+  --rl-paper: rgb(var(--rl-paper-rgb));
+  --rl-ink: rgb(var(--rl-ink-rgb));
+  --rl-muted: rgb(var(--rl-muted-rgb));
+  --rl-accent: rgb(var(--rl-accent-rgb));
+  color: var(--rl-ink);
 }

@@ -1,8 +1,11 @@
 {{- $brand := site.Params.rhine.brand -}}
 <a class="rl-brand" href="{{ site.Home.RelPermalink }}" aria-label="{{ $brand.name | default "RHINE LAB" }} — {{ i18n "home" }}">
-  <strong class="rl-brand-name">{{ $brand.name | default "RHINE LAB" }}</strong>
-  <span class="rl-brand-tagline">{{ $brand.tagline | default "SYNTHESIZE INFORMATION" }}</span>
-  <span class="rl-brand-system">{{ $brand.system | default "ANALYSIS" }} <b>{{ $brand.systemMark | default "OS" }}</b></span>
+  <span class="rl-brand-arrow" aria-hidden="true">←</span>
+  <span class="rl-brand-text">
+    <strong class="rl-brand-name">{{ $brand.name | default "RHINE LAB" }}</strong>
+    <span class="rl-brand-tagline">{{ $brand.tagline | default "SYNTHESIZE INFORMATION" }}</span>
+    <span class="rl-brand-system">{{ $brand.system | default "ANALYSIS" }} <b>{{ $brand.systemMark | default "OS" }}</b></span>
+  </span>
 </a>
 <nav class="rl-nav" aria-label="{{ i18n "mainNavigation" }}">
   {{- $page := . -}}{{- range site.Menus.main -}}
