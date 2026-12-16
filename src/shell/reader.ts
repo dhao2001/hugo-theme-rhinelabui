@@ -38,6 +38,7 @@ function articleActions({ root, signal }: PageContext, settings: Settings) {
   if (!caption || !share) return;
   const strings = settings.config.i18n;
   const label = share.querySelector("[data-share-label]")!;
+  const initialLabel = label.textContent;
   const status = caption.querySelector('[role="status"]')!;
   const manual = caption.querySelector<HTMLElement>(".rl-share-manual")!;
   let timer = 0, revision = 0;
@@ -47,8 +48,8 @@ function articleActions({ root, signal }: PageContext, settings: Settings) {
     clearTimeout(timer);
     manual.hidden = true;
     status.textContent = "";
-    label.textContent = "SHARE";
-    const url = new URL(location.href);
+    label.textContent = initialLabel;
+    const url = new URL(share.getAttribute("data-url")!, location.href);
     url.hash = "";
     const copied = await copyText(url.href, signal);
     if (signal.aborted || request !== revision) return;
@@ -61,8 +62,9 @@ function articleActions({ root, signal }: PageContext, settings: Settings) {
       status.textContent = strings.manualShare;
       return;
     }
-    status.textContent = label.textContent = strings.copied;
-    timer = window.setTimeout(() => { label.textContent = "SHARE"; status.textContent = ""; }, 1600);
+    status.textContent = strings.copied;
+    label.textContent = initialLabel?.includes("/") ? `COPIED / ${strings.copied} ✓` : "COPIED ✓";
+    timer = window.setTimeout(() => { label.textContent = initialLabel; status.textContent = ""; }, 1600);
   }, { signal });
   root.querySelector<HTMLAnchorElement>('[data-rl-action="top"]')?.addEventListener("click", event => {
     if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;

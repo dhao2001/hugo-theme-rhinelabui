@@ -12,8 +12,9 @@
   <div class="rl-stage">
     <div class="rl-stage-slot" aria-hidden="true"></div>
     <div class="rl-caption">
-      <span>FILE {{ $record.id }}</span>
-      <button type="button" data-rl-action="share"><span data-share-label>SHARE</span>{{ with i18n "shareArticle" }} <small>{{ . }}</small>{{ end }}</button>
+      <span class="rl-caption-id"><span>FILE </span>{{ $record.id }}</span>
+      <span class="rl-caption-db">INTERNAL DATABASE</span>
+      <button type="button" data-rl-action="share" data-url="{{ .RelPermalink }}"><span data-share-label>SHARE{{ with i18n "shareArticle" }} / {{ . }}{{ end }} ↗</span></button>
       <label class="rl-share-manual" hidden>{{ i18n "manualShare" }}<input type="text" readonly></label>
       <span class="rl-sr-only" role="status"></span>
     </div>
@@ -25,7 +26,7 @@
   {{ if $math }}data-rl-math="katex" data-rl-katex="{{ partial "rhine/external.html" "katex" | jsonify }}" data-rl-math-toc="{{ site.Params.rhine.math.renderTOC }}"{{ end }}
   {{ if site.Params.rhine.gallery.lightbox }} data-rl-gallery="{{ partial "rhine/external.html" "photoswipe" | jsonify }}"{{ end }} data-rl-path="{{ .Path }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
   <header class="rl-reader-head">
-    <div class="rl-reader-eyebrow">{{ if $isPost }}<span>CLEARANCE // {{ .Params.clearance | default "LEVEL 1" }}</span>{{ else }}<span>{{ i18n "document" }}</span>{{ end }}</div>
+    <div class="rl-reader-eyebrow">{{ if $isPost }}<span>FILE {{ $record.id }}</span><span>CLEARANCE // {{ .Params.clearance | default "LEVEL 1" }}</span>{{ else }}<span>{{ i18n "document" }}</span>{{ end }}</div>
     <h1>{{ .Title }}</h1>
     {{ with .Params.subtitle }}<p class="rl-reader-subtitle">{{ . }}</p>{{ end }}
     {{ if $isPost }}{{ partial "rhine/article-meta.html" . }}{{ end }}

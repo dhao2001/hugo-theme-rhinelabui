@@ -31,7 +31,7 @@ Body`);
   await page.goto(url + "#heading");
   const share = page.locator('[data-rl-action="share"]');
   const save = page.locator('[data-rl-action="save"]');
-  assert.equal(await page.locator(".rl-reader-eyebrow").innerText(), "CLEARANCE // LEVEL 2");
+  assert.equal(await page.locator(".rl-reader-eyebrow").innerText(), "FILE X-002\nCLEARANCE // LEVEL 2");
   assert.deepEqual(await page.locator(".rl-meta dt").evaluateAll(nodes => nodes.map(n => n.innerText.split(" ")[0])), ["PROJECT","UPDATED","CREATED","READING","TAGS"]);
   assert.match(await page.locator(".rl-meta").innerText(), /字/);
   assert.doesNotMatch(await page.locator(".rl-meta").innerText(), /分钟阅读/);
@@ -40,7 +40,8 @@ Body`);
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true,
     value: { writeText: async text => { window.copied = text; } } }));
   await share.click();
-  assert.equal(await page.evaluate(() => window.copied), url);
+  assert.equal(await page.evaluate(() => window.copied), url.split("?")[0]);
+  assert.equal(await share.innerText(), "COPIED / 已复制 ✓");
   await page.evaluate(() => {
     navigator.clipboard.writeText = async () => { throw Error("Denied"); };
     document.execCommand = command => {
@@ -49,18 +50,18 @@ Body`);
     };
   });
   await share.click();
-  assert.equal(await page.evaluate(() => window.fallback), url);
+  assert.equal(await page.evaluate(() => window.fallback), url.split("?")[0]);
   assert.equal(await page.locator("textarea").count(), 0);
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
     document.execCommand = () => false;
   });
   await share.click();
-  assert.equal(await page.locator(".rl-share-manual input").inputValue(), url);
+  assert.equal(await page.locator(".rl-share-manual input").inputValue(), url.split("?")[0]);
   assert.ok(await page.locator(".rl-share-manual input").isVisible());
   await save.click();
   assert.equal(await save.getAttribute("aria-pressed"), "true");
-  assert.match(await save.innerText(), /取消收藏/);
+  assert.match(await save.innerText(), /已收藏/);
   await page.evaluate(() => {
     localStorage.setItem("rl-saved", "[]");
     dispatchEvent(new StorageEvent("storage", { key: "rl-saved" }));

@@ -173,14 +173,17 @@ metaReading:
 metaTags:
   other: "检索标签"
 shareArticle:
-  other: "分享文章"
+  other: "分享"
 saveSubtitle:
   other: "收藏档案"
 backTop:
-  other: "回到顶部"
+  other: "返回顶部"
 manualShare:
   other: "请选择并复制文章链接"
 archiveSaved:
   other: "已收藏档案"
 archiveRemoved:
   other: "已取消收藏"
+
+archived:
+  other: "已收藏"

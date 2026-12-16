@@ -1,6 +1,8 @@
 <div class="rl-reader-actions">
   <button type="button" data-rl-action="save" data-rl-path="{{ .page.Path }}" data-rl-id="{{ .record.id }}" aria-pressed="false">
-    <span data-save-label>＋ SAVE ARCHIVE</span>{{ with i18n "saveSubtitle" }} <small data-save-subtitle>{{ . }}</small>{{ end }}
+    <span data-save-label>＋ SAVE ARCHIVE</span>{{ with i18n "saveSubtitle" }} <span data-save-subtitle data-archived="{{ i18n "archived" }}">{{ . }}</span>{{ end }}
   </button>
-  <a href="#rl-main" data-rl-action="top">TOP ↑{{ with i18n "backTop" }} <small>{{ . }}</small>{{ end }}</a>
+  <a href="#rl-main" data-rl-action="top" aria-label="{{ i18n "backTop" }}">TOP
+    <svg width="18" height="24" viewBox="0 0 18 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M9 23V2M2 9l7-7 7 7"/></svg>
+  </a>
 </div>

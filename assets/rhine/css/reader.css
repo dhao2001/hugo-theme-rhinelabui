@@ -13,12 +13,17 @@
 .rl-meta a,.rl-translations a { border-bottom: 1px solid var(--rl-line); }
 .rl-meta a:hover,.rl-translations a:hover { color: var(--rl-accent); }
 .rl-tags span { margin-inline: 5px; }
-.rl-reader-actions { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 40px; }
-.rl-reader-actions > * { min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; font-size: 12px; font-weight: 600; letter-spacing: .06em; border: 1px solid var(--rl-line); }
-.rl-reader-actions button { background: #292824; color: #eeeae1; flex: 1; }
-[data-rl-theme="dark"] .rl-reader-actions button,.rl-reader-actions > :hover { border-color: var(--rl-accent); }
-.rl-reader-actions button[aria-pressed="true"] { color: #dbb37b; }
-.rl-reader-actions small { white-space: nowrap; }
+.rl-reader-actions { display: flex; gap: 30px; margin-top: 40px; }
+.rl-reader-actions > * { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 400; letter-spacing: 1px; }
+.rl-reader-actions button { height: 46px; flex: 1; padding: 0 18px; background: #252820; color: #f0eee5; }
+.rl-reader-actions [data-save-subtitle] { color: #bcbfb1; letter-spacing: 0; }
+[data-rl-theme="dark"] .rl-reader-actions button { background: var(--rl-ink); color: var(--rl-paper); }
+[data-rl-theme="dark"] [data-save-subtitle] { color: var(--rl-paper); opacity: .75; }
+.rl-reader-actions a { width: clamp(60px,20vw,105px); min-height: 46px; background: none; border: 0; }
+.rl-reader-actions button:hover { opacity: .88; }
+.rl-reader-actions a:hover { color: var(--rl-accent); }
+.rl-reader-eyebrow { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.rl-caption-db { display: none; }
 .rl-prose { max-width: 100%; font-size: 16.5px; line-height: 1.85; overflow-wrap: break-word; line-break: strict; }
 .rl-prose > :first-child { margin-top: 0; }
 .rl-prose p,.rl-prose ul,.rl-prose ol,.rl-prose dl,.rl-prose blockquote,.rl-prose figure,.rl-prose pre,.rl-prose table { margin: 1.5em 0; }
@@ -98,8 +103,9 @@
 .rl-post { --rl-gutter: clamp(22px,5.5vw,40px); --rl-top: var(--rl-header-height,122px); --rl-bottom: var(--rl-footer-space,70px); }
 .rl-stage,.rl-flow { min-inline-size: 0; padding-inline: max(env(safe-area-inset-left),var(--rl-gutter)) max(env(safe-area-inset-right),var(--rl-gutter)); }
 .rl-caption { position: relative; display: flex; align-items: center; justify-content: space-between; min-height: 44px; max-width: 780px; margin: auto; overflow-wrap: anywhere; }
-.rl-caption button { min-height: 44px; padding: 0 0 0 10px; flex: none; letter-spacing: inherit; }
-.rl-caption button:hover { text-decoration: underline; }
+.rl-caption button { min-height: 44px; padding: 0; flex: none; letter-spacing: inherit; }
+.rl-caption button span { padding-bottom: 5px; border-bottom: 1px solid var(--rl-line); }
+.rl-caption button:hover { color: var(--rl-accent); }
 .rl-share-manual { position: absolute; top: 100%; right: 0; padding: 8px; width: min(100%,340px); background: var(--rl-paper); }
 .rl-share-manual input { display: block; width: 100%; background: transparent; border: 1px solid var(--rl-line); font-size: 16px; }
 html:is(.rl-live,.rl-scene-pending) .rl-share-manual { top: auto; bottom: 100%; }
@@ -130,6 +136,14 @@ html:is(.rl-live,.rl-scene-pending) .rl-share-manual { top: auto; bottom: 100%; 
     grid-template-columns: var(--rl-stage-width,44%) minmax(0,1fr);
   }
   html:is(.rl-live,.rl-scene-pending) .rl-stage { position: sticky; top: var(--rl-top); align-self: start; }
+  html:is(.rl-live,.rl-scene-pending) .rl-caption {
+    position: absolute; left: var(--rl-edge); bottom: clamp(0px,15vh - 60px,160px);
+    margin: 0; flex-direction: column; align-items: flex-start; line-height: 1.2;
+  }
+  .rl-live .rl-caption-id,.rl-scene-pending .rl-caption-id { font-size: clamp(34px,2vw,37px); letter-spacing: -1px; }
+  :is(.rl-live,.rl-scene-pending) .rl-caption-id span { display: none; }
+  :is(.rl-live,.rl-scene-pending) .rl-caption-db { display: block; margin: 7px 0 14px; color: var(--rl-muted); font-size: 10px; letter-spacing: 1.8px; }
+  .rl-caption .rl-share-manual { left: 0; width: min(32vw,340px); }
   html:is(.rl-live,.rl-scene-pending) .rl-stage-slot { height: max(0px,calc(100dvh - var(--rl-top) - var(--rl-bottom) - 44px)); }
   html:is(.rl-live,.rl-scene-pending) .rl-flow {
     padding: var(--rl-anchor-gap) var(--rl-gutter) max(110px,calc(var(--rl-bottom) + 48px)) 5vw;
