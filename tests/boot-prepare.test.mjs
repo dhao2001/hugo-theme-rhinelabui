@@ -90,7 +90,7 @@ test("shell keeps split and name input network-only, then mounts in the static n
     await sceneBootFixture(page);
     await page.clock.runFor(prepareMilliseconds.context - 10);
     const logoEvents = await page.evaluate(() => window.sceneState.events.map(([name]) => name));
-    assert.deepEqual(logoEvents, ["boot-dom", "fetch:/scene.js", "fetch:/model.glb", "fetch:/archive.json"]);
+    assert.deepEqual(logoEvents, ["boot-dom", "fetch:/scene.js", "fetch:/visit-lighting.bin", "fetch:/visit-stock.json", "fetch:/visit-hero.json", "fetch:/model.glb", "fetch:/archive.json"]);
     assert.equal(await page.evaluate(() => window.sceneState.marks.filter(({ name }) => name === "rl:boot prepare").length), 0);
     assert.equal(await page.evaluate(() => window.sceneState.marks.filter(({ name }) => name === "rl:scene mount").length), 0);
     await page.clock.runFor(50);

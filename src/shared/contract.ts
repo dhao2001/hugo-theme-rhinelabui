@@ -87,7 +87,10 @@ export interface SceneSelection {
 /** Authored boot nodes at which hidden synchronous scene work may begin. */
 export type BootPreparePhase = "context" | "warm" | "settle";
 
+export type VisitAssets<T> = { lighting: T; stock: T; hero: T };
+
 export interface SceneOptions {
+  visitData?: Promise<VisitAssets<ArrayBuffer> | undefined>;
   /** Absolute or root-relative URL of archive-cassette.glb. */
   modelUrl: string;
   /** Optional model bytes fetched during boot's network-only opening; parsed after context release. */
@@ -142,6 +145,7 @@ export interface SceneController {
   pause(): void;
   resume(): void;
   /** Starts the array reveal; requests received during preparation are queued behind the readiness gate. */
+  holdIntro(): void;
   playIntro(): void;
   /** Release the intro hold and stop any running reveal when boot is cancelled. */
   cancelIntro(): void;
@@ -167,6 +171,7 @@ export interface BootOptions {
   /** Releases context/name completion, warm/processing completion, settle/slow scan; immediate on skip/reduced motion. */
   onPrepare?: (phase: BootPreparePhase) => void;
   /** Final array-entry/skip gate. Boot holds its current visuals until this settles, then fades. */
+  onSkip?: () => void;
   onArrayEntry: () => void | Promise<void>;
 }
 

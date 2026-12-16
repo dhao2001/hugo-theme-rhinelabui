@@ -8,6 +8,18 @@ import { BOOT_SESSION_KEY, shouldPlayBoot } from "../shared/boot-policy";
 export class SceneManager {
   controller?: SceneController;
   quality?: SceneQualityState;
+  private visitData?: SceneOptions["visitData"];
+  private prefetchVisit() {
+    const urls = this.settings.config.visitURL;
+    if (!urls) return;
+    const bytes = async (url: string) => {
+      const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error("Visit asset unavailable");
+      return response.arrayBuffer();
+    };
+    return this.visitData ??= Promise.all([bytes(urls.lighting), bytes(urls.stock), bytes(urls.hero)])
+      .then(([lighting, stock, hero]) => ({ lighting, stock, hero })).catch(() => undefined);
+  }
   private loading?: Promise<SceneController | undefined>;
   private boot?: BootHandle;
   private releasePrepare?: () => void;
@@ -41,16 +53,18 @@ export class SceneManager {
       try {
         // `rl:` marks are cheap User Timing entries; the scene's ?rl-debug=perf overlay and DevTools traces show them.
         performance.mark("rl:scene mount");
+        const visitData = this.prefetchVisit();
         const [module, index] = await Promise.all([import(/* @vite-ignore */ this.settings.config.sceneURL) as Promise<{ default: MountScene }>, this.archive.load()]);
         if (current && !current()) return;
         performance.mark("rl:scene module + archive ready");
         const controller = await module.default(document.querySelector<HTMLElement>("#rl-scene")!, {
-          modelUrl: this.settings.config.modelURL, modelData, preparation, labelBrand: this.settings.config.brand.name,
+          visitData, modelUrl: this.settings.config.modelURL, modelData, preparation, labelBrand: this.settings.config.brand.name,
           index, dark: this.settings.dark, quality: this.settings.quality, fps: this.settings.fps,
           transmission: this.settings.transmission, antialias: this.settings.antialias, reducedMotion: this.settings.reduced,
           initialMode: this.mode, initialLayout: measureLayout(), initialSelection: this.archive.selection, awaitIntro,
         });
         if (current && !current()) { controller.dispose(); return; }
+        this.visitData = undefined;
         this.controller = controller;
         controller.on("select", selection => { if (!this.blocked && kind() === "home") this.archive.select(selection, false); });
         controller.on("activate", selection => { if (!this.blocked && kind() === "home") { this.archive.select(selection); this.onActivate(); } });
@@ -134,6 +148,7 @@ export class SceneManager {
     const revision = ++this.bootRevision;
     ++this.modeRevision;
     this.boot?.cancel();
+    this.controller?.cancelIntro();
     this.releasePrepare?.(); this.releasePrepare = undefined;
     document.documentElement.classList.add("rl-booting");
     performance.mark("rl:boot start");
@@ -171,6 +186,12 @@ export class SceneManager {
           return this.mount(true, modelData, current, phase => preparationReady[phase]);
         })();
       }
+      let skipped = this.settings.reduced;
+      let prepared: SceneController | undefined;
+      const onSkip = () => {
+        skipped = true;
+        prepared?.cancelIntro();
+      };
       let entry: Promise<void> | undefined;
       const enterArray = () => {
         if (entry) return entry;
@@ -182,8 +203,11 @@ export class SceneManager {
           if (!await this.waitUntilReady(controller) || revision !== this.bootRevision || kind() !== "home") return;
           this.reveal();
           controller.resume();
+          controller.holdIntro();
           await controller.setMode("archive", true, this.archive.selection);
-          if (revision === this.bootRevision && kind() === "home") controller.playIntro();
+          if (!current()) return;
+          prepared = controller;
+          if (skipped) controller.cancelIntro();
         })();
         return entry;
       };
@@ -191,11 +215,12 @@ export class SceneManager {
       const isDefault = brand.name === "RHINE LAB" && brand.tagline === "SYNTHESIZE INFORMATION" && brand.system === "ANALYSIS" && brand.systemMark === "OS";
       this.boot = module.default({ host: document.querySelector<HTMLElement>("#rl-boot")!, brand, operator: this.settings.config.operator,
         useLetteringArt: isDefault, reducedMotion: this.settings.reduced, logoOnly,
-        onPrepare, onArrayEntry: enterArray });
+        onPrepare, onSkip, onArrayEntry: enterArray });
       document.documentElement.classList.remove("rl-boot-pending");
       if (!logoOnly && !this.controller && !this.loading && this.settings.config.liveBackground !== "off") {
         // Fetch bytes only: importing the scene would evaluate Three and run synchronous work during the logo.
         const sceneBytes = fetch(this.settings.config.sceneURL).then(response => response.arrayBuffer()).catch(() => undefined);
+        this.prefetchVisit();
         const modelBytes = fetch(this.settings.config.modelURL).then(response => {
           if (!response.ok) throw new Error("Model unavailable");
           return response.arrayBuffer();
@@ -206,6 +231,7 @@ export class SceneManager {
       performance.mark("rl:boot done");
       if (revision === this.bootRevision) {
         await enterArray();
+        if (current() && !skipped) prepared?.playIntro();
         try { sessionStorage.setItem(BOOT_SESSION_KEY, "1"); } catch { /* Private storage is optional. */ }
       }
     } catch {
@@ -231,7 +257,7 @@ export class SceneManager {
     ++this.bootRevision;
     ++this.modeRevision;
     this.boot?.cancel(); this.boot = undefined;
-    if (document.documentElement.classList.contains("rl-booting")) this.controller?.cancelIntro();
+    this.controller?.cancelIntro();
     this.releasePrepare?.(); this.releasePrepare = undefined;
     document.documentElement.classList.remove("rl-booting", "rl-boot-pending");
   }

@@ -1,4 +1,4 @@
-import type { PageKind, AntialiasPreference, FrameRateCap, QualityPreference, TransmissionPreference } from "../shared/contract";
+import type { VisitAssets, PageKind, AntialiasPreference, FrameRateCap, QualityPreference, TransmissionPreference } from "../shared/contract";
 import { reducedMotion } from "../shared/boot-policy";
 import { ViewTransition } from "./view-transition";
 import { compactScreen } from "./device";
@@ -7,6 +7,7 @@ export const antialiasChoices: AntialiasPreference[] = ["auto", "4x", "2x", "sma
 
 export interface Config {
   archiveURL: string; searchClientURL: string; sceneURL: string; bootURL: string; modelURL: string;
+  visitURL: VisitAssets<string>;
   posterURL: { dark: string; light: string }; homeURL: string;
   theme: "dark" | "light" | "auto"; liveBackground: "home" | "all" | "off";
   boot: "session" | "always" | "off"; quality: QualityPreference; fps: FrameRateCap;

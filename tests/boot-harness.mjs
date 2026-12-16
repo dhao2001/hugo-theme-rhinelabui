@@ -94,14 +94,15 @@ export async function sceneBootFixture(page, { boot = "always", kind = "home", r
         if (state.holdMount) await state.mountGate;
         return {
           ready, waitUntilReady: () => ready,
-          select() {}, setLayout() {}, setMode: async () => true, cancelIntro() { state.events.push(["cancel-intro", performance.now()]); }, setTheme() {}, setQuality() {},
+          select() {}, setLayout() {}, setMode: async () => true, cancelIntro() { state.resolveIntro(); state.events.push(["cancel-intro", performance.now()]); }, setTheme() {}, setQuality() {},
           setFrameRateCap() {}, setTransmission() {}, setAntialias() {}, setReducedMotion() {},
           getQuality: () => ({ level: "high", scale: 1, capture: 1, fps: 60, auto: false }),
           on: () => () => {}, pause() {}, resume() { state.events.push(["resume", performance.now()]); },
-          playIntro() { state.events.push(["intro", performance.now()]); state.resolveIntro(); },
+          holdIntro() {}, playIntro() { state.events.push(["intro", performance.now()]); state.resolveIntro(); },
           dispose() { state.events.push(["dispose", performance.now()]); state.resolveDisposed(); }
         };
       };` });
+    if (path.startsWith("/visit-")) return route.fulfill({ body: Buffer.from([1]) });
     if (path === "/model.glb") return route.fulfill({ contentType: "model/gltf-binary", body: Buffer.from([1, 2, 3, 4]) });
     if (path === "/archive.json") return route.fulfill({ contentType: "application/json", body: JSON.stringify({ columns: [], records: [] }) });
     return route.abort();
@@ -138,6 +139,7 @@ export async function sceneBootFixture(page, { boot = "always", kind = "home", r
     };
     const settings = {
       config: { boot, liveBackground: "all", bootURL: "/boot.js", sceneURL: "/scene.js", modelURL: "/model.glb", archiveURL: "/archive.json",
+        visitURL: { lighting: "/visit-lighting.bin", stock: "/visit-stock.json", hero: "/visit-hero.json" },
         brand: { name: "RHINE LAB", tagline: "SYNTHESIZE INFORMATION", system: "ANALYSIS", systemMark: "OS" }, operator: "JOYCE MOORE" },
       dark: false, quality: "high", fps: "max", transmission: "auto", antialias: "auto", reduced: reducedMotion,
     };

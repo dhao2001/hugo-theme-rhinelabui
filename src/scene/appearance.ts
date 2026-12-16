@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { glassRevealGLSL, frostedTransmissionGLSL, CLEAR_ROUGHNESS } from "./glass-reveal.ts";
 import { internalOpticsFragment } from "./internal-optics.ts";
+import type { VisitStock } from "./visit-stock";
 import { themeMaterial } from "./theme-material.ts";
 
 type Surface = THREE.MeshPhysicalMaterial;
@@ -10,6 +11,7 @@ type Palette = { high: Surface; low?: Surface; fast?: Surface };
 // The array and selected file share geometry. Morph their surface properties
 // on one mesh so transparent shells never overlap during a quality change.
 export class CardAppearance {
+  stock?: VisitStock;
   private palettes = new Map<string, Palette>();
   disposeSources() {
     for (const palette of this.palettes.values()) { palette.high.dispose(); palette.low?.dispose(); }
@@ -37,10 +39,14 @@ export class CardAppearance {
       const name = mesh.userData.surface as string;
       const palette = this.palettes.get(name);
       if (!palette) {
+        this.stock?.print(mesh.material as THREE.MeshBasicMaterial);
         mesh.userData.themeAmount = themeMaterial(mesh.material as THREE.Material, "Printed_Canvas");
         continue;
       }
       const mat = palette.high.clone();
+      // A second face would be included in Three's opaque transmission
+      // capture, hiding the reels behind the back of the lid.
+      if (this.stock && name === "Frosted_Polymer") mat.side = THREE.FrontSide;
       const amount = { value: 0 };
       const clarity = { value: 0 };
       mesh.material = mat;
@@ -89,9 +95,11 @@ export class CardAppearance {
             "#include <color_fragment>\nfloat coverage = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\nif (archiveQuality <= coverage) discard;",
           );
         }
+        if (palette.low && this.stock)
+          this.stock.hero.shellMaterial(shader, name, this.stock.mould);
       };
       mat.customProgramCacheKey = () =>
-        `archive-surface-clarity-${name}-${Boolean(palette.low)}`;
+        `archive-surface-clarity-${Boolean(this.stock)}-${name}-${Boolean(palette.low)}`;
       mesh.userData.subduedIndex = { value: 0 };
       mesh.userData.themeAmount = themeMaterial(mat, name, false, mesh.userData.subduedIndex);
     }
@@ -142,7 +150,7 @@ export class CardAppearance {
     });
   }
 
-  apply(group: THREE.Group, value: number) {
+  apply(group: THREE.Group, value: number, inRack = value < 1) {
     for (const child of group.children) {
       const mesh = child as THREE.Mesh;
       const palette = this.palettes.get(mesh.userData.surface);
@@ -156,6 +164,10 @@ export class CardAppearance {
       const low = this.fast ? palette.fast : palette.low;
       if (!low) continue;
       const mat = mesh.material as Surface;
+      if (this.stock && Boolean(mat.defines?.RHINE_RACK) !== inRack) {
+        mat.defines = { ...mat.defines, RHINE_RACK: inRack };
+        mat.needsUpdate = true;
+      }
       mat.color.copy(low.color).lerp(high.color, value);
       if (
         mat.attenuationColor &&

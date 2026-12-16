@@ -2,21 +2,19 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { openPage, startFixture, waitLive } from "./harness.mjs";
 
+import { exposeScene } from "./film-harness.mjs";
+
 let fixture;
 before(async () => { fixture = await startFixture(); });
 after(() => fixture?.close());
 
 for (const [quality, filtering] of [["low", 4], ["medium", 8], ["high", 16]]) {
-  test(`${quality} standard shells share warmed programs and correctly filtered labels in both themes`, async t => {
+  test(`${quality} Film shells share warmed programs and correctly filtered labels in both themes`, async t => {
     const { context, page, errors } = await openPage(fixture.browser, { quality, viewport: { width: 480, height: 300 } });
     t.after(() => context.close());
     const requests = [];
     page.on("request", request => requests.push(new URL(request.url()).pathname));
-    await page.route(/\/scene\.[^/?]+\.js$/, route => route.fulfill({
-      contentType: "text/javascript",
-      body: `import mount from ${JSON.stringify(route.request().url() + "?original")};
-        export default async (...args) => window.scene = await mount(...args);`,
-    }));
+    await exposeScene(page);
     await page.goto(fixture.server.origin + "/?rl-debug=perf");
     await waitLive(page);
     const result = await page.evaluate(async () => {
@@ -28,7 +26,9 @@ for (const [quality, filtering] of [["low", 4], ["medium", 8], ["high", 16]]) {
       });
       const dark = await window.__rlScene.capture({ dark: true });
       return {
-        labels, maximum: scene.renderer.capabilities.getMaxAnisotropy(),
+        labels, stock: !!scene.visit?.stock?.hero, batches: scene.instances.map(mesh => ({
+          instanced: mesh.isInstancedMesh, faces: mesh.geometry.index.count / 3, cells: mesh.count,
+        })), maximum: scene.renderer.capabilities.getMaxAnisotropy(),
         programs: [light.programsBefore, light.programsAfter, dark.programsBefore, dark.programsAfter],
         glError: scene.renderer.getContext().getError(),
       };
@@ -39,7 +39,15 @@ for (const [quality, filtering] of [["low", 4], ["medium", 8], ["high", 16]]) {
     assert.equal(new Set(result.programs).size, 1);
     assert.equal(result.glError, 0);
     assert.equal(requests.filter(path => path.endsWith(".glb")).length, 1);
-    assert.ok(!requests.some(path => /\/visit\/|visit-rotors|\.bin$/.test(path)));
+    assert.equal(result.stock, true);
+    assert.equal(result.batches.length, 1);
+    const [batch] = result.batches;
+    assert.ok(batch.instanced && batch.faces === 433 && batch.cells > 0, JSON.stringify(batch));
+    assert.deepEqual(requests.filter(path => path.includes("/visit/")).sort().map(path =>
+      path.replace(/\.[a-f0-9]{64}\./, ".")), [
+      "/rhine/visit/visit-hero.json", "/rhine/visit/visit-lighting.bin", "/rhine/visit/visit-stock.json",
+    ]);
+    assert.ok(!requests.some(path => /visit-(rotors|daylight)/.test(path)));
     assert.deepEqual(errors, []);
   });
 }

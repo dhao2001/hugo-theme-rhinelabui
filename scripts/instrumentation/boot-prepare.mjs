@@ -89,7 +89,7 @@ export function instrumentScene(text, intro) {
   text = applyEdits(text, edits);
   if (intro) {
     insert('time = 60, distant = false', 'time = 60, distant = false, cinematic = false');
-    insert('try { this.update(time); }', 'try { this.update(time, cinematic ? { reveal: ease(Math.max(0, time - 21.9) / .86), lift: extraction(time), zoom: 0, time } : undefined); }');
+    insert('try { this.update(time); }', 'try { this.update(time, cinematic ? { frame: Math.min(792, 673 + Math.max(0, time - 21.9) * 25) } : undefined); }');
   }
   return text;
 }

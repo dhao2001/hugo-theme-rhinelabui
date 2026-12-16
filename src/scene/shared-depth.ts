@@ -16,6 +16,11 @@ export class SharedDepthAO extends SSAOPass {
   constructor(scene: THREE.Scene, camera: THREE.Camera, width: number, height: number, kernel = 32) {
     super(scene, camera, width, height, kernel);
     // PR #15: fullscreen AO targets never use a depth attachment.
+    // SSAO multiplies the beauty buffer. Its neutral input is white, so
+    // reducing opacity must interpolate towards one instead of black.
+    this.copyMaterial.fragmentShader = this.copyMaterial.fragmentShader.replace(
+      "opacity * texel", "mix(vec4(1.), texel, opacity)",
+    );
     this.ssaoRenderTarget.depthBuffer = false;
     this.blurRenderTarget.depthBuffer = false;
     this.packed = this.normalRenderTarget.texture.clone();
@@ -78,7 +83,7 @@ export class SharedDepthBokeh extends BokehPass {
   render(renderer: THREE.WebGLRenderer, write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget, delta: number, mask: boolean) {
     const ao = this.source(), uniforms = this.uniforms as Record<string, {value: any}>;
     // Lower resolution AO must retain the original full resolution depth pass.
-    if (!ao.enabled || ao.width !== this.width || ao.height !== this.height) {
+    if (!ao.enabled || !ao.normalRenderTarget.textures[1] || ao.width !== this.width || ao.height !== this.height) {
       return super.render(renderer, write, read, delta, mask);
     }
     const originalDepth = uniforms.tDepth.value;

@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { launch } from "./harness.mjs";
-import { bootFixture, BOOT_TIMING, BOOT_FRAMES } from "./boot-harness.mjs";
+import { bootFixture, pauseBootClock, BOOT_TIMING, BOOT_FRAMES } from "./boot-harness.mjs";
 
 const milliseconds = frame => frame * 1000 / BOOT_TIMING.fps;
 
@@ -175,7 +175,7 @@ test("artwork and custom text retain three bullets in fixed slots and a centered
 
 test("normal entry holds the final frame until ready, then fades; cancel never reveals", async () => {
   const page = await browser.newPage();
-  await page.clock.install();
+  await pauseBootClock(page);
   await bootFixture(page, { manual: false });
   await page.clock.runFor(milliseconds(BOOT_FRAMES.arrayEntry) - 20);
   assert.equal(await page.evaluate(() => window.bootState.entries), 0);

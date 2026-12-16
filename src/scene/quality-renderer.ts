@@ -55,11 +55,12 @@ export function resizeQuality(
   renderer.getSize(rendererSize);
   const ratioChanged = renderer.getPixelRatio() !== dimensions.ratio;
   const sizeChanged = rendererSize.x !== width || rendererSize.y !== height;
-  if (ratioChanged) renderer.setPixelRatio(dimensions.ratio);
-  if (sizeChanged) renderer.setSize(width, height);
   if (ratioChanged || sizeChanged) {
-    composer.setPixelRatio(dimensions.ratio);
-    composer.setSize(width, height);
+    // setPixelRatio internally calls setSize, clearing the canvas at the old
+    // dimensions first. Commit both values together and retain the CSS box.
+    renderer.setDrawingBufferSize(width, height, dimensions.ratio);
+    if (ratioChanged) composer.setPixelRatio(dimensions.ratio);
+    if (sizeChanged) composer.setSize(width, height);
   }
   renderer.transmissionResolutionScale = quality.transmission;
   host.dataset.renderQuality = JSON.stringify({

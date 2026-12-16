@@ -1,3 +1,12 @@
+html[data-rl-kind="home"].rl-live #rl-scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to bottom,
+    rgba(var(--rl-paper-rgb),.65), rgba(var(--rl-paper-rgb),.18) 12%, transparent 26%,
+    transparent 72%, rgba(var(--rl-paper-rgb),.2) 89%, rgba(var(--rl-paper-rgb),.72));
+}
 .rl-home{position:relative;min-height:calc(100svh - 1px)}
 /* Keep the poster uncovered while the preferred card view is preparing. */
 .rl-scene-pending:not(.rl-listview) :is(.rl-home,.rl-fallback){display:none}

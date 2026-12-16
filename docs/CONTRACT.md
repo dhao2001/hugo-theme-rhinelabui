@@ -11,7 +11,7 @@
 | boot | `src/boot/**`；`assets/rhine/css/boot.css` |
 | scene | `src/scene/**` |
 | content | `exampleSite/content/**`、`exampleSite/static/**` |
-| 集成（main） | `src/shared/`、`scripts/`、`tests/`、`docs/`、根配置、`exampleSite/hugo.toml`、`static/rhine/` |
+| 集成（main） | `src/shared/`、`scripts/`、`tests/`、`docs/`、根配置、`exampleSite/hugo.toml`、`static/rhine/`、`assets/rhine/visit/` |
 
 `assets/rhine/js/*.js` 由 `npm run build` 生成并提交入库，勿手改。
 
@@ -20,7 +20,7 @@
 - **esbuild 入口**：`src/shell/index.ts → shell.js`、`src/scene/index.ts → scene.js`、`src/boot/index.ts → boot.js`。三者打包为独立 ESM 以支持懒加载，跨 bundle 仅从 `src/shared/contract.ts` 导入类型；首屏 preflight 与 shell 共享无依赖的 `src/shared/boot-policy.ts`。
 - **加载方式**：模板经 `<script type="module">` 加载 `shell.js`；`scene.js` 与 `boot.js` 由 shell 通过 `import(url)` 懒加载，默认导出分别符合 `MountScene`、`RunBoot`。
 - **首屏 preflight**：`src/shell/preflight.ts` 与 shell 共用 `src/shared/boot-policy.ts` 的开场判定与 storage key，打包为极小 IIFE `preflight.js` 内联在 head 的 `rl-config` 之后执行。将播放开场的主页在首帧添加 `.rl-boot-pending`，由 boot DOM 接管或取消/失败时清理；`Settings.reduced` 复用同一动态效果判定。
-- **静态资源与 URL**：所有 JS / CSS 经 `resources.Get | fingerprint`（生产环境追加 `minify`），站内 URL 经 `relURL` / `.RelPermalink` 生成以支持子路径部署。3D 资源为 `static/rhine/models/archive-cassette.glb`；默认使用系统字体，不内置 webfont、音频或 Service Worker。
+- **静态资源与 URL**：所有 JS / CSS 与 `assets/rhine/visit/{visit-lighting.bin,visit-stock.json,visit-hero.json}` 均经 `resources.Get | fingerprint`（JS/CSS 生产环境追加 `minify`），站内 URL 经 `relURL` / `.RelPermalink` 生成以支持子路径部署。3D 基础模型为 `static/rhine/models/archive-cassette.glb`，Film 轻量阵列与外壳数据为上述三份 `assets/rhine/visit/` 文件（不引入重双环 `visit-rotors.bin`）；默认使用系统字体，不内置 webfont、音频或 Service Worker。
 
 ## 3. 数据：Hugo 输出与原生搜索
 
@@ -61,7 +61,8 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 `rl-config`（由 `rhine/config.html` 输出）：
 
 ```json
-{ "archiveURL": "/archive.json", "searchClientURL": "/_search/client.<hash>.js",
+{ "visitURL": {"lighting": "/rhine/visit/visit-lighting.<hash>.bin", "stock": "…", "hero": "…"},
+  "archiveURL": "/archive.json", "searchClientURL": "/_search/client.<hash>.js",
   "sceneURL": "/rhine/js/scene.<hash>.js", "bootURL": "/rhine/js/boot.<hash>.js",
   "modelURL": "/rhine/models/archive-cassette.glb",
   "posterURL": {"dark": "…", "light": "…"},
@@ -120,8 +121,8 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 - `boot="session"` 时在会话首次访问主页且未启用减少动效时播放；boot 运行期间接管 `Esc` / `Enter` 与跳过按钮；仅默认品牌启用 `useLetteringArt=true`。
 - `BootOptions.onPrepare(phase)` 按 `boot-timing.ts` 的 `BOOT_PREPARE_FRAMES` 依次触发 `context`（姓名完成）、`warm`（三点出齐后静止段）、`settle`（扫描低变化段）；跳过或减少动效时同步依次释放。
 - 精简效果下 shell 传 `BootOptions.logoOnly = true`，跳过 scene / 模型预取与挂载；boot 播完 `BOOT_TIMING.logoFrames` 后直接调用 `onArrayEntry` 淡出（不触发 `onPrepare`）。
-- shell 先启动 boot DOM，`context` 前仅做 scene 源码、模型 bytes 与 archive 的网络预取，延后模块解析与 WebGL 初始化以保障 logo 阶段流畅；`context` 后挂载场景，通过 `SceneOptions.modelData` 与 `SceneOptions.preparation(phase)` 移交数据与节点等待（无开场时立即挂载）。
-- `BootOptions.onArrayEntry` 是正常进入、跳过与减少动效的统一最终门禁，可返回 Promise；shell 在其中 `await waitUntilReady()` 后调用 `playIntro()`，boot 保持画面至 Promise 完成后淡出。导航或重播调用 `cancel()` 与 `controller.cancelIntro()` 立即清理开场保持态、resolve `done` 并释放节点等待。无开场、会话已播及文章 live background 同样等待门禁通过并提交目标首帧后添加 `.rl-live` 并 resume。
+- shell 先启动 boot DOM，`context` 前仅做 scene 源码、模型 bytes、Visit 轻量光学资产与 archive 的网络预取，延后模块解析与 WebGL 初始化以保障 logo 阶段流畅；`context` 后挂载场景，通过 `SceneOptions.modelData`、`SceneOptions.visitData`（`VisitAssets<ArrayBuffer>`）与 `SceneOptions.preparation(phase)` 移交数据与节点等待（无开场时立即挂载）。
+- `BootOptions.onArrayEntry` 是正常进入、跳过与减少动效的统一最终门禁，可返回 Promise；shell 在其中 `await waitUntilReady()` 后调用 `holdIntro()` 停在开场首帧并落位 `archive`，待 boot 淡出完成且未跳过（`BootOptions.onSkip`）时再调用 `playIntro()` 播放 `F673 → F792`（25 fps，约 4.76 s）的大寻道动画并无缝收敛至首页预览态（`detail=0`、`lift=0.4`）。跳过、导航或重播调用 `cancel()` 与 `controller.cancelIntro()` 立即清理开场保持态、resolve `done` 并释放节点等待。无开场、会话已播及文章 live background 同样等待门禁通过并提交目标首帧后添加 `.rl-live` 并 resume。
 
 ### scene 准备
 

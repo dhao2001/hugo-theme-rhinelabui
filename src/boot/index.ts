@@ -84,7 +84,9 @@ const runBoot: RunBoot = (options) => {
   }
 
   function skip() {
-    if (finished || skipRequestedAt !== undefined || fadeStarted !== undefined) return;
+    if (finished || skipRequestedAt !== undefined) return;
+    options.onSkip?.();
+    if (fadeStarted !== undefined) return;
     skipRequestedAt = performance.now();
     prepare("context");
     prepare("warm");
