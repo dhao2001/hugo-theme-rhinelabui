@@ -34,6 +34,9 @@ test("parent opens without moving or navigating, open parent and descendants jum
   await roots.nth(1).click();
   await page.waitForURL("**/#second");
   await roots.nth(2).click();
+  assert.ok(page.url().endsWith("#second"));
+  assert.equal(await page.locator(".rl-toc-panel:visible").count(), 0);
+  await roots.nth(2).click();
   await page.waitForURL("**/#leaf");
 });
 
@@ -41,6 +44,10 @@ test("keyboard scrolls an overflowing strip and a first leaf has no empty panel"
   const { page, base } = await fixture(t);
   await page.goto(base + "posts/tabs/");
   const first = page.locator(".rl-toc-strip a").first();
+  const strip = page.locator(".rl-toc-strip[data-overflow-right]");
+  await strip.waitFor();
+  assert.equal(await strip.evaluate(e => e.dispatchEvent(new WheelEvent("wheel", { deltaY: 50, cancelable: true }))), false);
+  await page.locator(".rl-toc-strip[data-overflow-left]").waitFor();
   await first.focus();
   const y = await page.evaluate(() => scrollY);
   await first.press("End");
@@ -49,6 +56,7 @@ test("keyboard scrolls an overflowing strip and a first leaf has no empty panel"
   assert.equal(await page.evaluate(() => scrollY), y);
   await page.goto(base + "posts/leaf/");
   await page.locator(".rl-toc-strip").waitFor();
+  assert.equal(await page.locator(".rl-toc-strip").evaluate(e => e.dispatchEvent(new WheelEvent("wheel", { deltaY: 50, cancelable: true }))), true);
   assert.equal(await page.locator(".rl-toc-panel:visible").count(), 0);
   assert.equal(await page.evaluate(() => scrollY), 0);
 });

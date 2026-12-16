@@ -145,16 +145,64 @@ function bindToc(reader: HTMLElement, signal: AbortSignal) {
   const strip = reader.querySelector<HTMLElement>(".rl-toc-strip");
   if (!strip) return;
   const roots = [...strip.querySelectorAll<HTMLAnchorElement>("a")];
+  if (!roots.length) return;
+  let active = roots.find(link => link.hasAttribute("data-active")) ?? roots[0];
+  active.setAttribute("data-active", "");
+  const indicator = document.createElement("li");
+  indicator.className = "rl-toc-indicator";
+  indicator.setAttribute("aria-hidden", "true");
+  strip.append(indicator);
+
+  const edges = () => {
+    strip.toggleAttribute("data-overflow-left", strip.scrollLeft > 1);
+    strip.toggleAttribute("data-overflow-right", strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1);
+  };
+  const align = () => {
+    edges();
+    indicator.style.transform = `translateX(${active.offsetLeft}px) scaleX(${active.offsetWidth})`;
+  };
+  const reveal = (link: Element) => {
+    const bounds = strip.getBoundingClientRect();
+    const box = link.getBoundingClientRect();
+    strip.scrollLeft += box.left < bounds.left + 16 || box.width > bounds.width - 32 ? box.left - bounds.left - 16 :
+      Math.max(0, box.right - bounds.right + 16);
+  };
+  const observer = new ResizeObserver(align);
+  for (const element of [strip, ...roots]) observer.observe(element);
+  signal.addEventListener("abort", () => { observer.disconnect(); indicator.remove(); }, { once: true });
+  align();
+  strip.addEventListener("scroll", edges, { signal });
+  strip.addEventListener("wheel", event => {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey ||
+        Math.abs(event.deltaY) <= Math.abs(event.deltaX) || strip.scrollWidth <= strip.clientWidth + 1) return;
+    event.preventDefault();
+    strip.scrollLeft += event.deltaY;
+  }, { passive: false, signal });
   strip.addEventListener("click", event => {
     if (event.defaultPrevented || event.button || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
     const target = (event.target as Element).closest("a");
-    if (target?.getAttribute("aria-expanded") !== "false") return;
+    if (!target || target === active) return;
+    const nav = strip.parentElement!;
+    const height = nav.offsetHeight;
+    active.removeAttribute("data-active");
+    active = target;
+    active.setAttribute("data-active", "");
+    align();
+    reveal(active);
     event.preventDefault();
     for (const root of roots) {
       const id = root.getAttribute("aria-controls");
       if (!id) continue;
       root.setAttribute("aria-expanded", String(root === target));
       document.getElementById(id)!.hidden = root !== target;
+    }
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches && document.documentElement.dataset.rlMotion !== "reduced") {
+      const timing = { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" };
+      nav.getAnimations().forEach(animation => animation.cancel());
+      nav.animate([{ height: height + "px" }, { height: nav.offsetHeight + "px" }], timing);
+      nav.querySelector(".rl-toc-panel:not([hidden])")?.animate([
+        { opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" },
+      ], timing);
     }
   }, { signal });
   strip.addEventListener("keydown", event => {
@@ -165,12 +213,7 @@ function bindToc(reader: HTMLElement, signal: AbortSignal) {
     event.preventDefault();
     roots[(next + roots.length) % roots.length].focus({ preventScroll: true });
   }, { signal });
-  strip.addEventListener("focusin", event => {
-    const bounds = strip.getBoundingClientRect();
-    const box = (event.target as Element).getBoundingClientRect();
-    strip.scrollLeft += box.left < bounds.left || box.width > bounds.width ? box.left - bounds.left :
-      Math.max(0, box.right - bounds.right);
-  }, { signal });
+  strip.addEventListener("focusin", event => reveal(event.target as Element), { signal });
 }
 
 // First heading below the reading line. Only probe O(log n) boxes per scroll frame.
