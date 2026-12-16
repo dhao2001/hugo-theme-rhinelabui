@@ -305,3 +305,23 @@ test("no boot, reduced-motion entry, and direct nonhome navigation mount without
     } finally { await page.close(); }
   }
 });
+
+test("leaving boot after mount releases the intro hold before ambient navigation", async () => {
+  const page = await clockPage();
+  try {
+    await sceneBootFixture(page);
+    await page.clock.runFor(prepareMilliseconds.context + 60);
+    await page.evaluate(() => window.sceneState.mounted);
+    const names = await page.evaluate(async () => {
+      const { manager, started, events } = window.sceneState;
+      if (!manager.controller) throw new Error("scene not yet mounted");
+      manager.cancelBoot();
+      document.querySelector("#rl-swap").dataset.rlKind = "page";
+      await Promise.all([started, manager.navigate()]);
+      return events.map(([name]) => name);
+    });
+    assert.ok(names.includes("cancel-intro"));
+    assert.ok(names.indexOf("resume") > names.indexOf("cancel-intro"));
+    assert.ok(!names.includes("intro"));
+  } finally { await page.close(); }
+});

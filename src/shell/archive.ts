@@ -33,6 +33,7 @@ export class Archive {
       if (!response.ok) throw new Error("Archive unavailable");
       this.index = await response.json() as ArchiveIndex;
       this.migrateSaved();
+      this.syncArticle();
       this.render(); return this.index;
     }).catch(error => {
       this.loading = undefined;
@@ -61,7 +62,7 @@ export class Archive {
   }
   syncArticle() {
     const article = document.querySelector<HTMLElement>("article[data-rl-column][data-rl-row]");
-    if (article) this.select({ column: Number(article.dataset.rlColumn), row: Number(article.dataset.rlRow) });
+    if (article) this.select({ column: Number(article.dataset.rlColumn), row: Number(article.dataset.rlRow) }, false);
   }
   private migrateSaved() {
     if (!this.index) return;

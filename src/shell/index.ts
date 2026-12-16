@@ -10,7 +10,7 @@ import { Archive } from "./archive";
 import { SceneManager } from "./scene";
 import { Modals } from "./modals";
 import { Reader } from "./reader";
-import { Scrollbar, currentScrollElement } from "./scrollbar";
+import { Scrollbar } from "./scrollbar";
 import { PageLifecycle } from "./lifecycle";
 import { resources } from "./resources";
 import { overlays } from "./overlays";
@@ -68,7 +68,7 @@ if (configNode?.textContent) {
       if (scene.blocked || kind() !== "home") return;
       const record = archive.current;
       if (!record) return;
-      void scene.controller?.setMode("detail");
+      // Only an arrived route owns the scene, even if this request stalls or is cancelled.
       void router.navigate(record.url);
     };
     scene.onActivate = open;
@@ -76,7 +76,7 @@ if (configNode?.textContent) {
     modals.onReplay = () => { if (kind() === "home") void scene.start(true); };
     settings.onChange = () => { scene.updateSettings(); modals.updateSettings(); archive.render(); };
     const arrived = () => {
-      settings.applyView(); archive.render(); archive.syncArticle();
+      settings.applyView(); archive.render();
       void scene.start();
     };
     document.addEventListener("rl:navigate", arrived);
@@ -118,7 +118,7 @@ if (configNode?.textContent) {
         void router.navigate(parent?.href ?? config.homeURL); return;
       }
       if (kind() !== "home") return;
-      const cardView = !settings.listView && currentScrollElement() === document.scrollingElement;
+      const cardView = !settings.listView && html.matches(".rl-live,.rl-lite");
       if (cardView && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
         if (target.closest("a,button") && !target.closest(".rl-archive-controls")) return;
         event.preventDefault();
@@ -143,12 +143,12 @@ if (configNode?.textContent) {
       };
       tick(); setInterval(tick, 1000);
     }
-    void archive.load().then(() => { archive.syncArticle(); archive.render(); }).catch(() => {});
+    void archive.load().catch(() => {});
     document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: kind() } }));
   } catch (error) {
     headerObserver?.disconnect();
     // Keep server-rendered navigation and archive links usable if initialization fails.
-    document.documentElement.classList.remove("js", "rl-scrollbar", "rl-booting", "rl-boot-pending", "rl-modal-open");
+    document.documentElement.classList.remove("js", "rl-scrollbar", "rl-booting", "rl-boot-pending", "rl-scene-pending", "rl-modal-open");
     document.documentElement.classList.add("no-js");
     console.error("Rhine shell could not start", error);
   }

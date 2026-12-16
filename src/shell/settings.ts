@@ -1,6 +1,7 @@
 import type { AntialiasPreference, FrameRateCap, QualityPreference, TransmissionPreference } from "../shared/contract";
 import { reducedMotion } from "../shared/boot-policy";
 import { ViewTransition } from "./view-transition";
+import { compactScreen } from "./device";
 
 export interface Config {
   archiveURL: string; searchClientURL: string; sceneURL: string; bootURL: string; modelURL: string;
@@ -30,7 +31,7 @@ export class Settings {
   readonly values: Preferences = stored("rl-settings", {});
   readonly motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
   readonly colorQuery = matchMedia("(prefers-color-scheme: dark)");
-  readonly compact = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+  readonly compact = compactScreen();
   private resolvedTheme?: "dark" | "light";
   private viewTransition = new ViewTransition();
   onChange = () => {};

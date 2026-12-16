@@ -108,10 +108,10 @@ export interface SceneController {
   readonly ready: Promise<void>;
   /** Requires a compiled/warmed baseline; optional remaining preparation may hold this final gate up to 2000 ms. */
   waitUntilReady(): Promise<void>;
-  /** Programmatic selection (keyboard, HUD buttons, PJAX arrival). Animated unless immediate. */
+  /** Programmatic selection (keyboard, HUD buttons). Animated unless immediate. */
   select(selection: SceneSelection, immediate?: boolean): void;
-  /** Resolves when the camera/card transition has settled. */
-  setMode(mode: SceneMode, immediate?: boolean): Promise<void>;
+  /** Apply route mode and selection together. True on settlement, false if superseded or disposed. */
+  setMode(mode: SceneMode, immediate?: boolean, selection?: SceneSelection): Promise<boolean>;
   setTheme(dark: boolean, immediate?: boolean): void;
   setQuality(level: QualityPreference): void;
   setFrameRateCap(cap: FrameRateCap): void;
@@ -124,6 +124,8 @@ export interface SceneController {
   resume(): void;
   /** Starts the array reveal; requests received during preparation are queued behind the readiness gate. */
   playIntro(): void;
+  /** Release the intro hold and stop any running reveal when boot is cancelled. */
+  cancelIntro(): void;
   /** Viewport-space rect (CSS px) of the selected card, or null. Used to place callouts. */
   selectedCardRect(): DOMRect | null;
   on<K extends keyof SceneEvents>(event: K, handler: SceneEvents[K]): () => void;
