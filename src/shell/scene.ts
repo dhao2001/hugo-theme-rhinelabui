@@ -139,6 +139,23 @@ export class SceneManager {
     if (kind() !== "home" && this.settings.config.liveBackground !== "all") controller.pause();
   }
   private appliedReduced?: boolean;
+  private get skipSeek() {
+    return this.settings.reduced || this.settings.lite || this.settings.listView;
+  }
+  private hudFade?: AbortController;
+  private revealHUD = (animate: boolean) => {
+    document.documentElement.classList.remove("rl-intro-seeking");
+    if (!animate || this.skipSeek || this.settings.motionQuery.matches) return;
+    const fade = this.hudFade = new AbortController();
+    const animations = Array.from(document.querySelectorAll(".rl-archive-hud,.rl-list-toggle"), element =>
+      element.animate({ opacity: [0, 1], translate: ["0 6px", "0 0"] },
+        { duration: 700, easing: "cubic-bezier(.22,1,.36,1)" }));
+    fade.signal.addEventListener("abort", () => animations.forEach(animation => animation.cancel()), { once: true });
+    for (const event of ["keydown", "pointerdown", "click", "wheel"]) {
+      window.addEventListener(event, () => fade.abort(), { capture: true, passive: true, signal: fade.signal });
+    }
+    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => fade.abort());
+  };
   private updateMotion() {
     if (this.controller && this.appliedReduced !== this.settings.reduced) {
       this.appliedReduced = this.settings.reduced;
@@ -150,6 +167,10 @@ export class SceneManager {
     this.controller?.setTheme(this.settings.dark, immediate || !!this.boot);
   }
   updateSettings() {
+    if (this.skipSeek) {
+      if (document.documentElement.classList.contains("rl-intro-seeking")) this.controller?.cancelIntro();
+      this.hudFade?.abort();
+    }
     this.updateMotion();
     this.controller?.setQuality(this.settings.quality);
     this.controller?.setFrameRateCap(this.settings.fps);
@@ -163,6 +184,7 @@ export class SceneManager {
     this.archive.resetHover();
     const revision = ++this.bootRevision;
     ++this.modeRevision;
+    this.hudFade?.abort();
     this.boot?.cancel();
     this.controller?.cancelIntro();
     this.releasePrepare?.(); this.releasePrepare = undefined;
@@ -219,7 +241,9 @@ export class SceneManager {
           if (!await this.waitUntilReady(controller) || revision !== this.bootRevision || kind() !== "home") return;
           this.reveal();
           controller.resume();
-          controller.holdIntro();
+          skipped ||= this.skipSeek;
+          if (!skipped) document.documentElement.classList.add("rl-intro-seeking");
+          controller.holdIntro(skipped ? undefined : this.revealHUD);
           await controller.setMode("archive", true, this.archive.selection);
           if (!current()) return;
           prepared = controller;
@@ -247,17 +271,14 @@ export class SceneManager {
       performance.mark("rl:boot done");
       if (revision === this.bootRevision) {
         await enterArray();
-        if (current() && !skipped) prepared?.playIntro();
+        if (current() && !skipped && document.documentElement.classList.contains("rl-intro-seeking")) prepared?.playIntro();
         try { sessionStorage.setItem(BOOT_SESSION_KEY, "1"); } catch { /* Private storage is optional. */ }
       }
     } catch {
       if (revision !== this.bootRevision || kind() !== "home") return;
       document.documentElement.classList.remove("rl-boot-pending");
-      const controller = await this.mount(true, undefined, () => revision === this.bootRevision && kind() === "home");
-      if (controller && await this.waitUntilReady(controller) && revision === this.bootRevision && kind() === "home") {
-        this.reveal();
-        controller.playIntro();
-      }
+      // A failed boot falls through to normal navigation without a cinematic handoff.
+      this.controller?.cancelIntro();
     }
     finally {
       releasePrepare?.();
@@ -270,6 +291,7 @@ export class SceneManager {
     }
   }
   cancelBoot() {
+    this.hudFade?.abort();
     ++this.bootRevision;
     ++this.modeRevision;
     this.boot?.cancel(); this.boot = undefined;

@@ -55,7 +55,7 @@ import {
 
 import { filmField, filmLens, filmLift } from "./film-motion";
 
-const firstFrame = 673, previewFrame = 792, filmFPS = 25;
+const firstFrame = 673, hudFrame = 762, previewFrame = 792, filmFPS = 25;
 const detailRotation = -.12;
 const calibrationShots = [730, 750, 784] as const;
 
@@ -122,6 +122,7 @@ class ArchiveScene implements SceneController {
   private pendingDrawTimer = 0;
   private lastSubmittedFrame = 0;
   private introStart: number | null = null;
+  private introReveal?: (animate: boolean) => void;
   private awaitingIntro = false;
   private calibrating = false;
   private introRequested = false;
@@ -265,6 +266,7 @@ class ArchiveScene implements SceneController {
     this.setMotion(reduced ? reducedMotion() : fullMotion());
     if (reduced && this.introStart !== null) {
       this.introStart = null;
+      this.releaseIntroHUD();
       this.reveal = this.targetReveal;
     }
     if (reduced && this.loaded) {
@@ -305,20 +307,27 @@ class ArchiveScene implements SceneController {
     this.refresh.reset(this.lastSubmittedFrame);
     this.raf = requestAnimationFrame(this.frame);
   }
+  private releaseIntroHUD(animate = false) {
+    const reveal = this.introReveal;
+    this.introReveal = undefined;
+    reveal?.(animate);
+  }
   cancelIntro() {
     const playing = this.introStart !== null || this.awaitingIntro;
     this.introRequested = false;
     this.introStart = null;
     this.awaitingIntro = false;
+    this.releaseIntroHUD();
     if (this.initialized && !this.calibrating) this.renderer.domElement.style.opacity = "1";
     if (playing && this.mode === "archive") {
       this.lastInteraction = performance.now() / 1000;
       this.drawImmediately();
     }
   }
-  holdIntro() {
+  holdIntro(onReveal?: (animate: boolean) => void) {
     this.cancelPointer();
     this.awaitingIntro = true;
+    this.introReveal = onReveal;
   }
   playIntro() {
     if (this.disposed || this.mode !== "archive") return;
@@ -331,7 +340,10 @@ class ArchiveScene implements SceneController {
     this.pointer.set(0, 0);
     this.introStart = this.motion.selectionTransition ? performance.now() / 1000 : null;
     this.perf?.mark("intro start");
-    if (this.introStart === null) this.drawImmediately();
+    if (this.introStart === null) {
+      this.releaseIntroHUD();
+      this.drawImmediately();
+    }
     this.resume();
   }
   async waitUntilReady() {
@@ -566,6 +578,7 @@ class ArchiveScene implements SceneController {
       // Even a late RAF commits the exact interactive endpoint before release.
       cinematic = { frame: Math.min(frame, previewFrame) };
       this.lastInteraction = time;
+      if (frame >= hudFrame && this.introReveal) this.releaseIntroHUD(frame < previewFrame);
       if (frame >= previewFrame) this.introStart = null;
     }
     if (this.snapPending) {
@@ -621,6 +634,7 @@ class ArchiveScene implements SceneController {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.releaseIntroHUD();
     this.pause();
     this.perf?.dispose();
     this.gpu?.dispose();
@@ -937,14 +951,13 @@ class ArchiveScene implements SceneController {
     await yieldPreparation();
     performance.mark("rl:setup bindings start");
     this.bindPointer();
-    const skipIntro = (event: KeyboardEvent | PointerEvent) => {
-      if (this.introStart === null || (event instanceof KeyboardEvent && event.key !== "Escape")) return;
-      this.cancelIntro();
-      event.preventDefault();
-      event.stopImmediatePropagation();
+    // Capture before picking or shell shortcuts so the same input can browse the archive.
+    const skipIntro = () => {
+      if (this.introStart !== null) this.cancelIntro();
     };
-    window.addEventListener("keydown", skipIntro, { capture: true, signal: this.inputEvents.signal });
-    canvas.addEventListener("pointerdown", skipIntro, { capture: true, signal: this.inputEvents.signal });
+    for (const event of ["keydown", "pointerdown", "click", "wheel"]) {
+      window.addEventListener(event, skipIntro, { capture: true, passive: true, signal: this.inputEvents.signal });
+    }
     this.observer = new ResizeObserver(entries => {
       const { width, height } = entries[0].contentRect;
       const w = Math.max(1, Math.round(width)), h = Math.max(1, Math.round(height));
@@ -980,6 +993,7 @@ class ArchiveScene implements SceneController {
           this.commitFrameSettings();
           this.introStart = null;
           this.awaitingIntro = false;
+          this.releaseIntroHUD();
           this.looping = true;
           this.targetReveal = 1;
           this.reveal = 1;

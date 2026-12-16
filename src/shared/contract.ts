@@ -144,8 +144,9 @@ export interface SceneController {
   /** Stops the RAF loop; the last frame stays on the canvas. resume() restarts it. */
   pause(): void;
   resume(): void;
+  /** Hold F673. Release the HUD once at the seek tail (animate) or on interruption (immediate). */
+  holdIntro(onReveal?: (animate: boolean) => void): void;
   /** Starts the array reveal; requests received during preparation are queued behind the readiness gate. */
-  holdIntro(): void;
   playIntro(): void;
   /** Release the intro hold and stop any running reveal when boot is cancelled. */
   cancelIntro(): void;

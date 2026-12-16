@@ -60,12 +60,14 @@ async function sample(page, frame = null) {
     // X-010's label and rotor faces on the left, unobstructed rack on the right.
     const face = sharpness(155, 300, 720, 700);
     const rack = sharpness(960, 500, 1900, 975);
+    // Sample clear sky at 15% height, just inside the transparent post band.
+    const sky = Math.round(h * .15);
     // Follow the first 80px of the transition down from the clear sky.
     // Horizontal averaging suppresses texture and single-pixel aliasing.
     const bands = [];
     for (let y = 200; y < 990; y++) {
       let total = 0;
-      for (let x = 950; x < 1900; x++) total += Math.abs(green(x, y) - green(x, 0));
+      for (let x = 950; x < 1900; x++) total += Math.abs(green(x, y) - green(x, sky));
       bands.push(total / 950);
     }
     const start = bands.findIndex(v => v > .1);

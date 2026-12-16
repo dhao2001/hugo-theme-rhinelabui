@@ -99,12 +99,14 @@ export async function sceneBootFixture(page, { boot = "always", kind = "home", r
         if (state.holdMount) await state.mountGate;
         return {
           ready, waitUntilReady: () => ready,
-          select() {}, setLayout() {}, setMode: async () => true, cancelIntro() { state.resolveIntro(); state.events.push(["cancel-intro", performance.now()]); }, setTheme() {}, setQuality() {},
+          select() {}, setLayout() {}, setMode: async () => true, setTheme() {}, setQuality() {},
+          cancelIntro() { this.reveal?.(false); this.reveal = undefined; state.resolveIntro(); state.events.push(["cancel-intro", performance.now()]); },
           setFrameRateCap() {}, setTransmission() {}, setAntialias() {}, setReducedMotion() {},
           getQuality: () => ({ level: "high", scale: 1, capture: 1, fps: 60, auto: false }),
           on: () => () => {}, pause() {}, resume() { state.events.push(["resume", performance.now()]); },
-          holdIntro() {}, playIntro() { state.events.push(["intro", performance.now()]); state.resolveIntro(); },
-          dispose() { state.events.push(["dispose", performance.now()]); state.resolveDisposed(); }
+          holdIntro(reveal) { this.reveal = reveal; },
+          playIntro() { state.events.push(["intro", performance.now()]); this.reveal?.(true); this.reveal = undefined; state.resolveIntro(); },
+          dispose() { this.reveal?.(false); state.events.push(["dispose", performance.now()]); state.resolveDisposed(); }
         };
       };` });
     if (path.startsWith("/visit-")) return route.fulfill({ body: Buffer.from([1]) });
@@ -146,7 +148,7 @@ export async function sceneBootFixture(page, { boot = "always", kind = "home", r
       config: { boot, liveBackground: "all", bootURL: "/boot.js", sceneURL: "/scene.js", modelURL: "/model.glb", archiveURL: "/archive.json",
         visitURL: { lighting: "/visit-lighting.bin", stock: "/visit-stock.json", hero: "/visit-hero.json" },
         brand: { name: "RHINE LAB", tagline: "SYNTHESIZE INFORMATION", system: "ANALYSIS", systemMark: "OS" }, operator: "JOYCE MOORE" },
-      dark: false, quality: "high", fps: "max", transmission: "auto", antialias: "auto", reduced: reducedMotion,
+      dark: false, quality: "high", fps: "max", transmission: "auto", antialias: "auto", reduced: reducedMotion, motionQuery: { matches: reducedMotion },
     };
     const archive = new window.bootTest.Archive(settings);
     state.manager = new window.bootTest.SceneManager(settings, archive);
