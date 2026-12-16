@@ -79,6 +79,8 @@ class ArchiveScene implements SceneController {
   private paused = true;
   private disposed = false;
   private raf = 0;
+  // Cleared only after GPU admission, even if the last active tick was skipped.
+  private themePending = false;
   private initialized = false;
   // Async setup completes before mount exposes the controller; dispose also handles partial setup.
   private gpu!: GPUFrameTiming;
@@ -265,14 +267,28 @@ class ArchiveScene implements SceneController {
       this.introStart = null;
       this.reveal = this.targetReveal;
     }
-    if (reduced && this.loaded) this.drawImmediately();
+    if (reduced && this.loaded) {
+      if (this.themePending) this.theme.set(this.options.dark, performance.now() / 1000, this.selectedCell, true);
+      this.drawImmediately();
+    }
   }
   pause() {
+    this.cancelFrame();
     this.paused = true;
-    cancelAnimationFrame(this.raf);
-    this.raf = 0;
+    this.schedulePausedTheme();
     this.cancelPointer();
     if (this.governor) this.updateGovernor(performance.now());
+  }
+  private cancelFrame() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+  private schedulePausedTheme() {
+    if (!this.themePending || this.disposed || document.hidden || this.raf || this.pendingDrawTimer) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
+      this.drawFrame(performance.now() / 1000);
+    });
   }
   private cancelDrawRetry() {
     clearTimeout(this.pendingDrawTimer);
@@ -280,6 +296,7 @@ class ArchiveScene implements SceneController {
   }
   resume() {
     if (this.disposed || !this.paused || this.calibrating) return;
+    this.cancelFrame();
     this.cancelDrawRetry();
     this.paused = false;
     this.renderState.invalidate();
@@ -520,6 +537,12 @@ class ArchiveScene implements SceneController {
   }
   private drawFrame(time: number) {
     if (this.disposed || !this.loaded || !this.initialized || this.calibrating) return;
+    // Any admitted paused redraw also services the wave. On backpressure
+    // the existing retry timer owns the next attempt instead of a second RAF.
+    if (this.paused) {
+      this.cancelFrame();
+      if (this.themePending && document.hidden) return;
+    }
     // Warm-up is not a policy sample. Until the first live result establishes
     // cadence, submit only one live frame rather than an unpaced two-frame burst.
     if (!this.gpu.poll() || !this.liveSamples && !this.gpu.idle) {
@@ -532,7 +555,9 @@ class ArchiveScene implements SceneController {
     }
     // A resize clears the drawing buffer. Commit it only once a replacement
     // frame can be submitted, never between the DOM swap and a paced GPU tick.
+    if (this.pendingDrawTimer) this.cancelDrawRetry();
     this.commitFrameSettings();
+    const frozen = this.paused && this.themePending && !this.snapPending;
     let cinematic = this.awaitingIntro ? { frame: firstFrame } : undefined;
     if (this.introStart !== null) {
       const end = this.introStart + (previewFrame - firstFrame) / filmFPS;
@@ -550,10 +575,15 @@ class ArchiveScene implements SceneController {
       this.resetCopies();
       this.setExtraction(this.mode === "detail");
       this.snap = true;
-    } else this.advanceSelection();
+    } else if (!frozen) this.advanceSelection();
+    // A short array can run out of visible changes before the wave ends.
+    // Still submit its endpoint, including after a delayed GPU retry.
+    if (this.themePending && !this.theme.isActive(time)) this.renderState.invalidate();
     try {
-      this.update(time, cinematic);
+      this.update(frozen ? this.clock : time, cinematic, time, frozen);
     } finally { this.snap = false; }
+    this.themePending = this.theme.isActive(time);
+    if (this.paused) this.schedulePausedTheme();
     if (this.awaitingIntro) {
       this.renderer.domElement.style.opacity = "1";
       this.settleMode();
@@ -655,8 +685,11 @@ class ArchiveScene implements SceneController {
     this.wakeCadence();
     this.renderState.invalidate();
     this.options.dark = dark;
-    this.theme.set(dark, performance.now() / 1000, this.selectedCell, immediate || this.paused);
-    if (this.paused && this.loaded) this.drawFrame(performance.now() / 1000);
+    const time = performance.now() / 1000;
+    const ready = this.loaded && this.initialized && !this.calibrating;
+    this.theme.set(dark, time, this.selectedCell, immediate || !ready || document.hidden || !this.motion.surfaceTransitions);
+    this.themePending = ready;
+    if (ready && this.paused) this.drawFrame(time);
   }
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -925,7 +958,9 @@ class ArchiveScene implements SceneController {
       window.__rlScene = {
         capture: async ({ dark = this.options.dark, hover = false, time = 60, distant = false } = {}) => {
           await this.ready;
+          this.themePending = false;
           this.pause();
+          this.cancelDrawRetry();
           await this.drainGPU();
           this.commitFrameSettings();
           this.introStart = null;
@@ -2063,7 +2098,14 @@ class ArchiveScene implements SceneController {
     window.addEventListener("blur", () => this.cancelPointer(), { signal: this.inputEvents.signal });
     document.addEventListener("visibilitychange", () => {
       this.governor.setSamplingEligible(false);
-      if (document.hidden) this.cancelPointer();
+      if (document.hidden) {
+        this.cancelPointer();
+        if (this.themePending) {
+          if (this.paused) this.cancelFrame();
+          this.cancelDrawRetry();
+          this.theme.set(this.options.dark, performance.now() / 1000, this.selectedCell, true);
+        }
+      } else if (this.paused && this.themePending) this.drawFrame(performance.now() / 1000);
     }, { signal: this.inputEvents.signal });
     window.addEventListener("resize", () => this.cancelPointer(), { signal: this.inputEvents.signal });
     // After multi-touch cancels capture, a finger can finish outside the canvas.
@@ -2075,17 +2117,19 @@ class ArchiveScene implements SceneController {
   update(
     time: number,
     cinematic?: { frame: number },
+    themeTime = time,
+    frozen = false,
   ) {
     const elapsed = Math.max(0, time - this.last || 0.016);
     // Springs and damping are analytic, so GPU-paced gaps can advance in one
     // step without slowing an otherwise real-time transition to a crawl.
-    const dt = this.snap ? 10 : elapsed;
+    const dt = frozen ? 0 : this.snap ? 10 : elapsed;
     this.last = time;
     this.clock = time;
     if (!this.loaded) return;
     this.flushHover();
     this.theme.beginFrame();
-    const dark = this.themeAmount;
+    const dark = this.theme.background(themeTime);
     themeEnvironment(this.scene, this.renderer, dark);
     const frame = cinematic?.frame ?? previewFrame;
     const opening = 1 - ease((frame - 756) / (previewFrame - 756));
@@ -2094,7 +2138,7 @@ class ArchiveScene implements SceneController {
     this.reveal = cinematic
       ? 1
       : THREE.MathUtils.lerp(this.reveal, this.targetReveal, blend);
-    this.rotation = this.targetDetail
+    if (!frozen) this.rotation = this.targetDetail
       ? THREE.MathUtils.lerp(this.rotation, this.targetRotation, detailBlend)
       : returnStep(this.rotation, dt, !this.motion.detailTransition);
     if (!this.canBrowse()) {
@@ -2122,12 +2166,16 @@ class ArchiveScene implements SceneController {
     const chosen = this.cellPosition(this.selectedCell);
     const selectedRow = this.selectedCell.row;
     const selectedLane = this.selectedCell.lane;
-    damp(this.shoulder, selectedRow, this.motion.selectionTransition ? 5 : 35, dt);
-    damp(this.laneFocus, selectedLane, this.motion.selectionTransition ? 4 : 35, dt);
-    // A held or freely coasting plane owns both tracks; selection cannot pull it.
-    if (!this.holdingArchive && !momentum) {
-      damp(this.columnCamera, chosen.x, this.motion.selectionTransition ? 3.7 : 35, dt);
-      damp(this.rail, -2.17 - chosen.z, this.motion.selectionTransition ? 3.7 : 35, dt);
+    // Even a zero-duration spring step can round a position when it
+    // subtracts and re-adds a distant target.
+    if (!frozen) {
+      damp(this.shoulder, selectedRow, this.motion.selectionTransition ? 5 : 35, dt);
+      damp(this.laneFocus, selectedLane, this.motion.selectionTransition ? 4 : 35, dt);
+      // A held or freely coasting plane owns both tracks; selection cannot pull it.
+      if (!this.holdingArchive && !momentum) {
+        damp(this.columnCamera, chosen.x, this.motion.selectionTransition ? 3.7 : 35, dt);
+        damp(this.rail, -2.17 - chosen.z, this.motion.selectionTransition ? 3.7 : 35, dt);
+      }
     }
     if (momentum) {
       this.columnCamera.value = this.trackPosition("lane", momentum.motion.lane.value);
@@ -2221,7 +2269,7 @@ class ArchiveScene implements SceneController {
       return value;
     };
     const selectedBase = chosen.y + field(selectedRow, selectedLane);
-    if (!cinematic) {
+    if (!cinematic && !frozen) {
       if (this.returnY !== null && this.rotation !== 0) {
         this.lift.value = this.returnY - selectedBase;
         this.lift.velocity = 0;
@@ -2263,12 +2311,12 @@ class ArchiveScene implements SceneController {
       const o = this.outgoing[i];
       const p = this.cellPosition(o.cell);
       const baseY = p.y + field(o.cell.row, o.cell.lane);
-      o.group.rotation.y = returnStep(o.group.rotation.y, dt, !this.motion.detailTransition);
+      if (!frozen) o.group.rotation.y = returnStep(o.group.rotation.y, dt, !this.motion.detailTransition);
       if (o.returnY !== null) {
         o.lift.value = o.returnY - baseY;
         o.lift.velocity = 0;
         if (o.group.rotation.y === 0) o.returnY = null;
-      } else damp(o.lift, 0, this.motion.detailTransition ? 4.5 : 35, dt);
+      } else if (!frozen) damp(o.lift, 0, this.motion.detailTransition ? 4.5 : 35, dt);
       o.group.position.set(
         p.x - trackX,
         baseY + o.lift.value + hoverLift(o.cell),
@@ -2276,7 +2324,7 @@ class ArchiveScene implements SceneController {
       );
       const quality = ease(o.lift.value / 0.4);
       this.appearance.apply(o.group, quality);
-      this.appearance.setTheme(o.group, this.theme.sample(o.cell, time), 0);
+      this.appearance.setTheme(o.group, this.theme.sample(o.cell, themeTime), 0);
       o.clarity = this.motion.modelDecryption ? o.clarity * Math.exp(-dt * 9) : 0;
       this.appearance.setClarity(o.group, o.clarity);
       const { row, lane } = o.cell;
@@ -2291,7 +2339,7 @@ class ArchiveScene implements SceneController {
         this.outgoing.splice(i, 1);
       }
     }
-    this.appearance.setTheme(this.model, this.theme.sample(this.selectedCell, time), 0);
+    this.appearance.setTheme(this.model, this.theme.sample(this.selectedCell, themeTime), 0);
     this.model.position.set(
       chosen.x - trackX,
       chosen.y + field(selectedRow, selectedLane) + this.lift.value + hoverLift(this.selectedCell),
@@ -2311,6 +2359,7 @@ class ArchiveScene implements SceneController {
     // towards this exact pose, including the portrait preview offset.
     const yaw = THREE.MathUtils.degToRad(59);
     const elevation = THREE.MathUtils.degToRad(19);
+    const refit = this.showcase && !this.fit;
     const span = 7.33;
     let distance = THREE.MathUtils.lerp(140, detailDistance, detail);
     const cameraAim = new THREE.Vector3(-1.091, -.045, .481);
@@ -2386,7 +2435,9 @@ class ArchiveScene implements SceneController {
     // A frozen detail gets only one GPU-admitted replacement frame. Snap just
     // the camera, preserving selection, extraction and decryption state.
     const frozenDetail = this.paused && this.mode === "detail" && !this.resolveMode;
-    const cameraBlend = cinematic || this.snap || frozenDetail ? 1 : cameraTransition ? 1 - Math.exp(-dt * 5) : 1;
+    const cameraBlend = frozen && !refit && !this.replacingFrame ? 0
+      : cinematic || this.snap || frozenDetail || !cameraTransition ? 1
+      : 1 - Math.exp(-dt * 5);
     this.camera.position.lerp(cameraPosition, cameraBlend);
     this.cameraAim.lerp(cameraAim, cameraBlend);
     this.cameraSettled = this.camera.position.distanceToSquared(cameraPosition) < .000004 &&
@@ -2466,7 +2517,7 @@ class ArchiveScene implements SceneController {
       this.ensureInstanceCapacity(i + 1);
       this.drawnCells.push(cell);
       rack?.index(i, lane - selectedLane, row - selectedRow);
-      this.themeUpdates?.scalar(i, this.theme.sample(cell, time));
+      this.themeUpdates?.scalar(i, this.theme.sample(cell, themeTime));
       this.matrixUpdates!.set(i * 16, this.dummy.matrix.elements);
     }
     const countChanged = this.instances[0].count !== this.drawnCells.length;
@@ -2582,7 +2633,7 @@ class ArchiveScene implements SceneController {
         !this.preparing && (this.introStart !== null || this.awaitingIntro || this.replacingFrame || this.tierCompile !== null);
       if (excluded) this.perf?.excludeCurrentFrame();
       this.gpu.end(excluded);
-      this.lastSubmittedFrame = time * 1000;
+      this.lastSubmittedFrame = themeTime * 1000;
     }
   }
 }

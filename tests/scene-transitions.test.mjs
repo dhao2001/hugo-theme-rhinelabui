@@ -314,3 +314,130 @@ test("a paused retry cannot settle a newer route and an immediate cut clears the
   assert.equal(result.settled, true);
   assertDetail(result.frame, "X-008");
 });
+
+async function watchTheme(page) {
+  await page.evaluate(() => {
+    const { drawFrame, update } = scene;
+    const pose = () => JSON.stringify([
+      scene.clock, scene.camera.matrixWorld.elements, scene.camera.projectionMatrix.elements,
+      scene.rail.value, scene.columnCamera.value, scene.model.matrixWorld.elements, scrollY,
+    ]);
+    window.wave = {
+      draws: 0, pausedFrames: 0, moved: false,
+      complete: () => scene.drawnCells.length > 0 &&
+        scene.themeAttribute.array.subarray(0, scene.drawnCells.length).every(v => v === scene.theme.target),
+    };
+    scene.drawFrame = function (...args) {
+      wave.draws++;
+      return drawFrame.apply(this, args);
+    };
+    scene.update = function (...args) {
+      const before = this.paused && pose();
+      // Accelerate active route springs so pause lands inside the real 1180 ms wave.
+      if (!this.paused && this.resolveMode) this.last = args[0] - .8;
+      update.apply(this, args);
+      if (this.paused) {
+        wave.pausedFrames++;
+        wave.moved ||= pose() !== before;
+      }
+    };
+  });
+}
+
+async function expectQuietEndpoint(page) {
+  await page.waitForFunction(() => scene.paused && !scene.theme.isActive(performance.now() / 1000) &&
+    wave.complete() && !scene.pendingDrawTimer && !scene.raf, null, { timeout: 10000 });
+  const draws = await page.evaluate(() => wave.draws);
+  await page.evaluate(async () => {
+    for (let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+  });
+  assert.equal(await page.evaluate(() => wave.draws), draws);
+}
+
+test("Home hands a running theme wave to each paused route and takes it back on resume", async t => {
+  const page = await open(t);
+  await page.goto(fixture.server.origin + "/");
+  await waitLive(page);
+  await watchTheme(page);
+  for (const route of ["/tags/", "/archives/", "/about/", "X-010"]) {
+    await page.evaluate(() => {
+      wave.pausedFrames = 0;
+      scene.setTheme(!scene.options.dark);
+    });
+    await navigate(page, route);
+    await settled(page);
+    await expectQuietEndpoint(page);
+    assert.equal(await page.evaluate(() => wave.moved), false, route);
+    assert.ok(await page.evaluate(() => wave.pausedFrames > 1), route);
+    // Post extraction can outlast the wave. Exercise a fresh wave on settled detail too.
+    if (route === "X-010") {
+      await page.evaluate(() => scene.setTheme(!scene.options.dark));
+      await expectQuietEndpoint(page);
+      assert.equal(await page.evaluate(() => wave.moved), false);
+    }
+    await page.evaluate(() => scene.setTheme(!scene.options.dark));
+    await navigate(page, "/");
+    await page.waitForFunction(() => !scene.paused && scene.mode === "archive" && wave.complete());
+  }
+});
+
+test("hidden and reduced-motion changes settle paused cards even through a blocked GPU", async t => {
+  const page = await open(t);
+  await page.goto(fixture.server.origin + "/");
+  await waitLive(page);
+  await navigate(page, "/tags/");
+  await settled(page);
+  await watchTheme(page);
+  await page.evaluate(() => scene.setTheme(!scene.options.dark));
+  await page.waitForFunction(() => wave.pausedFrames >= 3);
+  const hidden = await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    return [scene.paused, scene.raf, scene.pendingDrawTimer, scene.theme.isActive(performance.now() / 1000)];
+  });
+  assert.deepEqual(hidden, [true, 0, 0, false]);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expectQuietEndpoint(page);
+  await page.evaluate(() => {
+    wave.pausedFrames = 0;
+    scene.setTheme(!scene.options.dark);
+  });
+  await page.waitForFunction(() => wave.pausedFrames >= 3);
+  const blocked = await page.evaluate(() => {
+    const poll = scene.gpu.poll;
+    scene.gpu.poll = () => false;
+    scene.setReducedMotion(true);
+    scene.gpu.poll = poll;
+    return [scene.theme.isActive(performance.now() / 1000), !!scene.pendingDrawTimer];
+  });
+  assert.deepEqual(blocked, [false, true]);
+  await expectQuietEndpoint(page);
+});
+
+test("cold non-Home routes defer WebGL by default and keep liveBackground=all running", async t => {
+  const page = await open(t);
+  await page.goto(fixture.server.origin + "/tags/");
+  await page.waitForFunction(() => !!window.Rhine);
+  assert.equal(await page.evaluate(() => !!window.scene), false);
+  await page.route(fixture.server.origin + urls["X-010"], async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/(<script[^>]*id="rl-config"[^>]*>)([\s\S]*?)(<\/script>)/,
+      (_, start, json, end) => start + JSON.stringify({ ...JSON.parse(json), liveBackground: "all" }) + end);
+    await route.fulfill({ response, body });
+  });
+  await page.goto(fixture.server.origin + urls["X-010"]);
+  await waitLive(page);
+  await watchTheme(page);
+  await page.evaluate(() => scene.setTheme(!scene.options.dark));
+  await page.waitForFunction(() => wave.complete() && !scene.theme.isActive(performance.now() / 1000));
+  assert.equal(await page.evaluate(() => !scene.paused && !!scene.raf && !wave.pausedFrames), true);
+  await page.evaluate(() => {
+    scene.pause();
+    scene.setTheme(!scene.options.dark);
+  });
+  await expectQuietEndpoint(page);
+  assert.equal(await page.evaluate(() => wave.moved), false);
+});
