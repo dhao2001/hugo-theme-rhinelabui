@@ -10,6 +10,7 @@
 .rl-group-head > span { color: var(--rl-accent); font-variant-numeric: tabular-nums; font-size: 10px; letter-spacing: .08em; }
 .rl-record-list { margin: 0; padding: 0; list-style: none; }
 .rl-record { display: flex; align-items: flex-start; gap: 22px; padding: 24px 8px; border-bottom: 1px solid rgba(var(--rl-line-rgb),.55); transition: background .2s,color .2s; }
+[data-rl-theme-motion] .rl-record { transition: none; }
 .rl-record:hover { background: rgba(var(--rl-field-rgb),.75); }
 .rl-record-number { flex: 0 0 58px; padding-top: 4px; font-variant-numeric: tabular-nums; font-size: 11px; color: var(--rl-accent); }
 .rl-record-body { flex: 1; min-width: 0; }

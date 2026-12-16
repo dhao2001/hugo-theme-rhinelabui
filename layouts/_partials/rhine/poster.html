@@ -1,1 +1,4 @@
-<img id="rl-poster" src="{{ if eq site.Params.rhine.theme "light" }}{{ "rhine/poster-light.webp" | relURL }}{{ else }}{{ "rhine/poster-dark.webp" | relURL }}{{ end }}" alt="" aria-hidden="true" decoding="async">
+{{/* Let the head's resolved theme choose the first request, even when it overrides the site default. */}}
+<img id="rl-poster" class="rl-poster" alt="" aria-hidden="true" decoding="async">
+<script>document.getElementById("rl-poster").src=JSON.parse(document.getElementById("rl-config").textContent).posterURL[document.documentElement.dataset.rlTheme]</script>
+<noscript><img class="rl-poster" src="{{ if eq site.Params.rhine.theme "light" }}{{ "rhine/poster-light.webp" | relURL }}{{ else }}{{ "rhine/poster-dark.webp" | relURL }}{{ end }}" alt="" aria-hidden="true" decoding="async"></noscript>

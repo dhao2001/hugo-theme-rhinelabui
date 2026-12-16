@@ -1,6 +1,9 @@
 import type { VisitAssets, PageKind, AntialiasPreference, FrameRateCap, QualityPreference, TransmissionPreference } from "../shared/contract";
 import { reducedMotion } from "../shared/boot-policy";
 import { ViewTransition } from "./view-transition";
+import { ThemeTween } from "./theme-tween";
+import { Palette } from "./palette";
+import { Poster } from "./poster";
 import { compactScreen } from "./device";
 
 export const antialiasChoices: AntialiasPreference[] = ["auto", "4x", "2x", "smaa", "off"];
@@ -36,9 +39,15 @@ export class Settings {
   readonly colorQuery = matchMedia("(prefers-color-scheme: dark)");
   readonly compact = compactScreen();
   private resolvedTheme?: "dark" | "light";
+  private readonly tween = new ThemeTween();
+  private readonly palette = new Palette();
+  private readonly poster: Poster;
+  private themeFrame?: number;
+  onTheme = (_immediate: boolean) => {};
   private viewTransition = new ViewTransition();
   onChange = () => {};
   constructor(readonly config: Config) {
+    this.poster = new Poster(config);
     this.apply();
     this.motionQuery.addEventListener("change", () => this.apply());
     this.colorQuery.addEventListener("change", () => this.apply());
@@ -77,19 +86,39 @@ export class Settings {
       if (icon) icon.textContent = listView ? "" : "☷";
     });
   }
+  private paintTheme = () => {
+    const now = performance.now();
+    const amount = this.tween.sample(now);
+    this.poster.render(amount);
+    if (this.tween.active(now)) {
+      this.palette.render(amount);
+      this.themeFrame = requestAnimationFrame(this.paintTheme);
+    } else {
+      this.themeFrame = undefined;
+      this.palette.clear();
+    }
+  };
   apply(animateView = false) {
     const html = document.documentElement;
-    const theme = this.dark ? "dark" : "light";
+    const dark = this.dark;
+    const theme = dark ? "dark" : "light";
     const previous = this.resolvedTheme;
-    html.dataset.rlTheme = this.resolvedTheme = theme;
-    if (previous && previous !== theme) {
-      document.dispatchEvent(new CustomEvent("rl:themechange", { detail: { theme } }));
-    }
+    const reduced = this.reduced || this.motionQuery.matches;
+    const settle = reduced && (this.themeFrame !== undefined || this.tween.waveActive(performance.now()));
     html.dataset.rlMotion = this.reduced ? "reduced" : "full";
     html.classList.toggle("rl-lite", this.lite);
+    if (previous !== theme || settle) {
+      if (this.themeFrame !== undefined) cancelAnimationFrame(this.themeFrame);
+      if (previous && !reduced) this.palette.start();
+      html.dataset.rlTheme = this.resolvedTheme = theme;
+      this.tween.set(dark, performance.now(), !previous || reduced);
+      if (previous) this.onTheme(reduced);
+      this.paintTheme();
+      if (previous && previous !== theme) {
+        document.dispatchEvent(new CustomEvent("rl:themechange", { detail: { theme } }));
+      }
+    }
     this.applyView(animateView);
-    const poster = document.querySelector<HTMLImageElement>("#rl-poster");
-    if (poster) poster.src = this.config.posterURL[this.dark ? "dark" : "light"];
     this.onChange();
   }
 }

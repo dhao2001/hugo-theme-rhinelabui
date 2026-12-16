@@ -74,6 +74,7 @@ if (configNode?.textContent) {
     scene.onActivate = open;
     scene.onQuality = () => modals.updateSettings();
     modals.onReplay = () => { if (kind() === "home") void scene.start(true); };
+    settings.onTheme = immediate => scene.updateTheme(immediate);
     settings.onChange = () => { scene.updateSettings(); modals.updateSettings(); archive.render(); };
     const arrived = () => {
       settings.applyView(); archive.render();

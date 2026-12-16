@@ -1,3 +1,7 @@
+import { THEME_MS, CARD_MS, MAX_DELAY_MS, WAVE_MS, smoothstep, interpolateTheme } from "../src/shared/theme-motion.ts";
+import { ThemeWave } from "../src/scene/theme-motion.ts";
+import { ThemeTween } from "../src/shell/theme-tween.ts";
+
 import { Group, Mesh, MeshPhysicalMaterial } from "three";
 import { CardAppearance } from "../src/scene/appearance.ts";
 
@@ -74,4 +78,37 @@ test("selected and outgoing shells converge to the current rack even during decr
       assert.ok(Math.abs(mesh.material[key] - baseline[key]) < .000002, key);
     }
   }
+});
+
+test("palette and scene share the clamped background curve and wave bounds", () => {
+  assert.deepEqual([THEME_MS, CARD_MS, MAX_DELAY_MS, WAVE_MS], [850, 580, 600, 1180]);
+  assert.deepEqual([-1, 0, .25, .5, 1, 2].map(smoothstep), [0, 0, .15625, .5, 1, 1]);
+  const wave = new ThemeWave();
+  wave.set(true, 0, { lane: 0, row: 0 });
+  for (const ms of [0, 212.5, 425, 850, 900]) {
+    assert.equal(wave.background(ms / 1000), interpolateTheme(0, 1, ms));
+  }
+  assert.equal(wave.sample({ lane: 0, row: 99 }, .89), .5);
+  assert.equal(wave.sample({ lane: 0, row: 99 }, 1.18), 1);
+});
+
+test("shell theme preserves elapsed time, samples on reversal and settles on cancellation", () => {
+  const tween = new ThemeTween();
+  tween.set(true, 0, true);
+  assert.equal(tween.active(0), false);
+  tween.set(false, 100);
+  assert.equal(tween.sample(100), 1);
+  tween.set(false, 300);
+  assert.equal(tween.sample(525), .5);
+  tween.set(true, 525);
+  assert.equal(tween.sample(525), .5);
+  assert.equal(tween.sample(950), .75);
+  tween.set(true, 950, true);
+  assert.equal(tween.active(950), false);
+  assert.equal(tween.sample(950), 1);
+  tween.set(false, 1000);
+  assert.equal(tween.sample(1850), 0);
+  assert.equal(tween.active(1850), false);
+  assert.equal(tween.waveActive(1850), true);
+  assert.equal(tween.waveActive(2180), false);
 });

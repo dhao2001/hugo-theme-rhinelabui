@@ -9,6 +9,7 @@ window.mermaid = {
   initialize(config) { this.config = config; },
   async render(id, source) {
     draws.push({ source, ...this.config });
+    await window.renderGate;
     return { svg: '<svg width="160" height="80" data-mode="' + this.config.theme +
       '"><rect width="160" height="80"/></svg>' };
   },
@@ -30,7 +31,12 @@ test("Mermaid defers loading to the viewport, redraws and cleans up its viewer",
   await source.scrollIntoViewIfNeeded();
   await page.waitForSelector('.rl-diagram svg[data-mode="dark"]');
   assert.deepEqual(requests, ["mermaid.js"]);
-  await page.evaluate(() => document.dispatchEvent(new CustomEvent("rl:themechange", { detail: { theme: "light" } })));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    localStorage.setItem("rl-settings", JSON.stringify({ theme: "light" }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "rl-settings" }));
+  });
+  await page.waitForSelector("html[data-rl-theme-motion]", { state: "detached" });
   const svg = page.locator('.rl-diagram svg[data-mode="default"]');
   await svg.click();
   const open = "html.rl-modal-open dialog.rl-diagram-viewer[open] svg";
@@ -58,4 +64,36 @@ test("disabled Mermaid keeps the ordinary code block", async t => {
   const html = await site.read("posts/flow/index.html");
   assert.doesNotMatch(html, /data-rl-diagram/);
   assert.match(html, /class="rl-code"[^>]*data-lang="mermaid"/);
+});
+
+test("Mermaid discards an in-flight render even when a reversal restores its theme", async t => {
+  const site = await featureSite(t);
+  await site.put("data/rhine/external.toml", '[mermaid]\nscript="mock/mermaid.js"');
+  await site.put("content/posts/flow.md", "---\ntitle: Flow\n---\n" + diagram);
+  const { page, base, errors } = await featurePage(t, site, { "mermaid.js": mermaid });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(base + "posts/flow/");
+  await page.waitForSelector('.rl-diagram svg[data-mode="dark"]');
+  await page.evaluate(() => {
+    window.commits = 0;
+    new MutationObserver(records => { window.commits += records.length; })
+      .observe(document.querySelector(".rl-diagram button"), { childList: true });
+    window.renderGate = new Promise(resolve => { window.releaseRender = resolve; });
+    window.switchTheme = theme => {
+      localStorage.setItem("rl-settings", JSON.stringify({ theme }));
+      window.dispatchEvent(new StorageEvent("storage", { key: "rl-settings" }));
+    };
+    switchTheme("light");
+  });
+  await page.waitForFunction(() => draws.length === 2);
+  await page.evaluate(() => {
+    switchTheme("dark");
+    switchTheme("light");
+    releaseRender();
+  });
+  await page.waitForSelector('.rl-diagram svg[data-mode="default"]');
+  await page.waitForSelector("html[data-rl-theme-motion]", { state: "detached" });
+  assert.deepEqual(await page.evaluate(() => draws.map(d => d.theme)), ["dark", "default", "default"]);
+  assert.equal(await page.evaluate(() => window.commits), 1);
+  assert.deepEqual(errors, []);
 });

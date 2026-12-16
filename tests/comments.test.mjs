@@ -61,13 +61,16 @@ test("Giscus honors opt-out, lazy-loads, receives theme messages and detaches on
       send(message, origin);
     };
   });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const change = theme => page.evaluate(theme => {
-    document.dispatchEvent(new CustomEvent("rl:themechange", { detail: { theme } }));
+    localStorage.setItem("rl-settings", JSON.stringify({ theme }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "rl-settings" }));
   }, theme);
   for (const theme of ["light", "dark"]) {
     await change(theme);
     await page.waitForFunction(theme => window.themes.at(-1) === theme, theme + "_high_contrast");
   }
+  await page.waitForSelector("html[data-rl-theme-motion]", { state: "detached" });
   await page.evaluate(url => Rhine.navigate(url), base + "posts/off/");
   assert.equal(await page.locator(".rl-comments, iframe").count(), 0);
   assert.equal(await page.evaluate(() => window.commentsNode.querySelectorAll("iframe,script").length), 0);

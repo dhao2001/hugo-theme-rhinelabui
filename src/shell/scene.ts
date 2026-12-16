@@ -57,9 +57,10 @@ export class SceneManager {
         const [module, index] = await Promise.all([import(/* @vite-ignore */ this.settings.config.sceneURL) as Promise<{ default: MountScene }>, this.archive.load()]);
         if (current && !current()) return;
         performance.mark("rl:scene module + archive ready");
+        const dark = this.settings.dark;
         const controller = await module.default(document.querySelector<HTMLElement>("#rl-scene")!, {
           visitData, modelUrl: this.settings.config.modelURL, modelData, preparation, labelBrand: this.settings.config.brand.name,
-          index, dark: this.settings.dark, quality: this.settings.quality, fps: this.settings.fps,
+          index, dark, quality: this.settings.quality, fps: this.settings.fps,
           transmission: this.settings.transmission, antialias: this.settings.antialias, reducedMotion: this.settings.reduced,
           initialMode: this.mode, initialLayout: measureLayout(), initialSelection: this.archive.selection, awaitIntro,
         });
@@ -70,6 +71,7 @@ export class SceneManager {
         controller.on("activate", selection => { if (!this.blocked && kind() === "home") { this.archive.select(selection); this.onActivate(); } });
         controller.on("quality", state => { this.quality = state; this.onQuality(state); });
         this.quality = controller.getQuality(); this.onQuality(this.quality);
+        if (dark !== this.settings.dark) this.updateTheme(true);
         this.updateSettings();
         return controller;
       } catch {
@@ -133,9 +135,19 @@ export class SceneManager {
     }
     if (kind() !== "home" && this.settings.config.liveBackground !== "all") controller.pause();
   }
+  private appliedReduced?: boolean;
+  private updateMotion() {
+    if (this.controller && this.appliedReduced !== this.settings.reduced) {
+      this.appliedReduced = this.settings.reduced;
+      this.controller.setReducedMotion(this.appliedReduced);
+    }
+  }
+  updateTheme(immediate: boolean) {
+    this.updateMotion();
+    this.controller?.setTheme(this.settings.dark, immediate || !!this.boot);
+  }
   updateSettings() {
-    this.controller?.setTheme(this.settings.dark);
-    this.controller?.setReducedMotion(this.settings.reduced);
+    this.updateMotion();
     this.controller?.setQuality(this.settings.quality);
     this.controller?.setFrameRateCap(this.settings.fps);
     this.controller?.setTransmission(this.settings.transmission);

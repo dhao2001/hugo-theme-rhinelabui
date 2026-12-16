@@ -50,6 +50,8 @@ html.rl-listview #rl-scene{pointer-events:none}
 .rl-file-ticks::-webkit-scrollbar{display:none}
 .rl-file-ticks button{width:var(--tick-width);height:44px;position:relative;flex-shrink:0}
 .rl-file-ticks button:before{content:"";position:absolute;left:50%;top:16px;width:2px;height:12px;background:var(--rl-line);transition:height .4s,background .4s,top .4s}
+[data-rl-theme-motion] .rl-archive-controls>button{transition:none}
+[data-rl-theme-motion] .rl-file-ticks button:before{transition:height .4s,top .4s}
 .rl-file-ticks button.selected:before{height:33px;top:5px;background:var(--rl-ink)}
 .rl-file-ticks button:hover:before{height:24px;top:10px;background:var(--rl-accent)}
 .rl-column-navigation{position:absolute;left:52.34375%;bottom:calc(131 * var(--rl-u));display:flex;align-items:center;gap:calc(24 * var(--rl-u));width:fit-content;max-width:33%}

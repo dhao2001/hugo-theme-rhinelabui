@@ -1,12 +1,34 @@
 :root {
   color-scheme: dark;
-  --rl-ink: #e0e3dc; --rl-ink-rgb: 224,227,220;
-  --rl-muted: #a6b0b1; --rl-muted-rgb: 166,176,177;
-  --rl-line: #536166; --rl-line-rgb: 83,97,102;
-  --rl-paper: #11181b; --rl-paper-rgb: 17,24,27;
-  --rl-panel: #202a2f; --rl-panel-rgb: 32,42,47;
-  --rl-field: #2a363b; --rl-field-rgb: 42,54,59;
-  --rl-accent: #c5a16b; --rl-accent-rgb: 197,161,107;
+  /* Both endpoints stay available while the logical theme changes. */
+  --rl-light-ink-rgb: 8,10,8; --rl-dark-ink-rgb: 224,227,220;
+  --rl-light-muted-rgb: 119,117,109; --rl-dark-muted-rgb: 166,176,177;
+  --rl-light-line-rgb: 170,165,154; --rl-dark-line-rgb: 83,97,102;
+  --rl-light-paper-rgb: 234,229,225; --rl-dark-paper-rgb: 17,24,27;
+  --rl-light-panel-rgb: 237,235,228; --rl-dark-panel-rgb: 32,42,47;
+  --rl-light-field-rgb: 231,227,217; --rl-dark-field-rgb: 42,54,59;
+  --rl-light-accent-rgb: 155,114,71; --rl-dark-accent-rgb: 197,161,107;
+  --rl-light-reader-muted-rgb: 97,95,88; --rl-dark-reader-muted-rgb: var(--rl-dark-muted-rgb);
+  --rl-light-reader-accent-rgb: 128,89,49; --rl-dark-reader-accent-rgb: var(--rl-dark-accent-rgb);
+
+  --rl-ink-rgb: var(--rl-motion-ink-rgb, var(--rl-dark-ink-rgb));
+  --rl-muted-rgb: var(--rl-motion-muted-rgb, var(--rl-dark-muted-rgb));
+  --rl-line-rgb: var(--rl-motion-line-rgb, var(--rl-dark-line-rgb));
+  --rl-paper-rgb: var(--rl-motion-paper-rgb, var(--rl-dark-paper-rgb));
+  --rl-panel-rgb: var(--rl-motion-panel-rgb, var(--rl-dark-panel-rgb));
+  --rl-field-rgb: var(--rl-motion-field-rgb, var(--rl-dark-field-rgb));
+  --rl-accent-rgb: var(--rl-motion-accent-rgb, var(--rl-dark-accent-rgb));
+  --rl-reader-muted-rgb: var(--rl-motion-reader-muted-rgb, var(--rl-dark-reader-muted-rgb));
+  --rl-reader-accent-rgb: var(--rl-motion-reader-accent-rgb, var(--rl-dark-reader-accent-rgb));
+
+  --rl-ink: rgb(var(--rl-ink-rgb));
+  --rl-muted: rgb(var(--rl-muted-rgb));
+  --rl-line: rgb(var(--rl-line-rgb));
+  --rl-paper: rgb(var(--rl-paper-rgb));
+  --rl-panel: rgb(var(--rl-panel-rgb));
+  --rl-field: rgb(var(--rl-field-rgb));
+  --rl-accent: rgb(var(--rl-accent-rgb));
+
   --rl-font-sans: "Noto Sans CJK SC","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei","Noto Sans",sans-serif;
   --rl-font-mono: "JetBrains Mono","Cascadia Mono",Consolas,"SF Mono",Menlo,"Noto Sans Mono","DejaVu Sans Mono","Liberation Mono","Noto Sans Mono CJK SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",monospace;
   --rl-edge: clamp(20px,3.1vw,59px);
@@ -16,11 +38,13 @@
 }
 [data-rl-theme="light"] {
   color-scheme: light;
-  --rl-ink: #080a08; --rl-ink-rgb: 8,10,8;
-  --rl-muted: #77756d; --rl-muted-rgb: 119,117,109;
-  --rl-line: #aaa59a; --rl-line-rgb: 170,165,154;
-  --rl-paper: #eae5e1; --rl-paper-rgb: 234,229,225;
-  --rl-panel: #edebe4; --rl-panel-rgb: 237,235,228;
-  --rl-field: #e7e3d9; --rl-field-rgb: 231,227,217;
-  --rl-accent: #9b7247; --rl-accent-rgb: 155,114,71;
+  --rl-ink-rgb: var(--rl-motion-ink-rgb, var(--rl-light-ink-rgb));
+  --rl-muted-rgb: var(--rl-motion-muted-rgb, var(--rl-light-muted-rgb));
+  --rl-line-rgb: var(--rl-motion-line-rgb, var(--rl-light-line-rgb));
+  --rl-paper-rgb: var(--rl-motion-paper-rgb, var(--rl-light-paper-rgb));
+  --rl-panel-rgb: var(--rl-motion-panel-rgb, var(--rl-light-panel-rgb));
+  --rl-field-rgb: var(--rl-motion-field-rgb, var(--rl-light-field-rgb));
+  --rl-accent-rgb: var(--rl-motion-accent-rgb, var(--rl-light-accent-rgb));
+  --rl-reader-muted-rgb: var(--rl-motion-reader-muted-rgb, var(--rl-light-reader-muted-rgb));
+  --rl-reader-accent-rgb: var(--rl-motion-reader-accent-rgb, var(--rl-light-reader-accent-rgb));
 }
