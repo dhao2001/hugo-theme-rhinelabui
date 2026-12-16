@@ -132,7 +132,10 @@ html:is(.rl-live,.rl-scene-pending) .rl-share-manual { top: auto; bottom: 100%; 
   html:is(.rl-live,.rl-scene-pending) .rl-stage { position: sticky; top: var(--rl-top); align-self: start; }
   html:is(.rl-live,.rl-scene-pending) .rl-stage-slot { height: max(0px,calc(100dvh - var(--rl-top) - var(--rl-bottom) - 44px)); }
   html:is(.rl-live,.rl-scene-pending) .rl-flow { padding-top: var(--rl-anchor-gap); }
-  html:is(.rl-live,.rl-scene-pending) .rl-flow::before { inset: 0 100% 0 -20px; background: linear-gradient(to right,transparent,var(--rl-paper)); }
+  html:is(.rl-live,.rl-scene-pending) .rl-flow::before {
+    inset: 0 100% 0 calc(-1 * var(--rl-gutter));
+    background: linear-gradient(to right,transparent,rgba(var(--rl-paper-rgb),.18) 40%,var(--rl-paper));
+  }
   html:is(.rl-live,.rl-scene-pending) .rl-post .rl-reader { width: min(100%,76ch,780px); }
 }
 @media screen and (min-width: 740px) and (max-height: 599px) and (min-aspect-ratio: 21/20) {

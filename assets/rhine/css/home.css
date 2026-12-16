@@ -14,6 +14,12 @@ html[data-rl-kind="post"].rl-live #rl-scene::after {
     rgba(var(--rl-paper-rgb),.38), transparent 14%,
     transparent 88%, rgba(var(--rl-paper-rgb),.42));
 }
+/* Keep the wash on the empty stage, clear of the caption and reading flow. */
+html[data-rl-kind="post"].rl-live .rl-stage-slot {
+  pointer-events: none;
+  background: radial-gradient(ellipse farthest-corner at center,
+    transparent 64%, rgba(var(--rl-paper-rgb),.12) 80%, rgba(var(--rl-paper-rgb),.32));
+}
 html.rl-intro-seeking :is(.rl-archive-hud,.rl-list-toggle){visibility:hidden;opacity:0;pointer-events:none}
 html.rl-intro-seeking .rl-archive-hud :is(a,button){pointer-events:none}
 .rl-home{position:relative;min-height:calc(100svh - 1px)}

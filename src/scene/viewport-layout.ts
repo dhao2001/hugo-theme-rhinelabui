@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { SceneRect } from "../shared/contract";
 
 export const detailDirection = new THREE.Vector3(-.277, .238, .931);
-export const detailDistance = 72;
+export const detailDistance = 66;
 
 /** Preserve the long-lens perspective. Reframe only the camera, never the card. */
 export function archiveFraming(width: number, height: number, span: number, detail: number, compact: boolean) {
@@ -43,7 +43,7 @@ export function detailProjection(bounds: THREE.Box3) {
     const cy = (height - rect.height) / 2 - rect.top;
     let panX = 0, panY = 0, pixels = 1;
     // Refine the pan after fitting. The near and far corners have slightly
-    // different magnification even with the long lens. Leave 6% per edge.
+    // different magnification even with the long lens. Leave 4.5% per edge.
     for (let pass = 0; pass < 4; pass++) {
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
       for (const corner of corners) {
@@ -52,7 +52,7 @@ export function detailProjection(bounds: THREE.Box3) {
         x0 = Math.min(x0, x); x1 = Math.max(x1, x);
         y0 = Math.min(y0, y); y1 = Math.max(y1, y);
       }
-      pixels = .88 * Math.min(rect.width / (x1 - x0), rect.height / (y1 - y0));
+      pixels = .91 * Math.min(rect.width / (x1 - x0), rect.height / (y1 - y0));
       panX += (x0 + x1) / 2 - cx / pixels;
       panY += (y0 + y1) / 2 - cy / pixels;
     }

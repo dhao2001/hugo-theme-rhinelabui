@@ -57,6 +57,15 @@ import { filmField, filmLens, filmLift } from "./film-motion";
 
 const firstFrame = 673, hudFrame = 762, previewFrame = 792, filmFPS = 25;
 const detailRotation = -.12;
+const rollAxis = detailDirection.clone().normalize();
+const detailRoll = THREE.MathUtils.degToRad(1.5);
+
+// Roll around the camera axis as the cassette turns. Keep the unrolled yaw
+// separately so that interrupted withdrawals can reverse without drifting.
+function poseCard(card: THREE.Group, pitch: number, yaw: number) {
+  card.rotation.set(pitch, yaw, 0);
+  if (yaw) card.rotateOnWorldAxis(rollAxis, detailRoll * yaw / detailRotation);
+}
 const calibrationShots = [730, 750, 784] as const;
 
 /** Resume in a fresh task after a paint; hidden tabs must not wait for a suspended RAF. */
@@ -751,6 +760,7 @@ class ArchiveScene implements SceneController {
   private cameraAim = new THREE.Vector3();
   private outgoing: {
     group: THREE.Group;
+    yaw: number;
     slot: number;
     cell: ArchiveCell;
     lift: { value: number; velocity: number };
@@ -1212,9 +1222,9 @@ class ArchiveScene implements SceneController {
     performance.mark("rl:label texture end");
     disposeThreeTree(gltf.scene);
     // Match selectedCardRect's world bounds once in the final extraction pose.
-    this.model.rotation.y = detailRotation;
+    poseCard(this.model, 0, detailRotation);
     this.projectDetail = detailProjection(new THREE.Box3().setFromObject(this.model));
-    this.model.rotation.y = 0;
+    poseCard(this.model, 0, 0);
     this.setLayout(this.options.initialLayout ?? null);
     this.scene.add(this.model);
     this.model.position.copy(this.cellPosition(poolCell(this.selectedSlot)));
@@ -1677,7 +1687,8 @@ class ArchiveScene implements SceneController {
         slot: this.selectedSlot,
         cell: { ...this.selectedCell },
         lift: { ...this.lift },
-        returnY: group.rotation.y !== 0 ? group.position.y : null,
+        yaw: this.rotation,
+        returnY: this.rotation !== 0 ? group.position.y : null,
         clarity: this.modelClarity(),
       });
       this.lift.value = 0;
@@ -1694,7 +1705,7 @@ class ArchiveScene implements SceneController {
     if (returning >= 0) {
       const o = this.outgoing[returning];
       this.lift = { ...o.lift };
-      this.rotation = o.group.rotation.y;
+      this.rotation = o.yaw;
       this.returnY = o.returnY;
       this.decryption.select(o.clarity);
       this.scene.remove(o.group);
@@ -2369,11 +2380,11 @@ class ArchiveScene implements SceneController {
       const o = this.outgoing[i];
       const p = this.cellPosition(o.cell);
       const baseY = p.y + field(o.cell.row, o.cell.lane);
-      if (!frozen) o.group.rotation.y = returnStep(o.group.rotation.y, dt, !this.motion.detailTransition);
+      if (!frozen) o.yaw = returnStep(o.yaw, dt, !this.motion.detailTransition);
       if (o.returnY !== null) {
         o.lift.value = o.returnY - baseY;
         o.lift.velocity = 0;
-        if (o.group.rotation.y === 0) o.returnY = null;
+        if (o.yaw === 0) o.returnY = null;
       } else if (!frozen) damp(o.lift, 0, this.motion.detailTransition ? 4.5 : 35, dt);
       o.group.position.set(
         p.x - trackX,
@@ -2386,12 +2397,12 @@ class ArchiveScene implements SceneController {
       o.clarity = this.motion.modelDecryption ? o.clarity * Math.exp(-dt * 9) : 0;
       this.appearance.setClarity(o.group, o.clarity);
       const { row, lane } = o.cell;
-      o.group.rotation.x =
+      poseCard(o.group,
         (field(row + 0.5, lane) - field(row - 0.5, lane)) *
         0.024 *
         (1 - detail) *
-        (1 - quality);
-      if (o.lift.value < 0.0001 && Math.abs(o.group.rotation.y) < 0.0001) {
+        (1 - quality), o.yaw);
+      if (o.lift.value < 0.0001 && Math.abs(o.yaw) < 0.0001) {
         this.scene.remove(o.group);
         this.appearance.dispose(o.group);
         this.outgoing.splice(i, 1);
@@ -2404,14 +2415,13 @@ class ArchiveScene implements SceneController {
       chosen.z + entryZ + this.rail.value,
     );
     // Extraction only changes elevation. Reframing belongs to the camera.
-    this.model.rotation.set(
+    poseCard(this.model,
       (field(selectedRow + 0.5, selectedLane) -
         field(selectedRow - 0.5, selectedLane)) *
         0.024 *
         (1 - detail) *
         (1 - ease(this.lift.value / 0.4)) * (1 - opening),
       cinematic ? 0 : this.rotation,
-      0,
     );
     // Always solve the same responsive interactive view. The film converges
     // towards this exact pose, including the portrait preview offset.
