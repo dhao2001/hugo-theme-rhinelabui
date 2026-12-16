@@ -1,0 +1,14 @@
+{{- /* The paginator defines membership and order, even for pages outside the array. */ -}}
+{{- $records := slice -}}
+{{- range .pages -}}
+  {{- $record := index $.byPage .RelPermalink -}}
+  {{- if not $record -}}
+    {{- $record = merge (partial "rhine/record-data.html" .) (dict "id" (i18n "documentCode") "clearance" (.Params.clearance | default (i18n "document"))) -}}
+  {{- end -}}
+  {{- $records = $records | append $record -}}
+{{- end -}}
+{{- if $records -}}
+  {{ partial "rhine/record-items.html" $records }}
+{{- else -}}
+  <p class="rl-empty">{{ i18n "noRecords" }}</p>
+{{- end -}}

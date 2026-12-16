@@ -1,0 +1,8 @@
+{{- if site.Params.rhine.mermaid.enabled -}}
+  {{- .Page.Store.Set "hasMermaid" true -}}
+  <figure class="rl-diagram" data-rl-diagram="mermaid" data-rl-options="{{ merge site.Params.rhine.mermaid (partial "rhine/external.html" "mermaid") | jsonify }}">
+    <pre class="rl-diagram-source"><code>{{ .Inner }}</code></pre>
+  </figure>
+{{- else -}}
+  {{- partial "rhine/code.html" . -}}
+{{- end -}}

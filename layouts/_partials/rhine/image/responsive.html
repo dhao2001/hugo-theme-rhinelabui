@@ -1,0 +1,14 @@
+{{- $image := . -}}
+{{- $sources := slice -}}
+{{- if and .processable site.Params.rhine.images.responsive -}}
+  {{- range uniq (sort site.Params.rhine.images.widths) -}}
+    {{- if and (gt . 0) (lt . $image.width) -}}
+      {{- $variant := $image.resource.Resize (printf "%dx" .) -}}
+      {{- $sources = $sources | append (printf "%s %dw" $variant.RelPermalink .) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- if $sources -}}
+  {{- $sources = $sources | append (printf "%s %dw" .url .width) -}}
+{{- end -}}
+{{- return dict "src" .url "srcset" (delimit $sources ", ") "sizes" "min(72ch, 100vw - 48px)" "width" .width "height" .height -}}

@@ -7,6 +7,10 @@
 .rl-search-field{height:61px;border-bottom:2px solid var(--rl-ink);display:flex;align-items:center;gap:22px}
 .rl-search-field input{border:0;background:none;width:100%;min-width:0;padding:0;height:100%;outline:none;font-size:19px;color:var(--rl-ink);font-family:inherit}
 .rl-search-field:focus-within{border-color:var(--rl-accent)}.rl-search-field input::placeholder{color:var(--rl-muted);font-size:16px;letter-spacing:.5px}
+.rl-search-filters:not([hidden]){display:flex;gap:12px;margin-top:16px}
+.rl-search-filters select{flex:0 1 220px;min-width:0;min-height:44px;padding:0 12px;font-size:13px;font-variant-numeric:tabular-nums;background:var(--rl-field);color:var(--rl-ink);border:1px solid var(--rl-line);border-radius:0;cursor:pointer}
+.rl-search-filters select:focus{border-color:var(--rl-accent)}
+@media(max-width:599px){.rl-search-filters:not([hidden]){gap:8px;margin-top:12px}.rl-search-filters select{flex:1 1 0;padding:0 6px;font-size:16px}}
 .rl-result-status{font:11px var(--rl-font-sans);font-variant-numeric:tabular-nums;letter-spacing:1px;color:var(--rl-muted);margin:24px 0 14px}
 .rl-search-results{display:grid;gap:0}
 .rl-search-result{display:grid;grid-template-columns:1fr auto;gap:8px 20px;padding:20px 18px;border-bottom:1px solid var(--rl-line);text-decoration:none;color:inherit;transition:background .2s}

@@ -3,7 +3,7 @@
 
 [module.hugoVersion]
   extended = false
-  min = "0.158.0"
+  min = "0.172.0"
 
 [outputFormats.ArchiveIndex]
   mediaType = "application/json"
@@ -11,11 +11,10 @@
   isPlainText = true
   notAlternative = true
 
-[outputFormats.SearchIndex]
-  mediaType = "application/json"
-  baseName = "search"
-  isPlainText = true
-  notAlternative = true
+[search]
+  enable = true
+  fragments = true
+  facets = ["tags", "categories"]
 
 [params.rhine]
   # "dark" | "light" | "auto" (follows prefers-color-scheme)
@@ -50,3 +49,89 @@
   system = "ANALYSIS"
   systemMark = "OS"
   poweredBy = "RHINE LAB"
+
+[params.rhine.footer]
+  showSocial = true
+  showSession = true
+  showOperator = true
+  showClock = true
+  showReinitialize = true
+  showPoweredBy = true
+  since = 0
+  copyright = ""
+  customText = ""
+  links = []
+
+[params.rhine.article]
+  cover = true
+  readingTime = true
+  wordCount = true
+  headingAnchor = true
+  footerText = ""
+
+[params.rhine.article.license]
+  enabled = false
+  default = ""
+
+[params.rhine.icons]
+  favicon = ""
+  appleTouch = ""
+
+[params.rhine.images]
+  autoOrient = false
+  responsive = true
+  widths = [480, 800, 1200, 1600]
+
+[params.rhine.gallery]
+  lightbox = true
+
+[params.rhine.math]
+  enabled = false
+  renderTOC = true
+
+[params.rhine.mermaid]
+  enabled = true
+  lightTheme = "default"
+  darkTheme = "dark"
+  securityLevel = "strict"
+  transparentBackground = true
+
+[params.rhine.code]
+  copy = true
+  showLanguage = true
+  collapse = false
+  collapseAfter = 30
+  wrap = false
+
+[params.rhine.related]
+  enabled = true
+  limit = 4
+
+[params.rhine.rss]
+  fullContent = false
+  includeCover = true
+  mainSectionsOnly = true
+
+[params.rhine.dateFormat]
+  published = "2006-01-02"
+  updated = "2006-01-02"
+
+[params.rhine.comments]
+  enabled = false
+  provider = "giscus"
+  lazy = true
+
+[params.rhine.comments.giscus]
+  repo = ""
+  repoID = ""
+  category = ""
+  categoryID = ""
+  mapping = "pathname"
+  strict = "0"
+  reactionsEnabled = "1"
+  emitMetadata = "0"
+  inputPosition = "top"
+  lightTheme = "light"
+  darkTheme = "dark_dimmed"
+  lang = ""
+  script = "https://giscus.app/client.js"

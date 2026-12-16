@@ -1,0 +1,7 @@
+{{- $comments := site.Params.rhine.comments -}}
+{{- if and $comments.enabled (ne .Params.comments false) (or (eq .Params.comments true) (eq (partial "rhine/kind.html" .) "post")) -}}
+  {{- $template := printf "rhine/comments/%s.html" $comments.provider -}}
+  {{- if and (ne $comments.provider "include") (templates.Exists (printf "_partials/%s" $template)) -}}
+    {{- partial $template . -}}
+  {{- end -}}
+{{- end -}}

@@ -16,9 +16,13 @@ export class SceneManager {
   onActivate = () => {};
   onQuality = (_state: SceneQualityState) => {};
   constructor(private settings: Settings, private archive: Archive) {
+    // Arm this on non-home routes too: PJAX can paint the home DOM before rl:navigate.
+    document.documentElement.classList.toggle("rl-scene-pending", !settings.lite && settings.config.liveBackground !== "off");
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) this.controller?.pause();
-      else if (!document.documentElement.classList.contains("rl-booting") && (kind() === "home" || settings.config.liveBackground === "all")) void this.navigate();
+      if (document.hidden) {
+        ++this.modeRevision;
+        this.controller?.pause();
+      } else void this.navigate();
     });
   }
   async mount(awaitIntro = false, modelData?: ArrayBuffer, current?: () => boolean, preparation?: SceneOptions["preparation"]): Promise<SceneController | undefined> {
@@ -36,7 +40,6 @@ export class SceneManager {
         const [module, index] = await Promise.all([import(/* @vite-ignore */ this.settings.config.sceneURL) as Promise<{ default: MountScene }>, this.archive.load()]);
         if (current && !current()) return;
         performance.mark("rl:scene module + archive ready");
-        this.archive.syncArticle();
         const controller = await module.default(document.querySelector<HTMLElement>("#rl-scene")!, {
           modelUrl: this.settings.config.modelURL, modelData, preparation, labelBrand: this.settings.config.brand.name,
           index, dark: this.settings.dark, quality: this.settings.quality, fps: this.settings.fps,
@@ -53,9 +56,7 @@ export class SceneManager {
         return controller;
       } catch {
         if (current && !current()) return;
-        this.failed = true;
-        document.documentElement.classList.remove("rl-live");
-        document.querySelector("#rl-scene")?.replaceChildren();
+        this.fallback();
         return undefined;
       } finally {
         this.loading = undefined;
@@ -63,24 +64,26 @@ export class SceneManager {
     })();
     return this.loading;
   }
+  private fallback() {
+    this.failed = true;
+    this.controller?.dispose();
+    this.controller = undefined;
+    document.documentElement.classList.remove("rl-live", "rl-scene-pending");
+    document.querySelector("#rl-scene")?.replaceChildren();
+  }
   private async waitUntilReady(controller: SceneController) {
     try {
       await controller.waitUntilReady();
       return this.controller === controller;
     } catch {
-      if (this.controller === controller) {
-        this.failed = true;
-        this.controller = undefined;
-        controller.dispose();
-        document.documentElement.classList.remove("rl-live");
-        document.querySelector("#rl-scene")?.replaceChildren();
-      }
+      if (this.controller === controller) this.fallback();
       return false;
     }
   }
   private reveal() {
     if (!document.documentElement.classList.contains("rl-live")) performance.mark("rl:scene live");
     document.documentElement.classList.add("rl-live");
+    document.documentElement.classList.remove("rl-scene-pending");
   }
   get blocked() { return document.documentElement.classList.contains("rl-booting") || document.documentElement.classList.contains("rl-modal-open"); }
   private get mode(): SceneMode { return kind() === "home" ? "archive" : kind() === "post" ? "detail" : "ambient"; }
@@ -88,15 +91,24 @@ export class SceneManager {
     if (document.documentElement.classList.contains("rl-booting")) return;
     const revision = ++this.modeRevision;
     this.archive.syncArticle();
-    if (!this.controller && (kind() === "home" || this.settings.config.liveBackground === "all")) await this.mount();
+    if (document.hidden) return;
+    if (!this.controller) {
+      if (kind() === "home" || this.settings.config.liveBackground === "all") await this.mount();
+      else await this.loading;
+    }
     const controller = this.controller;
-    if (revision !== this.modeRevision || !controller || !await this.waitUntilReady(controller)) return;
-    if (revision !== this.modeRevision) return;
-    controller.select(this.archive.selection);
-    this.reveal();
-    controller.resume();
-    await controller.setMode(this.mode);
-    if (revision === this.modeRevision && (document.hidden || (kind() !== "home" && this.settings.config.liveBackground !== "all"))) controller.pause();
+    if (revision !== this.modeRevision || !controller) return;
+    const cold = !document.documentElement.classList.contains("rl-live");
+    if (!cold) controller.resume();
+    // Publish the latest route before preparation submits the first visible frame.
+    const transition = controller.setMode(this.mode, cold, this.archive.selection);
+    if (cold && !await this.waitUntilReady(controller)) return;
+    if (!await transition || revision !== this.modeRevision) return;
+    if (cold) {
+      this.reveal();
+      controller.resume();
+    }
+    if (kind() !== "home" && this.settings.config.liveBackground !== "all") controller.pause();
   }
   updateSettings() {
     this.controller?.setTheme(this.settings.dark);
@@ -161,7 +173,7 @@ export class SceneManager {
           if (!await this.waitUntilReady(controller) || revision !== this.bootRevision || kind() !== "home") return;
           this.reveal();
           controller.resume();
-          await controller.setMode("archive", true);
+          await controller.setMode("archive", true, this.archive.selection);
           if (revision === this.bootRevision && kind() === "home") controller.playIntro();
         })();
         return entry;
@@ -210,6 +222,7 @@ export class SceneManager {
     ++this.bootRevision;
     ++this.modeRevision;
     this.boot?.cancel(); this.boot = undefined;
+    if (document.documentElement.classList.contains("rl-booting")) this.controller?.cancelIntro();
     this.releasePrepare?.(); this.releasePrepare = undefined;
     document.documentElement.classList.remove("rl-booting", "rl-boot-pending");
   }

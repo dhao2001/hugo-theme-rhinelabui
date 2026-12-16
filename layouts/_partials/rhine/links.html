@@ -1,0 +1,14 @@
+<ul class="rl-links">
+  {{ range .Params.links }}
+    <li><a href="{{ .website | relURL }}" target="_blank" rel="noopener">
+      {{ with .image }}
+        {{ $image := partial "rhine/image/resolve.html" (dict "page" $ "src" .) }}
+        <img src="{{ $image.url }}" width="36" height="36" loading="lazy" alt="">
+      {{ end }}
+      <span><strong>{{ .title }}</strong>
+        {{ with .category }}<small>{{ . }}</small>{{ end }}
+        {{ with .description }}<span>{{ . }}</span>{{ end }}
+      </span>
+    </a></li>
+  {{ end }}
+</ul>

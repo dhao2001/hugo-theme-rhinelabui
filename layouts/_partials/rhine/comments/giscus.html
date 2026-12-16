@@ -1,0 +1,12 @@
+{{- $g := site.Params.rhine.comments.giscus -}}
+{{- $script := (partial "rhine/external.html" "giscus").script -}}
+{{- if and $g.script (ne $g.script "https://giscus.app/client.js") }}{{ $script = relURL $g.script }}{{ end -}}
+{{- if and $g.repo $g.repoID $g.category $g.categoryID $script -}}
+  {{- $attributes := dict "repo" $g.repo "repoId" $g.repoID "category" $g.category "categoryId" $g.categoryID
+      "mapping" $g.mapping "strict" $g.strict "reactionsEnabled" $g.reactionsEnabled "emitMetadata" $g.emitMetadata
+      "inputPosition" $g.inputPosition "lang" ($g.lang | default site.Language.Lang) -}}
+  {{- $config := dict "script" $script "lazy" site.Params.rhine.comments.lazy "attributes" $attributes "light" $g.lightTheme "dark" $g.darkTheme -}}
+  <section class="rl-comments" data-rl-comments="giscus" data-rl-giscus="{{ $config | jsonify }}"><div class="giscus"></div></section>
+{{- else -}}
+  {{- warnf "Giscus requires repo, repoID, category, categoryID and script" -}}
+{{- end -}}

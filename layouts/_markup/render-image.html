@@ -1,7 +1,7 @@
-{{- $src := .Destination -}}
-{{- if not (urls.Parse $src).IsAbs -}}
-  {{- with .Page.Resources.GetMatch $src -}}{{- $src = .RelPermalink -}}{{- else -}}{{- if strings.HasPrefix $src "/" -}}{{- $src = $src | relURL -}}{{- end -}}{{- end -}}
-{{- end -}}
+{{- $image := partial "rhine/image/resolve.html" (dict "page" .Page "src" .Destination) -}}
 {{- if .IsBlock -}}<figure class="rl-image">{{- end -}}
-<img src="{{ $src | safeURL }}" alt="{{ .PlainText }}" loading="lazy" decoding="async"{{ with .Title }} title="{{ . }}"{{ end }}>
+{{- $gallery := and .IsBlock site.Params.rhine.gallery.lightbox -}}
+{{- if $gallery -}}<a href="{{ $image.url }}" data-rl-lightbox data-rl-no-pjax{{ with $image.width }} data-pswp-width="{{ . }}" data-pswp-height="{{ $image.height }}"{{ end }}>{{- end -}}
+{{- partial "rhine/image/img.html" (dict "image" $image "alt" .PlainText "title" .Title) -}}
+{{- if $gallery -}}</a>{{- end -}}
 {{- if .IsBlock -}}{{- with .Title -}}<figcaption>{{ . }}</figcaption>{{- end -}}</figure>{{- end -}}

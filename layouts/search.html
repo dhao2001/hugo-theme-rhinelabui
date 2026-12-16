@@ -1,0 +1,13 @@
+{{ define "main" }}
+<section class="rl-list-page rl-search-page">
+  <header class="rl-list-head"><h1>{{ .Title }}</h1></header>
+  <form role="search">
+    <input name="q" type="search" aria-label="{{ i18n "search" }}" placeholder="{{ i18n "searchPlaceholder" }}">
+    {{ range slice "tags" "categories" }}
+      <select hidden name="{{ . }}" aria-label="{{ i18n . }}"><option value="">{{ i18n . }}</option></select>
+    {{ end }}
+  </form>
+  <p role="status"></p>
+  <div class="rl-record-list"></div>
+</section>
+{{ end }}

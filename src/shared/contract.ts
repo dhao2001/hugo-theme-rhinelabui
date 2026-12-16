@@ -11,7 +11,9 @@ export interface ArchiveColumn {
 
 /** One archive card (a regular page). Records are sorted by column order, then date desc. */
 export interface ArchiveRecord {
-  /** Stable file number, e.g. "X-001" (assigned by date ascending, or front matter `fileNumber`). */
+  /** Hugo page path used for saved archives, independent of deployment URL. */
+  path: string;
+  /** Display file number, e.g. "X-001" (assigned by date ascending, or front matter `fileNumber`). */
   id: string;
   /** Index into ArchiveIndex.columns. */
   column: number;
@@ -33,20 +35,6 @@ export interface ArchiveIndex {
   site: { title: string; baseURL: string };
   columns: ArchiveColumn[];
   records: ArchiveRecord[];
-}
-
-/** Shape of each entry of /search.json (Hugo output format `SearchIndex`). */
-export interface SearchEntry {
-  id: string;
-  url: string;
-  title: string;
-  subtitle: string;
-  column: string;
-  tags: string[];
-  date: string;
-  summary: string;
-  /** Plain text, truncated by the template. */
-  text: string;
 }
 
 /** Value of `data-rl-kind` on #rl-swap. */
@@ -120,10 +108,10 @@ export interface SceneController {
   readonly ready: Promise<void>;
   /** Requires a compiled/warmed baseline; optional remaining preparation may hold this final gate up to 2000 ms. */
   waitUntilReady(): Promise<void>;
-  /** Programmatic selection (keyboard, HUD buttons, PJAX arrival). Animated unless immediate. */
+  /** Programmatic selection (keyboard, HUD buttons). Animated unless immediate. */
   select(selection: SceneSelection, immediate?: boolean): void;
-  /** Resolves when the camera/card transition has settled. */
-  setMode(mode: SceneMode, immediate?: boolean): Promise<void>;
+  /** Apply route mode and selection together. True on settlement, false if superseded or disposed. */
+  setMode(mode: SceneMode, immediate?: boolean, selection?: SceneSelection): Promise<boolean>;
   setTheme(dark: boolean, immediate?: boolean): void;
   setQuality(level: QualityPreference): void;
   setFrameRateCap(cap: FrameRateCap): void;
@@ -136,6 +124,8 @@ export interface SceneController {
   resume(): void;
   /** Starts the array reveal; requests received during preparation are queued behind the readiness gate. */
   playIntro(): void;
+  /** Release the intro hold and stop any running reveal when boot is cancelled. */
+  cancelIntro(): void;
   /** Viewport-space rect (CSS px) of the selected card, or null. Used to place callouts. */
   selectedCardRect(): DOMRect | null;
   on<K extends keyof SceneEvents>(event: K, handler: SceneEvents[K]): () => void;
@@ -174,6 +164,7 @@ export type RunBoot = (options: BootOptions) => BootHandle;
 
 /** Custom events dispatched on `document` by the shell. */
 export interface ShellEventMap {
+  "rl:themechange": CustomEvent<{ theme: "dark" | "light" }>;
   /** After #rl-swap was replaced (also fired once on first load). */
   "rl:navigate": CustomEvent<{ url: string; kind: PageKind }>;
   /** Before #rl-swap is replaced; listeners should release page-scoped resources. */

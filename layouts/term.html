@@ -2,8 +2,8 @@
 {{ $data := partialCached "rhine/archive-data.html" . site.Language.Lang }}
 <section class="rl-list-page"><header class="rl-list-head"><p class="rl-eyebrow">{{ i18n "archive" }} / {{ i18n "taxonomy" }}</p><h1># {{ .Title }}</h1><p>{{ len .RegularPages }} {{ i18n "records" }}</p></header>
 {{ with .Content }}<div class="rl-prose rl-list-intro">{{ . }}</div>{{ end }}
-{{ $pager := .Paginate .RegularPages.ByDate.Reverse }}{{ $urls := slice }}{{ range $pager.Pages }}{{ $urls = $urls | append .RelPermalink }}{{ end }}
-{{ partial "rhine/record-list.html" (dict "Page" . "records" (where $data.records "url" "in" $urls)) }}
+{{ $pager := .Paginate .RegularPages.ByDate.Reverse }}
+{{ partial "rhine/page-list.html" (dict "pages" $pager.Pages "byPage" $data.byPage) }}
 {{ partial "rhine/pagination.html" $pager }}
 </section>
 {{ end }}

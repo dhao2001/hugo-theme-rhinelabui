@@ -1,0 +1,3 @@
+{{- with resources.GetMatch (printf "rhine/icons/%s.svg" .) -}}
+  {{- .Content | safeHTML -}}
+{{- end -}}

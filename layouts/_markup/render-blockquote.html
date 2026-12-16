@@ -1,0 +1,10 @@
+{{- if eq .Type "alert" -}}
+  {{- $styles := dict "note" "info" "tip" "tip" "important" "important" "warning" "warn" "caution" "danger" -}}
+  {{- $key := cond (isset $styles .AlertType) .AlertType "note" -}}
+  <aside class="rl-notice rl-notice--{{ index $styles $key }}" role="note">
+    <p class="rl-notice-title">{{ with .AlertTitle }}{{ . | safeHTML }}{{ else }}{{ i18n $key }}{{ end }}</p>
+    {{ .Text | safeHTML }}
+  </aside>
+{{- else -}}
+  <blockquote>{{ .Text | safeHTML }}</blockquote>
+{{- end -}}

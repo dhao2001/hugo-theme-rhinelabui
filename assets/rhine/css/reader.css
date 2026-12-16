@@ -22,6 +22,7 @@
 .rl-prose a:not(.rl-anchor) { color: var(--rl-accent); text-decoration: underline; text-underline-offset: .2em; text-decoration-color: rgba(var(--rl-accent-rgb),.5); }
 .rl-prose a:hover { text-decoration-color: currentColor; }
 .rl-anchor { margin-left: .25em; font-size: .75em; color: var(--rl-accent); opacity: .4; }
+.rl-anchor::before { content: "#"; }
 .rl-anchor:hover,.rl-anchor:focus { opacity: 1; }
 .rl-prose ul,.rl-prose ol { padding-left: 1.7em; }
 .rl-prose li { margin: .4em 0; }
@@ -83,3 +84,37 @@
   .rl-reader:not(.rl-reader--page) { margin-right: 220px; }
   .rl-reader--has-toc:not(.rl-reader--page) .rl-toc { position: sticky; top: 120px; width: 180px; margin: 0 -260px 0 0; float: right; max-height: calc(100vh - 210px); overflow-y: auto; border: 0; border-left: 1px solid var(--rl-line); padding: 0 0 0 20px; }
 }
+.rl-notice--tip { border-left-color: #48ab89; }
+.rl-notice--important { border-left-color: #9b87dc; }
+.rl-prose .rl-quote blockquote { margin-bottom: 0; }
+.rl-prose .rl-quote figcaption { text-align: right; font-family: var(--rl-font-mono); }
+.rl-article-footer { margin-top: 36px; padding-top: 16px; border-top: 1px solid var(--rl-line); color: var(--rl-muted); font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
+.rl-article-footer p { margin: 0 0 6px; }
+.rl-license strong { color: var(--rl-accent); margin-right: .6em; }
+
+.rl-cover { margin: 24px 0 0; padding: 5px; border: 1px solid var(--rl-line); }
+.rl-cover img { display: block; width: 100%; height: auto; }
+.rl-cover figcaption { padding: 8px 4px 3px; color: var(--rl-muted); font-size: 12px; }
+
+.rl-image [data-rl-lightbox] { display: block; cursor: zoom-in; border: 0; }
+html .pswp { z-index: var(--rl-z-viewer); }
+
+.rl-reader .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: .25em; }
+
+.rl-diagram { margin: 1.5em 0; padding: 12px; overflow: auto; border: 1px solid var(--rl-line); }
+.rl-diagram button { display: block; width: 100%; cursor: zoom-in; }
+.rl-diagram svg { margin: auto; max-width: 100%; }
+.rl-diagram-viewer { z-index: var(--rl-z-viewer); width: 94vw; max-height: 92vh; overflow: auto; color: var(--rl-ink); background: rgba(var(--rl-panel-rgb),.96); border: 1px solid var(--rl-line); cursor: zoom-out; }
+.rl-diagram-viewer::backdrop { background: rgba(0,0,0,.5); backdrop-filter: blur(8px); }
+.rl-diagram-viewer svg { width: 100%; min-width: 800px; max-width: none !important; }
+
+.rl-code figcaption strong { margin-inline-end: 1em; font-size: 12px; text-transform: none; color: var(--rl-ink); }
+.rl-code-fold summary { padding: 8px 15px; cursor: pointer; color: var(--rl-accent); font-size: 13px; }
+.rl-code[data-wrap] pre, .rl-code[data-wrap] pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rl-video video, .rl-embed iframe { display: block; width: 100%; border: 1px solid var(--rl-line); }
+.rl-embed iframe { aspect-ratio: 16 / 9; height: auto; }
+
+.rl-languages { display: inline-flex; flex-wrap: wrap; gap: 10px; color: var(--rl-accent); }
+
+.rl-comments { margin-top: 36px; padding: clamp(12px, 2vw, 24px); background: rgba(var(--rl-field-rgb),.48); border: 1px solid var(--rl-line); }
+.rl-comments iframe { display: block; width: 100%; border: 0; }

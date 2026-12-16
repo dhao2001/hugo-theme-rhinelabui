@@ -7,6 +7,10 @@ tags: ["WebGL", "性能", "TypeScript"]
 categories: ["前端图形"]
 clearance: "LEVEL 2"
 toc: true
+math: true
+image: "cover.png"
+imageAlt: "实例化网格阵列与 60 fps 85% 帧预算波形示意图"
+imageCaption: "实例化合并 CPU 提交后，片元填充与后处理仍是 60 fps 帧预算的主要约束"
 ---
 
 ## 同一个模型，不等于一次渲染
@@ -46,9 +50,19 @@ mesh.computeBoundingSphere();
 | 半透明磨砂盖板与透射材质 | 材质切换和渲染列表组织 | 屏幕覆盖、透射采样、叠层过绘制 | 明暗关系和封面可识别性 | 降低透射细节或减少重叠面 |
 | 阴影、环境遮蔽与景深后处理 | 多个 pass 的调度 | 阴影贴图和全屏采样带宽 | 选中对象与背景的分离 | 先降低阴影分辨率，再关闭昂贵 pass |
 
+![渲染管线预算分配示意](pipeline.png "点击图片可在 PhotoSwipe 灯箱中查看原图")
+
 ### DPR 是面积倍率
 
-宽高同时乘以 DPR，像素总数按平方增长。从 DPR 1 提升到 2，约为四倍像素，并不是两倍。填充率受限时，降低分辨率往往比继续减少几个 draw call 更有效。
+宽高同时乘以设备像素比 \(\text{DPR}\)，待着色的缓冲像素总数 \(N_{\text{px}}\) 按平方增长：
+
+$$N_{\text{px}} = W \times H \times \text{DPR}^2$$
+
+从 \(\text{DPR}=1\) 提升到 \(\text{DPR}=2\)，片元计算与帧缓冲带宽约为四倍，并不是两倍。若以 \(60\text{ fps}\)（单帧周期 \(T_{\text{frame}} \approx 16.67\text{ ms}\)）运行，为驱动调度与系统抖动留出余量，实际可用 GPU 帧预算 \(B_{85\%}\) 通常按 \(85\%\) 约束：
+
+$$B_{85\%} = 0.85 \times \frac{1000}{60}\text{ ms} \approx 14.17\text{ ms}$$
+
+填充率受限时，先约束渲染比例或降低全屏后处理分辨率，往往比继续减少几个 draw call 更直接有效。
 
 ## 停止无意义的帧
 

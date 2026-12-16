@@ -5,13 +5,18 @@ import { currentScrollElement } from "./scrollbar";
 type Position = { x: number; y: number };
 type Entry = { id: string; scroll: Position };
 const resource = /\.(?:xml|json|pdf|zip|gz|png|jpe?g|gif|webp|svg|ico|avif|glb|mp[34]|ogg|wav|css|[cm]?js|woff2?|ttf|txt|csv)(?:$|\/)/i;
+
+function sameDocument(url: URL | HTMLAnchorElement) {
+  return url.pathname === location.pathname && url.search === location.search;
+}
+
 export class Router {
   private cache = new Map<string, Promise<string>>();
   private controller?: AbortController;
   private revision = 0;
   private entry: Entry;
   private currentURL = location.href;
-  private scriptURL = document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.src;
+  private scriptURL = document.querySelector<HTMLScriptElement>('script#rl-shell[src]')?.src;
   private requestedURL?: string;
   constructor(private settings: Settings) {
     this.entry = history.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: scrollX, y: scrollY } };
@@ -36,18 +41,23 @@ export class Router {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
       if (!link || !this.eligible(link)) return;
+      if (sameDocument(link)) {
+        // Leave fragment scrolling to the browser, but never reload the current page.
+        if (!link.hash) event.preventDefault();
+        return;
+      }
       event.preventDefault();
       void this.navigate(link.href);
     });
     const prefetch = (event: Event) => {
       const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
-      if (link && this.eligible(link)) this.fetchPage(link.href).catch(() => {});
+      if (link && this.eligible(link) && !sameDocument(link)) this.fetchPage(link.href).catch(() => {});
     };
     document.addEventListener("pointerover", prefetch, { passive: true });
     document.addEventListener("touchstart", prefetch, { passive: true });
     addEventListener("popstate", event => {
       const entry: Entry = event.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: 0, y: 0 } };
-      if (new URL(this.currentURL).pathname === location.pathname && new URL(this.currentURL).search === location.search) {
+      if (sameDocument(new URL(this.currentURL))) {
         ++this.revision; this.controller?.abort();
         document.documentElement.classList.remove("rl-swapping");
         this.entry = entry; this.currentURL = location.href;
@@ -57,8 +67,9 @@ export class Router {
     });
   }
   private eligible(link: HTMLAnchorElement) {
-    const url = new URL(link.href);
-    return url.origin === location.origin && /^https?:$/.test(url.protocol) && !link.hasAttribute("download") && !link.hasAttribute("target") && !link.hasAttribute("data-rl-no-pjax") && !resource.test(url.pathname) && !(url.pathname === location.pathname && url.search === location.search && (url.hash || location.hash || url.href === location.href));
+    return link.origin === location.origin && /^https?:$/.test(link.protocol) &&
+      !link.hasAttribute("download") && !link.hasAttribute("target") &&
+      !link.hasAttribute("data-rl-no-pjax") && !resource.test(link.pathname);
   }
   private remember() {
     // A pending popstate already points history at the destination entry.
@@ -80,6 +91,16 @@ export class Router {
     if (this.cache.size > 16) this.cache.delete(this.cache.keys().next().value!);
     return request;
   }
+  updateQuery(changes: Record<string, string | null>) {
+    const url = new URL(location.href);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === null) url.searchParams.delete(key);
+      else url.searchParams.set(key, value);
+    }
+    history.replaceState({ ...history.state, rl: this.entry }, "", url);
+    this.currentURL = url.href;
+  }
+
   async navigate(href: string, restore?: Entry) {
     href = new URL(href, location.href).href;
     const revision = ++this.revision;
@@ -97,7 +118,8 @@ export class Router {
       const page = new DOMParser().parseFromString(source, "text/html");
       const next = page.querySelector<HTMLElement>("#rl-swap");
       const current = document.querySelector<HTMLElement>("#rl-swap");
-      const script = page.querySelector<HTMLScriptElement>('script[type="module"][src]');
+      const script = page.querySelector<HTMLScriptElement>('script#rl-shell[src]');
+      if (page.documentElement.lang !== document.documentElement.lang) throw new Error("Language changed");
       if (!next || !current || !script || new URL(script.getAttribute("src")!, href).href !== this.scriptURL) throw new Error("Shell changed");
       document.documentElement.classList.add("rl-swapping");
       if (!this.settings.reduced) await document.documentElement.animate([], { duration: 180 }).finished;
@@ -109,14 +131,15 @@ export class Router {
       } else this.entry = restore;
       this.currentURL = location.href;
       document.title = page.title;
-      for (const selector of ['meta[name="description"]', 'link[rel="canonical"]', 'meta[property^="og:"]', 'meta[name^="twitter:"]']) {
-        document.head.querySelectorAll(selector).forEach(node => node.remove());
-        page.head.querySelectorAll(selector).forEach(node => document.head.append(document.importNode(node, true)));
-      }
-      // The header persists across swaps; take each menu link's current state from the fetched page's nav.
-      const nextLinks = page.querySelectorAll(".rl-nav a");
-      document.querySelectorAll(".rl-nav a").forEach((link, index) => {
-        const state = nextLinks[index]?.getAttribute("aria-current");
+      document.head.querySelectorAll("[data-rl-page-head]").forEach(node => node.remove());
+      page.head.querySelectorAll("[data-rl-page-head]").forEach(node => document.head.append(document.importNode(node, true)));
+
+      const languages = page.querySelector(".rl-languages");
+      if (languages) document.querySelector(".rl-languages")?.replaceWith(languages);
+      const states = new Map([...page.querySelectorAll("a[data-rl-menu-id]")].map(link =>
+        [link.getAttribute("data-rl-menu-id"), link.getAttribute("aria-current")]));
+      document.querySelectorAll("a[data-rl-menu-id]").forEach(link => {
+        const state = states.get(link.getAttribute("data-rl-menu-id"));
         if (state) link.setAttribute("aria-current", state); else link.removeAttribute("aria-current");
       });
       current.replaceWith(document.importNode(next, true));

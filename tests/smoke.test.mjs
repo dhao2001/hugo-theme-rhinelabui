@@ -26,17 +26,20 @@ describe("data outputs", () => {
       assert.equal(rows.length, column.count, `column ${column.key} count`);
       assert.deepEqual(rows, [...rows.keys()], `column ${column.key} rows are 0..n-1 in order`);
     }
+    for (const record of index.records) {
+      assert.equal(record.path + "/", record.url);
+    }
     const ids = index.records.map(r => r.id);
     assert.equal(new Set(ids).size, ids.length, "file numbers are unique");
     assert.ok(ids.includes("X-099"), "front matter fileNumber overrides");
   });
 
-  test("search.json covers every archive record", async () => {
+  test("native search indexes every archive record and its sections", async () => {
     const records = (await archive(rootSite)).records;
-    const search = JSON.parse(await readFile(join(rootSite, "search.json"), "utf8"));
-    const urls = new Set(search.map(e => e.url));
+    const search = JSON.parse(await readFile(join(rootSite, "_search", "meta.json"), "utf8"));
+    const urls = new Set(search.pages.map(([url]) => url));
     for (const r of records) assert.ok(urls.has(r.url), r.url);
-    assert.ok(search.every(e => typeof e.text === "string" && e.text.length > 0));
+    assert.ok(search.lens.length > urls.size, "fragment records are present");
   });
 });
 
@@ -50,6 +53,46 @@ describe("home", () => {
     await assert.doesNotReject(page.locator(".rl-home").getByText(first.id).first().waitFor());
     assert.deepEqual(errors, []);
     await context.close();
+  });
+
+  test("current home links preserve the live scene, selection and list scroll without fetching", async () => {
+    const { context, page, errors } = await openPage(browser, { viewport: sceneViewport });
+    try {
+      const home = rootSrv.origin + "/";
+      await page.goto(home);
+      await waitLive(page);
+      await page.keyboard.press("ArrowDown");
+      const selected = page.locator('.rl-file-ticks [data-rl-row="1"][aria-pressed="true"]');
+      await selected.waitFor();
+      const swap = await page.locator("#rl-swap").elementHandle();
+      const canvas = await page.locator("#rl-scene canvas").elementHandle();
+      const requests = [];
+      page.on("request", request => { if (request.url() === home) requests.push(request.url()); });
+      const clickHome = async (selector, listView) => {
+        await page.locator(selector).click();
+        assert.ok(await swap.evaluate(node => node.isConnected && node === document.querySelector("#rl-swap")));
+        assert.ok(await canvas.evaluate(node => node.isConnected && node === document.querySelector("#rl-scene canvas")));
+        assert.equal(await page.locator("html.rl-live:not(.rl-booting):not(.rl-swapping)").count(), 1);
+        assert.equal(await page.locator("html.rl-listview").count(), Number(listView));
+        assert.equal(await selected.count(), 1);
+        assert.deepEqual(requests, []);
+      };
+      const nav = '.rl-nav a[href="/"]';
+      await clickHome(nav, false);
+      await clickHome(".rl-brand", false);
+      await page.keyboard.press("l");
+      await page.locator("html.rl-listview:not([data-rl-view-change]) .rl-fallback").waitFor();
+      const list = page.locator(".rl-fallback");
+      const top = await list.evaluate(node => { node.scrollTop = 240; return node.scrollTop; });
+      assert.ok(top > 0);
+      await clickHome(nav, true);
+      assert.equal(await list.evaluate(node => node.scrollTop), top);
+      await page.evaluate(() => history.replaceState(history.state, "", "#archive"));
+      await clickHome(nav, true);
+      assert.equal(page.url(), home + "#archive");
+      assert.equal(await list.evaluate(node => node.scrollTop), top);
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
   });
 
   test("transmission settings persist and full-half switching reuses prepared programs", async () => {
@@ -192,6 +235,23 @@ describe("home", () => {
 });
 
 describe("reader", () => {
+  test("TOC links scroll and fire hashchange without swapping the article", async () => {
+    const { context, page, errors } = await openPage(browser);
+    try {
+      await page.goto(rootSrv.origin + "/posts/docker-rootless/");
+      const swap = await page.locator("#rl-swap").elementHandle();
+      await page.locator(".rl-toc summary").click();
+      const link = page.locator('.rl-toc a[href^="#"]').last();
+      const href = await link.evaluate(node => node.href);
+      await page.evaluate(() => window.addEventListener("hashchange", () => { window.hashChanged = true; }, { once: true }));
+      await link.click();
+      await page.waitForFunction(() => window.hashChanged && scrollY > 0);
+      assert.equal(page.url(), href);
+      assert.ok(await swap.evaluate(node => node.isConnected));
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+
   test("direct landing on a post renders article, TOC and copy buttons without loading WebGL", async () => {
     const post = (await archive(rootSite)).records.find(r => r.url.startsWith("/posts/"));
     const { context, page, errors } = await openPage(browser);
@@ -272,15 +332,51 @@ describe("reader", () => {
     await context.close();
   });
 
+  test("saved archives retry after a failed request and migrate file numbers to paths", async () => {
+    const index = await archive(subSite);
+    const post = index.records.find(record => record.id === "X-099");
+    // Simulate a second category containing the same article.
+    index.records.push({ ...post, column: 0 });
+    const { context, page, errors } = await openPage(browser);
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("rl-saved")));
+    try {
+      await context.addInitScript(() => localStorage.setItem("rl-saved", JSON.stringify(["X-099"])));
+      let requests = 0;
+      await page.route("**/archive.json", route => ++requests === 1
+        ? route.fulfill({ status: 503 }) : route.fulfill({ json: index }));
+      const failure = page.waitForResponse(response => response.status() === 503);
+      await page.goto(subSrv.origin + post.url);
+      await failure;
+      assert.deepEqual(await saved(), ["X-099"]);
+      await page.locator('[data-rl-action="saved"]').click();
+      const results = page.locator("#rl-modal-root a");
+      await results.first().waitFor();
+      assert.equal(requests, 2);
+      assert.equal(await results.count(), 1);
+      assert.equal(await results.getAttribute("href"), post.url);
+      assert.deepEqual(await saved(), [post.path]);
+      await page.keyboard.press("Escape");
+      const save = page.locator('[data-rl-action="save"]');
+      assert.equal(await save.getAttribute("data-rl-path"), post.path);
+      assert.equal(await page.locator("article.rl-reader").getAttribute("data-rl-path"), post.path);
+      assert.equal(await save.getAttribute("aria-pressed"), "true");
+      await save.click();
+      assert.deepEqual(await saved(), []);
+      await save.click();
+      assert.deepEqual(await saved(), [post.path]);
+      assert.deepEqual(errors.filter(error => !error.includes("503")), []);
+    } finally { await context.close(); }
+  });
+
   test("search modal finds a post and navigates to it", async () => {
-    const post = (await archive(rootSite)).records.at(-1);
+    const post = (await archive(rootSite)).records.find(record => record.path === "/posts/docker-rootless");
     const { context, page, errors } = await openPage(browser);
     await page.goto(rootSrv.origin + "/about/");
     await page.locator("#rl-swap").waitFor();
     await page.keyboard.press("/");
     const input = page.locator("#rl-modal-root input").first();
     await input.waitFor();
-    await input.fill(post.title.slice(0, 6));
+    await input.fill("Rootless Docker");
     await page.locator(`#rl-modal-root a[href="${post.url}"]`).first().waitFor();
     await page.keyboard.press("Enter");
     await page.waitForURL(rootSrv.origin + post.url);

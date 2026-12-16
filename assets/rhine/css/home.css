@@ -1,4 +1,6 @@
 .rl-home{position:relative;min-height:calc(100svh - 1px)}
+/* Keep the poster uncovered while the preferred card view is preparing. */
+.rl-scene-pending:not(.rl-listview) :is(.rl-home,.rl-fallback){display:none}
 html[data-rl-kind=home] #rl-main{pointer-events:none}
 html:is(.rl-live,.rl-lite)[data-rl-kind=home]:not(.rl-listview) body{overflow:hidden}
 .rl-fallback,.rl-list-toggle{pointer-events:auto}

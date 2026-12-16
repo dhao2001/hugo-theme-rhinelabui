@@ -1,0 +1,5 @@
+{{- $enabled := ne (index site.Params.rhine.article .key) false -}}
+{{- if isset .page.Params .key -}}
+  {{- $enabled = ne (index .page.Params .key) false -}}
+{{- end -}}
+{{- return $enabled -}}

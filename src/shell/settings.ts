@@ -1,9 +1,10 @@
 import type { AntialiasPreference, FrameRateCap, QualityPreference, TransmissionPreference } from "../shared/contract";
 import { reducedMotion } from "../shared/boot-policy";
 import { ViewTransition } from "./view-transition";
+import { compactScreen } from "./device";
 
 export interface Config {
-  archiveURL: string; searchURL: string; sceneURL: string; bootURL: string; modelURL: string;
+  archiveURL: string; searchClientURL: string; sceneURL: string; bootURL: string; modelURL: string;
   posterURL: { dark: string; light: string }; homeURL: string;
   theme: "dark" | "light" | "auto"; liveBackground: "home" | "all" | "off";
   boot: "session" | "always" | "off"; quality: QualityPreference; fps: FrameRateCap;
@@ -30,7 +31,8 @@ export class Settings {
   readonly values: Preferences = stored("rl-settings", {});
   readonly motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
   readonly colorQuery = matchMedia("(prefers-color-scheme: dark)");
-  readonly compact = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+  readonly compact = compactScreen();
+  private resolvedTheme?: "dark" | "light";
   private viewTransition = new ViewTransition();
   onChange = () => {};
   constructor(readonly config: Config) {
@@ -71,7 +73,12 @@ export class Settings {
   }
   apply(animateView = false) {
     const html = document.documentElement;
-    html.dataset.rlTheme = this.dark ? "dark" : "light";
+    const theme = this.dark ? "dark" : "light";
+    const previous = this.resolvedTheme;
+    html.dataset.rlTheme = this.resolvedTheme = theme;
+    if (previous && previous !== theme) {
+      document.dispatchEvent(new CustomEvent("rl:themechange", { detail: { theme } }));
+    }
     html.dataset.rlMotion = this.reduced ? "reduced" : "full";
     html.classList.toggle("rl-lite", this.lite);
     this.applyView(animateView);

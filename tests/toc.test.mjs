@@ -116,8 +116,8 @@ test("empty and entirely out-of-range headings never render a TOC", async () => 
 });
 
 test("numbering never leaks into search text or RSS summaries", async () => {
-  const baseline = JSON.parse(await readFile(join(sites.baseline.destination, "search.json"), "utf8"));
-  const numbered = JSON.parse(await readFile(join(sites["numbered-ul"].destination, "search.json"), "utf8"));
+  const baseline = JSON.parse(await readFile(join(sites.baseline.destination, "_search", "meta.json"), "utf8"));
+  const numbered = JSON.parse(await readFile(join(sites["numbered-ul"].destination, "_search", "meta.json"), "utf8"));
   assert.deepEqual(numbered, baseline);
   for (const site of Object.values(sites)) {
     const rss = await readFile(join(site.destination, "index.xml"), "utf8");

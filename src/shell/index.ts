@@ -1,3 +1,8 @@
+import { comments } from "./features/comments";
+import { searchPage } from "./features/search-page";
+import { mermaid } from "./features/mermaid";
+import { math } from "./features/math";
+import { gallery } from "./features/gallery";
 import { Settings, kind, roll, pad } from "./settings";
 import type { Config } from "./settings";
 import { Router } from "./router";
@@ -5,7 +10,35 @@ import { Archive } from "./archive";
 import { SceneManager } from "./scene";
 import { Modals } from "./modals";
 import { Reader } from "./reader";
-import { Scrollbar, currentScrollElement } from "./scrollbar";
+import { Scrollbar } from "./scrollbar";
+import { PageLifecycle } from "./lifecycle";
+import { resources } from "./resources";
+import { overlays } from "./overlays";
+
+function extensions(settings: Settings, router: Router, archive: Archive, modals: Modals) {
+  const getTheme = (): "dark" | "light" => settings.dark ? "dark" : "light";
+  const lifecycle = new PageLifecycle(getTheme);
+  lifecycle.registerFeature(new Reader(settings, archive));
+  lifecycle.registerFeature(comments);
+  lifecycle.registerFeature(searchPage(modals.search, router, settings.config.i18n));
+  lifecycle.registerFeature(mermaid);
+  lifecycle.registerFeature(math);
+  lifecycle.registerFeature(gallery);
+  return {
+    registerFeature: lifecycle.registerFeature.bind(lifecycle),
+    loadScript: resources.loadScript.bind(resources),
+    loadStyle: resources.loadStyle.bind(resources),
+    loadModule: resources.loadModule.bind(resources),
+    pushOverlay: overlays.push.bind(overlays),
+    getTheme,
+    navigate: (url: string) => router.navigate(url),
+    updateQuery: router.updateQuery.bind(router),
+  };
+}
+
+declare global {
+  interface Window { Rhine: ReturnType<typeof extensions> }
+}
 
 const configNode = document.querySelector("#rl-config");
 if (configNode?.textContent) {
@@ -17,7 +50,7 @@ if (configNode?.textContent) {
     const router = new Router(settings);
     const scene = new SceneManager(settings, archive);
     const modals = new Modals(settings, archive, scene);
-    const reader = new Reader(settings, archive);
+    window.Rhine = extensions(settings, router, archive, modals);
     const html = document.documentElement;
     const header = document.querySelector<HTMLElement>("#rl-hud-top");
     if (header) {
@@ -35,7 +68,7 @@ if (configNode?.textContent) {
       if (scene.blocked || kind() !== "home") return;
       const record = archive.current;
       if (!record) return;
-      void scene.controller?.setMode("detail");
+      // Only an arrived route owns the scene, even if this request stalls or is cancelled.
       void router.navigate(record.url);
     };
     scene.onActivate = open;
@@ -43,7 +76,7 @@ if (configNode?.textContent) {
     modals.onReplay = () => { if (kind() === "home") void scene.start(true); };
     settings.onChange = () => { scene.updateSettings(); modals.updateSettings(); archive.render(); };
     const arrived = () => {
-      settings.applyView(); archive.render(); archive.syncArticle(); reader.mount();
+      settings.applyView(); archive.render();
       void scene.start();
     };
     document.addEventListener("rl:navigate", arrived);
@@ -57,8 +90,8 @@ if (configNode?.textContent) {
       if (action === "open" && archive.current && kind() === "home") { event.preventDefault(); open(); return; }
       if (action === "search" || action === "saved" || action === "settings") { event.preventDefault(); void modals.open(action); return; }
       if (action === "save") {
-        const id = target.closest<HTMLElement>("[data-rl-id]")?.dataset.rlId;
-        if (id) { event.preventDefault(); archive.toggleSaved(id); } return;
+        const path = target.dataset.rlPath;
+        if (path) { event.preventDefault(); archive.toggleSaved(path); } return;
       }
       if (action === "reinit") {
         event.preventDefault();
@@ -66,7 +99,7 @@ if (configNode?.textContent) {
         else void router.navigate(config.homeURL).then(() => { if (kind() === "home") void scene.start(true); });
         return;
       }
-      if (kind() !== "home" || modals.opened) return;
+      if (kind() !== "home" || overlays.opened) return;
       if (action === "prev") { event.preventDefault(); archive.stepFile(-1); }
       if (action === "next") { event.preventDefault(); archive.stepFile(1); }
       if (action === "column-prev") { event.preventDefault(); archive.stepColumn(-1); }
@@ -75,7 +108,7 @@ if (configNode?.textContent) {
       if (target.dataset.rlRow !== undefined) { event.preventDefault(); archive.select({ column: archive.selection.column, row: Number(target.dataset.rlRow) }); }
     }, true);
     document.addEventListener("keydown", event => {
-      if (event.defaultPrevented || html.classList.contains("rl-booting") || modals.opened || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      if (event.defaultPrevented || html.classList.contains("rl-booting") || overlays.opened || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       const target = event.target as HTMLElement;
       if (target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]')) return;
       if (event.key === "/") { event.preventDefault(); void modals.open("search"); return; }
@@ -85,7 +118,7 @@ if (configNode?.textContent) {
         void router.navigate(parent?.href ?? config.homeURL); return;
       }
       if (kind() !== "home") return;
-      const cardView = !settings.listView && currentScrollElement() === document.scrollingElement;
+      const cardView = !settings.listView && html.matches(".rl-live,.rl-lite");
       if (cardView && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
         if (target.closest("a,button") && !target.closest(".rl-archive-controls")) return;
         event.preventDefault();
@@ -110,12 +143,12 @@ if (configNode?.textContent) {
       };
       tick(); setInterval(tick, 1000);
     }
-    void archive.load().then(() => { archive.syncArticle(); archive.render(); }).catch(() => {});
+    void archive.load().catch(() => {});
     document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: kind() } }));
   } catch (error) {
     headerObserver?.disconnect();
     // Keep server-rendered navigation and archive links usable if initialization fails.
-    document.documentElement.classList.remove("js", "rl-scrollbar", "rl-booting", "rl-boot-pending", "rl-modal-open");
+    document.documentElement.classList.remove("js", "rl-scrollbar", "rl-booting", "rl-boot-pending", "rl-scene-pending", "rl-modal-open");
     document.documentElement.classList.add("no-js");
     console.error("Rhine shell could not start", error);
   }

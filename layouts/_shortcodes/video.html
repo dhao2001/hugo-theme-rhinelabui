@@ -1,0 +1,14 @@
+{{- $src := or (.Get "src") (.Get 0) -}}
+{{- if $src -}}
+  {{- $video := partial "rhine/image/resolve.html" (dict "page" .Page "src" $src) -}}
+  <figure class="rl-video">
+    <video controls preload="metadata" src="{{ $video.url }}" playsinline
+      {{- with .Get "poster" }} poster="{{ (partial "rhine/image/resolve.html" (dict "page" $.Page "src" .)).url }}"{{ end }}
+      {{- if eq (string (.Get "autoplay")) "true" }} autoplay{{ end }}
+      {{- if eq (string (.Get "muted")) "true" }} muted{{ end }}
+      {{- if eq (string (.Get "loop")) "true" }} loop{{ end }}></video>
+    {{- with .Get "caption" }}<figcaption>{{ . }}</figcaption>{{ end }}
+  </figure>
+{{- else -}}
+  {{- warnf "Missing video src at %s" .Position -}}
+{{- end -}}

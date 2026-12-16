@@ -2,72 +2,47 @@
 {{- $data := partialCached "rhine/archive-data.html" . site.Language.Lang -}}
 {{- $record := index $data.byPage .RelPermalink -}}
 {{- $isPost := eq (partial "rhine/kind.html" .) "post" -}}
-{{- $enable := ne site.Params.rhine.toc.enable false -}}
-{{- $numbered := eq site.Params.rhine.toc.numbered true -}}
-{{- $numberHeadings := eq site.Params.rhine.toc.numberHeadings true -}}
-{{- if isset .Params "toc" }}{{ $enable = ne .Params.toc false }}{{ end -}}
-{{- if isset .Params "tocnumbered" }}{{ $numbered = eq .Params.tocNumbered true }}{{ end -}}
-{{- if isset .Params "numberheadings" }}{{ $numberHeadings = eq .Params.numberHeadings true }}{{ end -}}
-{{- $tocHTML := .TableOfContents -}}
-{{- $toc := and $enable (strings.Contains $tocHTML "<a href=") -}}
-{{- $content := .Content -}}
-{{- if or (and $toc $numbered) $numberHeadings -}}
-  {{- /* Number like CSS counters over Hugo's TOC: each nested list starts at 0 and only linked items count,
-       so a skipped level keeps its 0 (h2 then h4 is 1.0.1.). An h1 above startLevel splits the root into
-       sibling lists; the root count continues across them. Keys are the TOC's escaped hrefs. */ -}}
-  {{- $numbers := newScratch -}}
-  {{- $stack := slice -}}
-  {{- $root := 0 -}}
-  {{- range findRE `</?[ou]l>|<a href="#[^"]*">` $tocHTML -}}
-    {{- if in (slice "<ol>" "<ul>") . -}}
-      {{- $stack = $stack | append (cond (eq (len $stack) 0) $root 0) -}}
-    {{- else if hasPrefix . "</" -}}
-      {{- if eq (len $stack) 1 }}{{ $root = index $stack 0 }}{{ end -}}
-      {{- $stack = first (sub (len $stack) 1) $stack -}}
-    {{- else -}}
-      {{- $last := sub (len $stack) 1 -}}
-      {{- $stack = (first $last $stack) | append (add (index $stack $last) 1) -}}
-      {{- $numbers.Set (strings.TrimSuffix "\">" (strings.TrimPrefix "<a href=\"#" .)) (printf "%s." (delimit $stack ".")) -}}
-    {{- end -}}
-  {{- end -}}
-  {{- if and $toc $numbered -}}
-    {{- range $id, $number := $numbers.Values -}}
-      {{- $link := printf "<a href=\"#%s\">" $id -}}
-      {{- $tocHTML = replace $tocHTML $link (printf "%s<span class=\"rl-toc-number\">%s</span> " $link $number) -}}
-    {{- end -}}
-  {{- end -}}
-  {{- if $numberHeadings -}}
-    {{- /* Content is already rendered: decorate only this page's HTML, never Plain, search or RSS. */ -}}
-    {{- range findRE "<h[1-6] id=\"[^\"]*\"[^>]*>" $content -}}
-      {{- $opening := . -}}
-      {{- $id := replaceRE "^<h[1-6] id=\"([^\"]*)\".*$" "$1" $opening -}}
-      {{- with $numbers.Get $id -}}
-        {{- $content = replace $content $opening (printf "%s<span class=\"rl-heading-number\" aria-hidden=\"true\">%s</span> " $opening .) 1 -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
-{{- end -}}
-<article class="rl-reader{{ if not $isPost }} rl-reader--page{{ end }}{{ if $toc }} rl-reader--has-toc{{ end }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
+{{- $toc := partial "rhine/toc-numbers.html" . -}}
+{{- $math := site.Params.rhine.math.enabled -}}
+{{- if isset .Params "math" }}{{ $math = .Params.math }}{{ end -}}
+<article class="rl-reader{{ if not $isPost }} rl-reader--page{{ end }}{{ if $toc.visible }} rl-reader--has-toc{{ end }}"
+  {{ if $math }}data-rl-math="katex" data-rl-katex="{{ partial "rhine/external.html" "katex" | jsonify }}" data-rl-math-toc="{{ site.Params.rhine.math.renderTOC }}"{{ end }}
+  {{ if site.Params.rhine.gallery.lightbox }} data-rl-gallery="{{ partial "rhine/external.html" "photoswipe" | jsonify }}"{{ end }} data-rl-path="{{ .Path }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
   <header class="rl-reader-head">
     <div class="rl-reader-eyebrow"><a href="{{ site.Home.RelPermalink }}">{{ i18n "archive" }}</a><span>/</span>{{ if $record }}<span>FILE NUMBER: {{ $record.id }}</span>{{ else }}<span>{{ i18n "document" }}</span>{{ end }}</div>
     <h1>{{ .Title }}</h1>
     {{ with .Params.subtitle }}<p class="rl-reader-subtitle">{{ . }}</p>{{ end }}
     {{ if $isPost }}
     <div class="rl-meta">
-      <time datetime="{{ .Date.Format "2006-01-02T15:04:05Z07:00" }}">{{ .Date.Format "2006-01-02" }}</time>
-      {{ if gt .Lastmod.Unix .Date.Unix }}<span>{{ i18n "updated" }} <time datetime="{{ .Lastmod.Format "2006-01-02T15:04:05Z07:00" }}">{{ .Lastmod.Format "2006-01-02" }}</time></span>{{ end }}
-      <span>{{ .ReadingTime }} {{ i18n "minutes" }}</span><span>{{ .WordCount }} {{ i18n "words" }}</span>
-      {{ with $record }}{{ with index $data.columns .column }}<a href="{{ .url }}">{{ .name }}</a>{{ end }}{{ end }}
+      <time datetime="{{ .Date.Format "2006-01-02T15:04:05Z07:00" }}">{{ partial "rhine/format-date.html" (dict "key" "published" "date" .Date) }}</time>
+      {{ if gt .Lastmod.Unix .Date.Unix }}<span>{{ i18n "updated" }} <time datetime="{{ .Lastmod.Format "2006-01-02T15:04:05Z07:00" }}">{{ partial "rhine/format-date.html" (dict "key" "updated" "date" .Lastmod) }}</time></span>{{ end }}
+      {{ if partial "rhine/article-option.html" (dict "page" . "key" "readingtime") }}<span>{{ .ReadingTime }} {{ i18n "minutes" }}</span>{{ end }}
+      {{ if partial "rhine/article-option.html" (dict "page" . "key" "wordcount") }}<span>{{ .WordCount }} {{ i18n "words" }}</span>{{ end }}
+      {{ if ne site.Params.rhine.columns "categories" }}{{ with index $data.columns $record.column }}<a href="{{ .url }}">{{ .name }}</a>{{ end }}{{ end }}
+      {{ with .GetTerms "categories" }}<span class="rl-categories">{{ i18n "categories" }}{{ range . }} <a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>{{ end }}</span>{{ end }}
       <span class="rl-clearance">{{ .Params.clearance | default "LEVEL 1" }}</span>
+      {{ with .Translations }}<span class="rl-translations">{{ i18n "translations" }}{{ range . }} <a href="{{ .RelPermalink }}" hreflang="{{ .Language.Locale | default .Language.Lang }}" data-rl-no-pjax>{{ .Language.LanguageName | default .Language.Lang }}</a>{{ end }}</span>{{ end }}
     </div>
     {{ end }}
-    <div class="rl-reader-actions"><div class="rl-tags">{{ range .GetTerms "tags" }}<a href="{{ .RelPermalink }}">#{{ .LinkTitle }}</a>{{ end }}</div>{{ with $record }}<button type="button" class="rl-save" data-rl-action="save" data-rl-id="{{ .id }}" aria-pressed="false">＋ {{ i18n "save" }}</button>{{ end }}</div>
+    <div class="rl-reader-actions"><div class="rl-tags">{{ range .GetTerms "tags" }}<a href="{{ .RelPermalink }}">#{{ .LinkTitle }}</a>{{ end }}</div>{{ with $record }}<button type="button" class="rl-save" data-rl-action="save" data-rl-path="{{ $.Path }}" data-rl-id="{{ .id }}" aria-pressed="false">＋ {{ i18n "save" }}</button>{{ end }}</div>
+    {{ if and $isPost .Params.image (partial "rhine/article-option.html" (dict "page" . "key" "cover")) }}
+      <figure class="rl-cover">
+        {{ $image := partial "rhine/image/resolve.html" (dict "page" . "src" .Params.image) }}
+        {{ partial "rhine/image/img.html" (dict "image" $image "alt" (.Params.imageAlt | default "") "cover" true) }}
+        {{ with .Params.imageCaption }}<figcaption>{{ . }}</figcaption>{{ end }}
+      </figure>
+    {{ end }}
   </header>
-  {{ if $toc }}<aside class="rl-toc" aria-label="{{ i18n "contents" }}"><details><summary>{{ i18n "contents" }}</summary>{{ $tocHTML | safeHTML }}</details></aside>{{ end }}
-  <div class="rl-prose">{{ $content | safeHTML }}</div>
+  {{ if $toc.visible }}<aside class="rl-toc" aria-label="{{ i18n "contents" }}"><details><summary>{{ i18n "contents" }}</summary>{{ $toc.html | safeHTML }}</details></aside>{{ end }}
+  {{ partial "rhine/extend/article-before.html" . }}
+  <div class="rl-prose">{{ $toc.content | safeHTML }}</div>
+  {{ with .Params.links }}{{ partial "rhine/links.html" $ }}{{ end }}
+  {{ partial "rhine/article-footer.html" . }}
+  {{ if $isPost }}{{ partial "rhine/related.html" . }}{{ end }}
   {{ if $isPost }}<nav class="rl-pager" aria-label="{{ i18n "articleNavigation" }}">
     {{ with .PrevInSection }}<a href="{{ .RelPermalink }}"><small>← {{ i18n "previous" }}</small><span>{{ .Title }}</span></a>{{ end }}
     {{ with .NextInSection }}<a href="{{ .RelPermalink }}"><small>{{ i18n "next" }} →</small><span>{{ .Title }}</span></a>{{ end }}
   </nav>{{ end }}
+  {{ partial "rhine/comments/include.html" . }}
 </article>
 {{ end }}

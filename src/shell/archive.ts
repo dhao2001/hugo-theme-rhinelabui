@@ -6,6 +6,11 @@ import { phoneQuery } from "./scrollbar";
 // Phones and tablets keep their 44px tick targets; only desktop landscape compresses ticks to fit.
 const fitTicksQuery = matchMedia("(min-width:900px) and (min-height:600px) and (orientation:landscape)");
 
+function readSaved() {
+  const values = stored<unknown>("rl-saved", []);
+  return new Set<string>(Array.isArray(values) ? values.filter(value => typeof value === "string") : []);
+}
+
 export class Archive {
   private loading?: Promise<ArchiveIndex>;
   index?: ArchiveIndex;
@@ -13,12 +18,12 @@ export class Archive {
   private memory = new Map<number, number>();
   private ticks?: HTMLElement;
   private tickObserver = new ResizeObserver(() => this.layoutTicks());
-  saved = new Set<string>(stored<unknown[]>("rl-saved", []).filter((id): id is string => typeof id === "string"));
+  private saved = readSaved();
   onSelect = (_selection: SceneSelection) => {};
   constructor(private settings: Settings) {
     addEventListener("storage", event => {
       if (event.key === "rl-saved") {
-        this.saved = new Set(stored<string[]>("rl-saved", [])); this.refreshSaved();
+        this.saved = readSaved(); this.migrateSaved(); this.refreshSaved();
       }
     });
     this.refreshSaved();
@@ -27,7 +32,12 @@ export class Archive {
     return this.loading ??= fetch(this.settings.config.archiveURL).then(async response => {
       if (!response.ok) throw new Error("Archive unavailable");
       this.index = await response.json() as ArchiveIndex;
+      this.migrateSaved();
+      this.syncArticle();
       this.render(); return this.index;
+    }).catch(error => {
+      this.loading = undefined;
+      throw error;
     });
   }
   get current(): ArchiveRecord | undefined { return this.index?.records.find(record => record.column === this.selection.column && record.row === this.selection.row); }
@@ -52,18 +62,35 @@ export class Archive {
   }
   syncArticle() {
     const article = document.querySelector<HTMLElement>("article[data-rl-column][data-rl-row]");
-    if (article) this.select({ column: Number(article.dataset.rlColumn), row: Number(article.dataset.rlRow) });
+    if (article) this.select({ column: Number(article.dataset.rlColumn), row: Number(article.dataset.rlRow) }, false);
   }
-  toggleSaved(id: string) {
-    if (this.saved.has(id)) this.saved.delete(id); else this.saved.add(id);
+  private migrateSaved() {
+    if (!this.index) return;
+    let changed = false;
+    for (const value of this.saved) {
+      if (value.startsWith("/")) continue;
+      const path = this.index.records.find(record => record.id === value)?.path;
+      if (path) {
+        this.saved.delete(value);
+        this.saved.add(path);
+        changed = true;
+      }
+    }
+    if (changed) persist("rl-saved", [...this.saved]);
+  }
+  get savedRecords() {
+    const remaining = new Set(this.saved);
+    return this.index?.records.filter(record => remaining.delete(record.path)) ?? [];
+  }
+  toggleSaved(path: string) {
+    if (this.saved.has(path)) this.saved.delete(path); else this.saved.add(path);
     persist("rl-saved", [...this.saved]); this.refreshSaved();
-    announce(this.saved.has(id) ? "Archive saved" : "Archive removed from saved");
+    announce(this.saved.has(path) ? "Archive saved" : "Archive removed from saved");
   }
   refreshSaved() {
     document.querySelectorAll<HTMLElement>("[data-rl-saved-count], #rl-saved-count").forEach(node => roll(node, pad(this.saved.size), this.settings.reduced));
     document.querySelectorAll<HTMLButtonElement>('[data-rl-action="save"]').forEach(button => {
-      const id = button.closest<HTMLElement>("[data-rl-id]")?.dataset.rlId ?? "";
-      const saved = this.saved.has(id);
+      const saved = this.saved.has(button.dataset.rlPath ?? "");
       button.setAttribute("aria-pressed", String(saved));
       button.textContent = saved ? this.settings.config.i18n.unsave ?? "− REMOVE FROM SAVED" : this.settings.config.i18n.save ?? "＋ SAVE ARCHIVE";
     });

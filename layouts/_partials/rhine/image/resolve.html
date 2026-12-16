@@ -1,0 +1,28 @@
+{{- $url := .src -}}
+{{- $absolute := $url -}}
+{{- $resource := false -}}
+{{- $processable := false -}}
+{{- $width := 0 -}}
+{{- $height := 0 -}}
+{{- if hasPrefix $url "//" -}}
+  {{- $absolute = printf "%s:%s" ((urls.Parse site.BaseURL).Scheme | default "https") $url -}}
+{{- else if not (urls.Parse $url).IsAbs -}}
+  {{- $path := strings.TrimPrefix "/" $url -}}
+  {{- with or (.page.Resources.Get $path) (.page.Resources.GetMatch $path) (resources.Get $path) -}}
+    {{- $resource = . -}}
+    {{- $processable = in (slice "image/png" "image/jpeg" "image/webp" "image/tiff" "image/bmp") .MediaType.Type -}}
+    {{- if and $processable site.Params.rhine.images.autoOrient -}}
+      {{- $resource = .Filter images.AutoOrient -}}
+    {{- end -}}
+    {{- if or $processable (eq .MediaType.Type "image/gif") -}}
+      {{- $width = $resource.Width -}}
+      {{- $height = $resource.Height -}}
+    {{- end -}}
+    {{- $url = $resource.RelPermalink -}}
+    {{- $absolute = $resource.Permalink -}}
+  {{- else -}}
+    {{- $url = relURL $path -}}
+    {{- $absolute = absURL $path -}}
+  {{- end -}}
+{{- end -}}
+{{- return dict "resource" $resource "url" $url "absURL" $absolute "width" $width "height" $height "processable" $processable -}}

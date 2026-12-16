@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ site.Language.Locale | default site.Language.Lang }}" data-rl-theme="{{ if eq site.Params.rhine.theme "light" }}light{{ else }}dark{{ end }}" data-rl-kind="{{ partial "rhine/kind.html" . }}" class="no-js">
+<html lang="{{ site.Language.Locale | default site.Language.Lang }}"{{ with site.Language.Direction }} dir="{{ . }}"{{ end }} data-rl-theme="{{ if eq site.Params.rhine.theme "light" }}light{{ else }}dark{{ end }}" data-rl-kind="{{ partial "rhine/kind.html" . }}" class="no-js">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,5 +17,6 @@
   <div id="rl-modal-root"></div>
   <div id="rl-boot"></div>
   <div id="rl-announcer" class="rl-sr-only" aria-live="polite"></div>
+  {{ partial "rhine/extend/footer.html" . }}
 </body>
 </html>

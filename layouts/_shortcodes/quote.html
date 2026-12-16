@@ -1,0 +1,12 @@
+{{- $author := .Get "author" -}}
+{{- $source := .Get "source" -}}
+{{- $url := .Get "url" -}}
+<figure class="rl-quote">
+  <blockquote>{{ .Inner | .Page.RenderString (dict "display" "block") }}</blockquote>
+  {{ if or $author $source $url }}
+    <figcaption>{{ with $author }}— {{ . }}{{ end }}
+      {{ if $url }}<cite><a href="{{ $url | relURL }}">{{ $source | default $url }}</a></cite>
+      {{ else if $source }}<cite>{{ $source }}</cite>{{ end }}
+    </figcaption>
+  {{ end }}
+</figure>

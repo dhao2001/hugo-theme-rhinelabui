@@ -1,0 +1,15 @@
+{{- $article := site.Params.rhine.article -}}
+{{- $license := "" -}}
+{{- if eq (printf "%T" .Params.license) "string" -}}
+  {{- $license = .Params.license -}}
+{{- else if and (ne .Params.license false) (or $article.license.enabled (eq .Params.license true)) -}}
+  {{- $license = $article.license.default -}}
+{{- end -}}
+{{- $after := partial "rhine/extend/article-after.html" . -}}
+{{- if or $license $article.footerText (strings.TrimSpace $after) }}
+<footer class="rl-article-footer">
+  {{ with $license }}<p class="rl-license"><strong>{{ i18n "license" }}</strong> {{ . }}</p>{{ end }}
+  {{ with $article.footerText }}<p>{{ . }}</p>{{ end }}
+  {{ $after }}
+</footer>
+{{- end -}}

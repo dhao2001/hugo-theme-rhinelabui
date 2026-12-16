@@ -7,11 +7,21 @@ tags: ["WebGL", "性能", "前端"]
 categories: ["前端图形"]
 clearance: "LEVEL 1"
 toc: true
+math: true
 ---
 
 ## 为纹理说明它代表什么
 
 颜色贴图通常带有 sRGB 编码，进入照明计算前应转换到线性工作空间。法线、粗糙度、金属度等贴图存放的是数据，不应经过同样的颜色解码。
+
+以归一化通道值 \(c_{\text{sRGB}} \in [0, 1]\) 为例，IEC 61966-2-1 标准的 sRGB 到线性空间分段转换定义为：
+
+$$c_{\text{linear}} = \begin{cases} \dfrac{c_{\text{sRGB}}}{12.92}, & c_{\text{sRGB}} \le 0.04045 \\[8pt] \left(\dfrac{c_{\text{sRGB}} + 0.055}{1.055}\right)^{2.4}, & c_{\text{sRGB}} > 0.04045 \end{cases}$$
+
+当忽略分段近似直接取 \(\gamma = 2.2\) 或把线性数据误标为 sRGB 时，暗部与高光斜率都会发生偏移，在物理光照与金属粗糙度模型下尤为明显。
+
+> [!WARNING]
+> 不要把法线贴图、粗糙度贴图或金属度贴图标记为 `THREE.SRGBColorSpace`。这组贴图存放的是几何方向与材质参数而非感知颜色，经过反伽马解码会直接扭曲高光方向与能量守恒。
 
 ```ts
 import * as THREE from "three";

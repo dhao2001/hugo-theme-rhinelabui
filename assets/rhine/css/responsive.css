@@ -61,6 +61,9 @@
 @media (max-width: 599px), (orientation: landscape) and (max-height: 599px) {
   html[data-rl-kind="home"] #rl-hud-bottom { inset: auto 0 0; min-height: calc(44px + env(safe-area-inset-bottom)); padding: 0 var(--rl-edge) env(safe-area-inset-bottom); gap: 12px; background: linear-gradient(transparent,var(--rl-paper) 30%); }
   html[data-rl-kind="home"] .rl-reinit { display: flex; align-items: center; min-height: 44px; font-size: 8px; }
+  #rl-hud-bottom:has(.rl-footer-info) .rl-session { display: none; }
+  .rl-footer-info { gap: 10px; margin-left: 0; }
+  .rl-footer-info a { padding-block: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

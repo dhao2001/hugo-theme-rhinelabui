@@ -133,12 +133,20 @@ class ArchiveScene implements SceneController {
   private viewportWidth = 1;
   private viewportHeight = 1;
   private resizePending = false;
-  private modeWaiters: (() => void)[] = [];
+  private resolveMode?: (settled: boolean) => void;
+  // Keep the physical selection until the old label has returned to the array.
+  private pendingSlot: number | null = null;
+  private seeking = false;
+  private snapPending = false;
   private events: { [K in keyof SceneEvents]: Set<SceneEvents[K]> } = { select: new Set(), activate: new Set(), hover: new Set(), quality: new Set() };
   private inputEvents = new AbortController();
   select(selection: SceneSelection, immediate = false) {
     const index = this.data.find(selection);
     if (index < 0 || this.disposed) return;
+    if (this.pendingSlot !== null || this.seeking || this.targetDetail || this.returnY !== null) {
+      void this.setMode(this.mode, immediate, selection);
+      return;
+    }
     if (index === this.selectedSlot && !immediate) return;
     this.selectIndex(index);
     if (immediate || this.paused || !this.motion.selectionTransition) {
@@ -152,29 +160,75 @@ class ArchiveScene implements SceneController {
     this.selectIndex(index, { cell });
     for (const handler of this.events.select) handler(this.data.selection(index));
   }
-  setMode(mode: SceneMode, immediate = false): Promise<void> {
-    if (this.disposed) return Promise.resolve();
+  setMode(mode: SceneMode, immediate = false, selection?: SceneSelection): Promise<boolean> {
+    if (this.disposed) return Promise.resolve(false);
+    this.resolveMode?.(false);
+    const result = new Promise<boolean>(resolve => { this.resolveMode = resolve; });
+    this.cancelDrawRetry();
+    this.snapPending = false;
     this.wakeCadence();
-    for (const resolve of this.modeWaiters.splice(0)) resolve();
     this.cancelPointer();
     this.setHover(null);
+    if (mode !== "archive" || immediate && this.introStart !== null) this.cancelIntro();
     this.mode = mode;
-    if (mode !== "archive") this.introStart = null;
     this.looping = true;
     this.targetReveal = 1;
-    this.targetDetail = Number(mode === "detail" && !this.data.empty);
-    this.targetRotation = this.targetDetail ? -.12 : 0;
-    this.returnY = !this.targetDetail && this.rotation !== 0 ? this.model.position.y : null;
-    if (this.targetDetail) this.decryption.enter();
-    else this.decryption.leave();
     this.lastInteraction = this.clock;
     this.pointer.set(0, 0);
     this.renderer.domElement.style.cursor = mode === "archive" ? "grab" : "default";
-    if (immediate || this.paused || !this.motion.detailTransition) {
-      this.drawImmediately();
-      return Promise.resolve();
+
+    const index = selection ? this.data.find(selection) : this.pendingSlot ?? this.selectedSlot;
+    const change = index >= 0 && index !== this.selectedSlot;
+    const snap = immediate || this.paused || !this.motion.detailTransition || this.calibrating;
+    const withdraw = change && !snap && (this.pendingSlot !== null || this.targetDetail ||
+      this.returnY !== null || this.detail > .001 || this.lift.value > .401);
+    this.pendingSlot = withdraw ? index : null;
+    this.seeking = !snap && mode === "detail" && !withdraw && (this.seeking || change);
+    if (change && !withdraw) {
+      if (snap) this.replaceSelection(index);
+      else this.selectIndex(index);
     }
-    return new Promise(resolve => this.modeWaiters.push(resolve));
+    this.setExtraction(mode === "detail" && !withdraw && !this.seeking);
+    if (snap) this.drawImmediately();
+    return result;
+  }
+  private setExtraction(extract: boolean) {
+    this.targetDetail = Number(extract && !this.data.empty);
+    this.targetRotation = this.targetDetail ? -.12 : 0;
+    if (this.targetDetail) {
+      this.returnY = null;
+      this.decryption.enter();
+    } else {
+      if (this.rotation !== 0) this.returnY ??= this.model.position.y;
+      this.decryption.leave();
+    }
+  }
+  // No outgoing copy is needed at a physical handoff or on an immediate cut.
+  private replaceSelection(index: number) {
+    this.lift.value = this.lift.velocity = 0;
+    this.selectIndex(index);
+  }
+  private advanceSelection() {
+    if (this.pendingSlot !== null && this.returnY === null && this.lift.value <= .001) {
+      this.replaceSelection(this.pendingSlot);
+      this.pendingSlot = null;
+      this.seeking = this.mode === "detail";
+    }
+    if (this.seeking && this.tracksAligned(.06)) {
+      this.seeking = false;
+      this.setExtraction(true);
+    }
+  }
+  private tracksAligned(tolerance: number) {
+    const chosen = this.cellPosition(this.selectedCell);
+    return Math.abs(this.columnCamera.value - chosen.x) < tolerance &&
+      Math.abs(this.rail.value + 2.17 + chosen.z) < tolerance &&
+      Math.abs(this.shoulder.value - this.selectedCell.row) < tolerance &&
+      Math.abs(this.laneFocus.value - this.selectedCell.lane) < tolerance;
+  }
+  private settleMode() {
+    this.resolveMode?.(true);
+    this.resolveMode = undefined;
   }
   setReducedMotion(reduced: boolean) {
     this.setMotion(reduced ? reducedMotion() : fullMotion());
@@ -191,17 +245,28 @@ class ArchiveScene implements SceneController {
     this.cancelPointer();
     if (this.governor) this.updateGovernor(performance.now());
   }
+  private cancelDrawRetry() {
+    clearTimeout(this.pendingDrawTimer);
+    this.pendingDrawTimer = 0;
+  }
   resume() {
-    if (this.disposed || !this.paused || this.preparing && !this.prepareReleased) return;
+    if (this.disposed || !this.paused || this.calibrating) return;
+    this.cancelDrawRetry();
     this.paused = false;
     this.wakeCadence();
     this.last = performance.now() / 1000;
     this.refresh.reset(this.lastSubmittedFrame);
     this.raf = requestAnimationFrame(this.frame);
   }
+  cancelIntro() {
+    this.introRequested = false;
+    this.introStart = null;
+    this.awaitingIntro = false;
+    if (this.initialized && !this.calibrating) this.renderer.domElement.style.opacity = "1";
+  }
   playIntro() {
-    if (this.disposed) return;
-    if (this.preparing && !this.prepareReleased) { this.introRequested = true; return; }
+    if (this.disposed || this.mode !== "archive") return;
+    if (this.calibrating) { this.introRequested = true; return; }
     this.awaitingIntro = false;
     this.renderer.domElement.style.opacity = "1";
     this.introStart = this.motion.selectionTransition ? performance.now() / 1000 : null;
@@ -224,6 +289,7 @@ class ArchiveScene implements SceneController {
       // Once a target warm-up starts, finish the entire replacement before revealing it.
       await this.targetWarm;
       await this.warmFrame;
+      this.submitPreparedView();
       if (!this.awaitingIntro) this.renderer.domElement.style.opacity = "1";
     } finally { clearTimeout(timer); }
   }
@@ -279,9 +345,8 @@ class ArchiveScene implements SceneController {
       if (this.qualityPreference === "auto") this.governor.lockQuality({
         level: this.activeLevel, scale: this.qualityScale, capture: this.captureScale });
       this.measuring = false;
-      this.calibrating = false;
+      this.submitPreparedView();
       this.preparing = false;
-      this.restorePreparedView();
       this.persistQuality();
       this.perf?.mark("scene ready", { level: this.activeLevel, programs: this.renderer.info.programs?.length ?? 0 });
       this.readyResolve();
@@ -301,6 +366,7 @@ class ArchiveScene implements SceneController {
         if (this.prepareReleased) break;
         for (let frame = 0; frame < 3 && !this.prepareReleased; frame++) {
           await yieldPreparation();
+          if (this.prepareReleased) break;
           const programs = this.renderer.info.programs?.length ?? 0;
           this.lastGPUFrameTime = null;
           this.warmFrame = this.hiddenFrame(shot, false);
@@ -369,6 +435,29 @@ class ArchiveScene implements SceneController {
     this.clock = performance.now() / 1000;
     this.lastInteraction = this.clock;
   }
+  // Both normal completion and the optional-work deadline pass here. Hidden
+  // draws have drained their fences, so submit one fresh frame before reveal.
+  private submitPreparedView() {
+    if (!this.calibrating || this.disposed) return;
+    this.restorePreparedView();
+    if (this.resizePending) { this.resizePending = false; this.resize(); }
+    this.scanBlend = 0;
+    this.scanTime = 29.1;
+    this.idleGain = 0;
+    this.decryption.select();
+    this.setExtraction(this.mode === "detail");
+    this.resetCopies();
+    this.snap = true;
+    this.perf?.beginTick(true);
+    try {
+      this.update(this.clock, this.awaitingIntro ? { reveal: 0, lift: 0, zoom: 0, time: 21.9 } : undefined);
+    } finally {
+      this.perf?.endTick();
+      this.snap = false;
+    }
+    this.calibrating = false;
+    this.settleMode();
+  }
   private frame = (milliseconds: number) => {
     if (this.paused || this.disposed) return;
     const ready = this.gpu.poll(milliseconds);
@@ -381,22 +470,30 @@ class ArchiveScene implements SceneController {
     this.perf?.endTick();
     this.raf = requestAnimationFrame(this.frame);
   };
+  private resetCopies() {
+    for (const old of this.outgoing) {
+      this.scene.remove(old.group);
+      this.appearance.dispose(old.group);
+    }
+    this.outgoing = [];
+    this.pulses = [];
+    this.returnY = null;
+  }
   private drawImmediately() {
-    if (!this.loaded || !this.initialized || this.preparing && !this.prepareReleased) return;
-    this.snap = true;
+    if (!this.loaded || !this.initialized || this.calibrating) return;
+    this.snapPending = true;
     this.renderState.invalidate();
     this.drawFrame(performance.now() / 1000);
-    this.snap = false;
   }
   private drawFrame(time: number) {
-    if (this.disposed || !this.loaded || !this.initialized || this.preparing && !this.prepareReleased) return;
+    if (this.disposed || !this.loaded || !this.initialized || this.calibrating) return;
     // Warm-up is not a policy sample. Until the first live result establishes
     // cadence, submit only one live frame rather than an unpaced two-frame burst.
     if (!this.gpu.poll() || !this.liveSamples && !this.gpu.idle) {
       this.renderState.invalidate();
       if (this.paused && !this.pendingDrawTimer) this.pendingDrawTimer = window.setTimeout(() => {
         this.pendingDrawTimer = 0;
-        this.drawImmediately();
+        if (this.paused) this.drawFrame(performance.now() / 1000);
       }, 16);
       return;
     }
@@ -409,13 +506,25 @@ class ArchiveScene implements SceneController {
       if (elapsed < 5.1) cinematic = { reveal: ease(elapsed / .86), lift: extraction(21.9 + elapsed), zoom: 0, time: 21.9 + elapsed };
       else this.introStart = null;
     }
-    this.update(time, cinematic);
+    if (this.snapPending) {
+      this.snapPending = false;
+      if (this.pendingSlot !== null) this.replaceSelection(this.pendingSlot);
+      this.pendingSlot = null;
+      this.seeking = false;
+      this.resetCopies();
+      this.setExtraction(this.mode === "detail");
+      this.snap = true;
+    } else this.advanceSelection();
+    try {
+      this.update(time, cinematic);
+    } finally { this.snap = false; }
+    if (!this.resolveMode || cinematic || this.pendingSlot !== null || this.seeking) return;
     const targetLift = this.targetDetail ? INSPECTION_LIFT : this.mode === "ambient" || this.data.empty ? 0 : .4;
-    if (!cinematic && Math.abs(this.detail - this.targetDetail) < .002 &&
-        Math.abs(this.lift.value - targetLift) < .002 && this.outgoing.length === 0 &&
-        (!this.targetDetail || this.modelClarity() > .999)) {
-      for (const resolve of this.modeWaiters.splice(0)) resolve();
-    }
+    if (this.awaitingIntro || (this.cameraSettled && this.tracksAligned(.002) &&
+        Math.abs(this.columnCamera.velocity) < .002 && Math.abs(this.rail.velocity) < .002 &&
+        Math.abs(this.detail - this.targetDetail) < .001 && Math.abs(this.lift.value - targetLift) < .001 &&
+        this.returnY === null && this.outgoing.length === 0 && (this.mode !== "ambient" || !this.model.visible) &&
+        (!this.targetDetail || this.modelClarity() === 1))) this.settleMode();
   }
   selectedCardRect(): DOMRect | null {
     if (!this.loaded || this.data.empty || this.awaitingIntro || this.disposed) return null;
@@ -445,7 +554,7 @@ class ArchiveScene implements SceneController {
     this.gpu?.dispose();
     clearTimeout(this.pendingDrawTimer);
     this.observer?.disconnect();
-    for (const resolve of this.modeWaiters.splice(0)) resolve();
+    this.resolveMode?.(false);
     this.inputEvents.abort();
     this.cancelPointer();
     if (this.perf) delete window.__rlScene;
@@ -498,6 +607,7 @@ class ArchiveScene implements SceneController {
   get themeAmount() { return this.theme.background(performance.now() / 1000); }
   setTheme(dark: boolean, immediate = false) {
     this.wakeCadence();
+    this.options.dark = dark;
     this.theme.set(dark, performance.now() / 1000, this.selectedCell, immediate || this.paused);
     if (this.paused && this.loaded) this.drawFrame(performance.now() / 1000);
   }
@@ -1009,7 +1119,6 @@ class ArchiveScene implements SceneController {
     this.wakeCadence();
     this.governor.setTransmission(preference);
     this.applyGovernorQuality();
-    if (this.paused && this.loaded) this.drawImmediately();
   }
   setAntialias(preference: AntialiasPreference) {
     if (this.options.antialias === preference) return;
@@ -1018,7 +1127,6 @@ class ArchiveScene implements SceneController {
     // Sampling does not change shader defines. Reuse the tier's existing compile
     // gate instead of introducing another program variant or governor control.
     this.applyGovernorQuality();
-    if (this.paused && this.loaded) this.drawImmediately();
   }
   setQuality(preference: QualityPreference) {
     this.wakeCadence();
@@ -1027,7 +1135,6 @@ class ArchiveScene implements SceneController {
       this.governor.setPreference(preference);
     }
     this.applyGovernorQuality();
-    if (this.paused && this.loaded) this.drawImmediately();
   }
   private updateGovernor(now: number) {
     const archiveSettled = this.mode === "archive" && this.introStart === null && !this.targetDetail && this.detail < .002 &&
@@ -1071,12 +1178,12 @@ class ArchiveScene implements SceneController {
       }).catch(() => { this.tierCompile = null; });
       return;
     }
-    const changedTier = level !== this.activeLevel;
     this.activeLevel = level;
     this.qualityScale = scale;
     this.captureScale = capture;
     this.applyQuality(level);
-    if (changedTier || this.paused && this.resizePending) this.drawImmediately();
+    // A quality change replaces the buffer without skipping an in-flight withdrawal.
+    if (this.paused) this.drawFrame(performance.now() / 1000);
     this.persistQuality();
     this.notifyQuality();
   }
@@ -1436,7 +1543,7 @@ class ArchiveScene implements SceneController {
     return (
       !this.paused && this.mode === "archive" && !this.data.empty && !this.awaitingIntro &&
       this.looping &&
-      !this.targetDetail &&
+      this.pendingSlot === null && !this.targetDetail &&
       this.detail < 0.2 &&
       this.reveal >= 0.8 &&
       this.loaded &&
@@ -1934,7 +2041,7 @@ class ArchiveScene implements SceneController {
                     Math.abs(o.cell.row - selectedRow) < 5,
                 )
               ? 0
-              : this.mode === "ambient" || this.data.empty ? 0 : 0.4 * this.targetReveal,
+              : this.pendingSlot !== null || this.seeking || this.mode === "ambient" || this.data.empty ? 0 : 0.4 * this.targetReveal,
           this.motion.detailTransition ? 4.2 : 35,
           dt,
         );
@@ -2156,10 +2263,10 @@ class ArchiveScene implements SceneController {
       ? this.motion.detailTransition
       : this.motion.selectionTransition;
     const cameraBlend = cinematic || this.snap ? 1 : cameraTransition ? 1 - Math.exp(-dt * 5) : 1;
-    this.cameraSettled = this.camera.position.distanceToSquared(cameraPosition) < .000004 &&
-      this.cameraAim.distanceToSquared(cameraAim) < .000004;
     this.camera.position.lerp(cameraPosition, cameraBlend);
     this.cameraAim.lerp(cameraAim, cameraBlend);
+    this.cameraSettled = this.camera.position.distanceToSquared(cameraPosition) < .000004 &&
+      this.cameraAim.distanceToSquared(cameraAim) < .000004;
     this.camera.lookAt(this.cameraAim);
     this.camera.fov = THREE.MathUtils.lerp(
       this.camera.fov,
@@ -2321,7 +2428,7 @@ const mountScene: MountScene = async (host, options) => {
     scene.setQuality(options.quality);
     scene.setTheme(options.dark, true);
     scene.select(options.initialSelection, true);
-    await scene.setMode(options.initialMode, true);
+    void scene.setMode(options.initialMode, true);
     void scene.initialize();
     return scene;
   } catch (error) {
