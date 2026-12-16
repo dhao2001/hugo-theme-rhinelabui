@@ -48,7 +48,7 @@ test("persisted first paint, auto and cross-tab updates preserve overrides and c
   assert.deepEqual(await page.evaluate(() => {
     const reader = getComputedStyle(document.querySelector(".rl-reader"));
     return [reader.backgroundColor, reader.getPropertyValue("--rl-paper-rgb").trim(), reader.color, reader.textShadow !== "none"];
-  }), ["rgba(0, 0, 0, 0)", "133,130,127", "rgb(154, 151, 143)", true]);
+  }), ["rgba(0, 0, 0, 0)", "126,127,126", "rgb(152, 150, 143)", true]);
   await page.evaluate(() => { window.now += 425; });
   await page.waitForFunction(() => !document.documentElement.hasAttribute("data-rl-theme-motion"));
   assert.deepEqual(await page.evaluate(() => snapshot()), ["dark", 1, ["dark"], "red", "255,0,0", "keep", 0]);

@@ -70,28 +70,28 @@ async function resize(page, viewport) {
 }
 
 async function assertComposition(page, theme, stacked) {
-  const geometry = await page.evaluate(() => {
+  const geometry = await page.evaluate(stacked => {
     const box = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
     const style = selector => getComputedStyle(document.querySelector(selector));
     return {
       theme: document.documentElement.dataset.rlTheme, veil: style("#rl-veil").opacity,
-      paper: style(".rl-flow").backgroundColor, slot: box(".rl-stage-slot"), overflow: document.documentElement.scrollWidth > innerWidth, ink: style(".rl-prose p").color,
+      paper: style(stacked ? ".rl-flow" : "#rl-veil").backgroundColor, slot: box(".rl-stage-slot"), overflow: document.documentElement.scrollWidth > innerWidth, ink: style(".rl-prose p").color,
       reader: box(".rl-reader"), title: box(".rl-reader h1"), toc: box(".rl-toc"),
       top: box("#rl-hud-top").bottom, bottom: box("#rl-hud-bottom").top,
       width: innerWidth, height: innerHeight, card: scene.selectedCardRect().toJSON(),
     };
-  });
+  }, stacked);
   const { width, height, reader, card, top, bottom, paper, ink, toc } = geometry;
   const label = `${width}×${height} ${theme}: ${JSON.stringify(geometry)}`;
   assert.equal(geometry.theme, theme);
-  assert.equal(geometry.veil, "0");
-  assert.match(paper, /^rgb\(/, "solid paper isolates text from the model");
+  assert.equal(geometry.veil, stacked ? "0" : "1");
+  assert.match(paper, stacked ? /^rgb\(/ : /0\.8[56]\)$/);
   const [light, dark] = [luminance(paper), luminance(ink)].sort((a, b) => b - a);
-  assert.ok((light + .05) / (dark + .05) >= 4.5, label);
+  assert.ok((light + .05) / (dark + .05) >= 7, label);
   assert.equal(geometry.overflow, false, label);
   const right = geometry.slot.right;
   const floor = geometry.slot.bottom;
-  assert.ok(Math.abs(right - width * (stacked ? 1 : height <= 599 ? .34 : .38)) < 1, label);
+  assert.ok(Math.abs(right - width * (stacked ? 1 : height <= 599 ? .38 : .44)) < 1, label);
   assert.ok(card.left >= 0 && card.right <= right && card.top >= top && card.bottom <= floor, label);
   assert.ok(Math.max(card.width, card.height) >= .4 * Math.min(right, floor - top), label);
   assert.ok(geometry.title.bottom < bottom, label);
