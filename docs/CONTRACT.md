@@ -17,7 +17,7 @@
 
 ## 2. 构建产物与加载
 
-- **esbuild 入口**：`src/shell/index.ts → shell.js`、`src/scene/index.ts → scene.js`、`src/boot/index.ts → boot.js`。三者打包为独立 ESM 以支持懒加载，跨 bundle 仅从 `src/shared/contract.ts` 导入类型；首屏 preflight 与 shell 共享无依赖的 `src/shared/boot-policy.ts`。
+- **esbuild 入口**：`src/shell/index.ts → shell.js`、`src/scene/index.ts → scene.js`、`src/boot/index.ts → boot.js`。三者打包为独立 ESM 以支持懒加载，跨 bundle 仅从 `src/shared/contract.ts` 导入类型；首屏 preflight 与 shell 共享 `src/shared/boot-policy.ts`，shell 与 scene 共享 `src/shared/theme-motion.ts` 的主题过渡时间基。
 - **加载方式**：模板经 `<script type="module">` 加载 `shell.js`；`scene.js` 与 `boot.js` 由 shell 通过 `import(url)` 懒加载，默认导出分别符合 `MountScene`、`RunBoot`。
 - **首屏 preflight**：`src/shell/preflight.ts` 与 shell 共用 `src/shared/boot-policy.ts` 的开场判定与 storage key，打包为极小 IIFE `preflight.js` 内联在 head 的 `rl-config` 之后执行。将播放开场的主页在首帧添加 `.rl-boot-pending`，由 boot DOM 接管或取消/失败时清理；`Settings.reduced` 复用同一动态效果判定。
 - **静态资源与 URL**：所有 JS / CSS 与 `assets/rhine/visit/{visit-lighting.bin,visit-stock.json,visit-hero.json}` 均经 `resources.Get | fingerprint`（JS/CSS 生产环境追加 `minify`），站内 URL 经 `relURL` / `.RelPermalink` 生成以支持子路径部署。3D 基础模型为 `static/rhine/models/archive-cassette.glb`，Film 轻量阵列与外壳数据为上述三份 `assets/rhine/visit/` 文件（不引入重双环 `visit-rotors.bin`）；默认使用系统字体，不内置 webfont、音频或 Service Worker。
@@ -78,7 +78,8 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 | 属性/类 | 设置者 | 含义 |
 |---|---|---|
 | `data-rl-kind` | 模板首屏 + shell 每次切换 | 页面类型；主页大品牌区，其余页紧凑顶栏 |
-| `data-rl-theme` | 模板首屏（auto 时内联解析）+ shell | 配色 |
+| `data-rl-theme` | 模板首屏（auto 时内联解析）+ shell | 逻辑配色目标；切换时立即提交并触发过渡 |
+| `data-rl-theme-motion` | shell（主题过渡期间） | 标记正在执行 850 ms 配色插值，用于协调代码块着色与抑制重复背景过渡 |
 | `.no-js` → `.js` | shell 启动时 | JS 就绪标记 |
 | `.rl-live` | shell（通过 scene 准备门禁后） | 显示已编译暖机的 canvas，隐藏海报 |
 | `.rl-lite` | shell 启动时（`Settings.lite`） | 精简效果：海报作背景，卡片 HUD 直接显示 |
@@ -93,7 +94,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 
 ### 页面内容约定（`#rl-swap` 内）
 
-- **主页**（`home.html`，归属 shell）：`.rl-home` 包含卡片 HUD（callout、`ARCHIVE / SELECT`、档案刻度、列切换、按键提示）及服务端渲染的 `.rl-fallback` 列表（`partial "rhine/record-list.html"`）。在无 JS、`.rl-listview`，或未处于 `.rl-live`、`.rl-lite`、`.rl-scene-pending` 时展示 fallback。`button.rl-list-toggle` 切换两种视图，按钮文案显示目标视图（`LIST VIEW` / `CARD VIEW`），无可显示卡片 HUD 时隐藏。桌面有 JS 时 `.rl-fallback` 为固定在顶栏与底部控件之间的独立滚动区，手机与无 JS 随页面滚动。
+- **主页**（`home.html`，归属 shell）：`.rl-home` 包含卡片 HUD（callout、`.rl-hover-label` 悬浮标题预览、`ARCHIVE / SELECT`、档案刻度、列切换、按键提示）及服务端渲染的 `.rl-fallback` 列表（`partial "rhine/record-list.html"`）。在无 JS、`.rl-listview`，或未处于 `.rl-live`、`.rl-lite`、`.rl-scene-pending` 时展示 fallback。`button.rl-list-toggle` 切换两种视图，按钮文案显示目标视图（`LIST VIEW` / `CARD VIEW`），无可显示卡片 HUD 时隐藏。桌面有 JS 时 `.rl-fallback` 为固定在顶栏与底部控件之间的独立滚动区，手机与无 JS 随页面滚动。`.rl-hover-label` 仅在精确指针横屏（`≥ 1200×700`）的主页 3D 卡片态显示当前悬停卡的 `<文件号> / <标题>`（悬停已选卡照常显示，超长省略号截断）。
 - **文章页**：`article.rl-reader[data-reading-layout][data-rl-path][data-rl-id][data-rl-column][data-rl-row]`（`rhineLayout` 白名单解析，默认 `reading`；可选 `data-rl-gallery`、`data-rl-math="katex"`）；`header.rl-reader-head`（文件号、标题、副标题、元信息含分类与译文链接、`button[data-rl-action=save][data-rl-path]`）；可选 `figure.rl-cover`（仅文章详情页展示）；`extend/article-before.html`；`div.rl-prose`（`.Content`）；可选 `section.rl-links`（页面 `links`）；`aside.rl-toc`（`.TableOfContents`）；`footer.rl-article-footer`；可选 `section.rl-related`；`nav.rl-pager`（上一篇/下一篇）；可选 `section.rl-comments[data-rl-comments=giscus]`（默认禁用）。
 - **专题页**：`layouts/archives.html`（`.rl-archives`，按年分组，无缩略图）；`layouts/search.html`（`.rl-search-page`，复用原生搜索客户端与 facets 筛选）。
 - **代码块、图片、图表与引注**：Chroma 输出 `div.highlight > pre.chroma`，代码块 render hook（经 `_partials/rhine/code.html`）外包 `figure.rl-code[data-lang]`，支持 `title`、`collapse`（`<details class="rl-code-fold">`）、`wrap` 与 `copy=false`，shell 在 `figcaption` 右侧注入 `button.rl-copy`；`render-codeblock-mermaid.html` 输出 `figure.rl-diagram[data-rl-diagram=mermaid]`（含源码 `<pre>` 回退）；`render-image.html` 经 `_partials/rhine/image/{resolve,responsive,img}.html` 生成响应式图片与可选 `a[data-rl-lightbox][data-rl-no-pjax]`；标题 render hook 按 `headingAnchor` 输出 `h2..h6#id` 与 `a.rl-anchor`；`render-blockquote.html` 将 GitHub Alerts 渲染为 `aside.rl-notice`；`quote`、`video`、`youtube`、`bilibili` 短代码提供引文与懒加载媒体嵌入。
@@ -109,17 +110,19 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
   - `PageLifecycle`（`src/shell/lifecycle.ts`）管理页面级功能（`registerFeature`），内置注册 `reader`（复制、TOC 联动、切页暂停 `<video>`）、`gallery`（PhotoSwipe 按点击加载）、`math`（KaTeX 按需渲染）、`mermaid`（视口懒渲染、主题重绘与放大查看器）、`search-page`（独立搜索页 `?q=` 与 facets）与 `comments`（Giscus 视口懒加载与 `postMessage` 主题同步）；在 `rl:beforeswap` 时中止 `AbortSignal` 并执行清理，在 `rl:navigate` 时挂载匹配功能，晚于首屏注册的自定义功能会立即对当前页面挂载；
   - `ResourceLoader`（`src/shell/resources.ts`）对 `loadScript` / `loadStyle` / `loadModule` 按 URL 去重并在失败时清除缓存重试（动态 ESM 重试附带缓存破坏参数），另提供 `mountScript` 用于页面容器内脚本挂载与清理；
   - `OverlayStack`（`src/shell/overlays.ts`）协调弹窗与查看器的打开态、`.rl-modal-open` 滚动锁与 `Esc` 关闭优先级；
-  - `Settings` 在解析后的亮/暗主题实际变化时派发 `rl:themechange`，联动活动页面功能的 `onThemeChange`。
+  - `Settings` 在解析后的亮/暗主题实际变化时立即提交 `data-rl-theme` 并派发一次 `rl:themechange`（联动活动页面功能的离散 `onThemeChange`），同时以共享 `850 ms` smoothstep 曲线逐帧插值 2D 私有过渡令牌与静态海报覆盖层，并与 3D `setTheme` 同步启动；支持中途平滑反转，开启减少动态效果时立即落地。
+- **HUD 滚动动画与悬浮预览**：`Archive` 按当前 HUD 节点记录上次渲染的 `{ column, row }`，仅在切换分类时（包含文章数相同的分类）对齐新列选中项后对 `.rl-file-ticks` 执行 300 ms 整条上翻，仅在切换文章时对 `[data-rl-field="reading"]` 即使数值相同也触发上翻。shell 订阅 `SceneEvents.hover` 驱动 `.rl-hover-label`，换卡时 220 ms 纵向翻滚、进出 140 ms 淡入淡出，切视图/弹窗/换页或跨视口阈值时即时清空。
 - **布局与滚动**：DOM 替换后等待两次 RAF 完成自然布局（避免读取 `offsetHeight` 触发强制同步重排），再恢复焦点、滚动（`behavior: "instant"`）并移除 `.rl-swapping`。history 记录并恢复当前滚动容器（桌面列表视图的 `.rl-fallback` 或页面文档）的位置。文章页保持原生文档滚动：桌面宽屏（`≥ 1280px`）与矮横屏左右分栏，`≤ 1279px` 常规视口与手机竖屏在实时场景激活时于正文上方预留透明模型展示带，向上滚动后实色正文纸板自然覆盖展示区让出阅读高度（精简模式、无 JS、非实时态及普通静态页 `.rl-reader--page` 无展示带）；`src/shell/reader.ts` 随滚动更新目录高亮，并在视口宽度变化时以最近可见标题保持阅读位置。
 - **场景布局接口**：类型定义见 `src/shared/contract.ts`（`ReadingLayoutMode`、`SceneRect`、`SceneLayoutInput`），由 `SceneOptions.initialLayout` 与 `SceneController.setLayout(layout)` 传入纯 CSS 像素坐标。`src/shell/scene-layout.ts` 在挂载、PJAX 切页、`ResizeObserver`（合并单帧 RAF）与方向变化时测量文章页的静止参考展示矩形（排除文档滚动与 PJAX 位移）；Scene 根据抽出姿态包围盒将磁碟投影适配进展示区（限制轴 88%，变化 `< 0.5px` 跳过），未传入展示区时回退 `archiveFraming`，暂停态 `detail` 在展示区变化时同帧重算相机并补画。
-- **场景模式**：home → `archive`；post → `detail`（选中当前文章卡）；其余页 → `ambient`。路由到达后由 `setMode(mode, immediate?, selection?)` 原子下发目标模式与选中项并返回是否真正落位（`true` 为落位，`false` 为被新路由覆盖或销毁）。文章间切换按顺次收回旧卡、定位目标再抽出新卡执行；`liveBackground="home"` 时非主页在当前路由落位后 `pause()`，页面切回可见（`visibilitychange`）时会续完未完成的过渡再重新暂停；直接落地非主页时显示海报；`"off"`、`.rl-lite`、无 WebGL2 或加载失败时回退海报；`prefers-reduced-motion` 下关闭波浪并直接落位。
+- **场景模式**：home → `archive`；post → `detail`（选中当前文章卡）；其余页 → `ambient`。路由到达后由 `setMode(mode, immediate?, selection?)` 原子下发目标模式与选中项并返回是否真正落位（`true` 为落位，`false` 为被新路由覆盖或销毁）。文章间切换按顺次收回旧卡、定位目标再抽出新卡执行；`liveBackground="home"` 时非主页在当前路由落位后 `pause()`，页面切回可见（`visibilitychange`）时会续完未完成的过渡再重新暂停；暂停态下切换亮/暗主题或从首页中途跳入暂停页时，场景在冻结镜头与物理模拟的前提下执行有界重绘直至 1180 ms 主题波浪终点帧落定后停止 RAF。直接落地非主页时显示海报；`"off"`、`.rl-lite`、无 WebGL2 或加载失败时回退海报；`prefers-reduced-motion` 下关闭波浪并直接落位。
+- **悬停拾取**：`SceneEvents.hover` 在主页可浏览态上报命中的逻辑卡片（含当前选中卡），在拖拽、寻道、列表/弹窗或离开画布时上报 `null`；指针静止在阵列上方时在已准入帧上按 ≤10 Hz 节流复核。
 - **设备与效果**：`Settings.compact` 在构造时判定一次（`pointer: coarse` 且 `min(screen.width, screen.height) < 600`）；`Settings.lite` 取偏好 `fullEffects`（默认读 config）为 `off`，或 `auto` 且 `compact`；`Settings.listView` 优先读用户偏好，否则等于 `compact`。切换“完整效果”时写入偏好、清除 `rl-booted` 并重载页面；精简效果下禁用画质、帧率、透射与抗锯齿四项设置。
 - **交互与存储**：选择状态由 shell 持有，scene 的 `select` / `activate` 事件回流至 shell；`ACCESS FILE` / `Enter` / `activate` 发起 PJAX 导航，由到达后的路由统一驱动 `detail` 抽出。快捷键：主页 `←→` 切列、`↑↓` 切档、`Enter` 打开、`L` 切视图；全局 `/` 检索、`Esc` 关闭最顶层浮层或返回（输入框聚焦、浮层打开或带修饰键时忽略）。存储键：localStorage `rl-settings`、`rl-saved`（存储页面 `.Path`，加载 `archive.json` 时自动将旧版文件号迁移为 `.Path` 并按路径去重）、scene 自用 `rl-quality:v5:<renderer>:<pixelBucket>:<dpr4>`；sessionStorage `rl-booted`。`archive.load()` 与 `SearchService` 在网络失败后均会释放失败缓存以便重试。
 
 ### 开场与准备门禁
 
 - `boot="session"` 时在会话首次访问主页且未启用减少动效时播放；boot 运行期间接管 `Esc` / `Enter` 与跳过按钮；仅默认品牌启用 `useLetteringArt=true`。
-- `BootOptions.onPrepare(phase)` 按 `boot-timing.ts` 的 `BOOT_PREPARE_FRAMES` 依次触发 `context`（姓名完成）、`warm`（三点出齐后静止段）、`settle`（扫描低变化段）；跳过或减少动效时同步依次释放。
+- `BootOptions.onPrepare(phase)` 按 `boot-timing.ts` 的 `BOOT_PREPARE_FRAMES` 依次触发 `context`（`F100` / `4.00 s`，身份名完成）、`warm`（`F206` / `8.24 s`，三点出齐后静止段）、`settle`（`F298` / `11.92 s`，扫描参考帧 `F555`）；跳过或减少动效时同步依次释放。
 - 精简效果下 shell 传 `BootOptions.logoOnly = true`，跳过 scene / 模型预取与挂载；boot 播完 `BOOT_TIMING.logoFrames` 后直接调用 `onArrayEntry` 淡出（不触发 `onPrepare`）。
 - shell 先启动 boot DOM，`context` 前仅做 scene 源码、模型 bytes、Visit 轻量光学资产与 archive 的网络预取，延后模块解析与 WebGL 初始化以保障 logo 阶段流畅；`context` 后挂载场景，通过 `SceneOptions.modelData`、`SceneOptions.visitData`（`VisitAssets<ArrayBuffer>`）与 `SceneOptions.preparation(phase)` 移交数据与节点等待（无开场时立即挂载）。
 - `BootOptions.onArrayEntry` 是正常进入、跳过与减少动效的统一最终门禁，可返回 Promise；shell 在其中 `await waitUntilReady()` 后调用 `holdIntro()` 停在开场首帧并落位 `archive`，待 boot 淡出完成且未跳过（`BootOptions.onSkip`）时再调用 `playIntro()` 播放 `F673 → F792`（25 fps，约 4.76 s）的大寻道动画并无缝收敛至首页预览态（`detail=0`、`lift=0.4`）。跳过、导航或重播调用 `cancel()` 与 `controller.cancelIntro()` 立即清理开场保持态、resolve `done` 并释放节点等待。无开场、会话已播及文章 live background 同样等待门禁通过并提交目标首帧后添加 `.rl-live` 并 resume。
@@ -146,8 +149,8 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 
 ## 6. 设计令牌（`tokens.css`）
 
-CSS 变量（亮/暗由 `[data-rl-theme]` 切换，沿用原 `theme-ui.ts` 调色板）：
-`--rl-ink --rl-muted --rl-line --rl-paper --rl-panel --rl-field --rl-accent`（及 `-rgb` 三元组），
+CSS 变量（亮/暗端点存于私有 `--rl-{light,dark}-*-rgb`，过渡期间由 shell 写入私有 `--rl-motion-*-rgb` 驱动公开变量平滑插值，结束后清除瞬态属性，保留用户自定义的公开变量覆盖）：
+`--rl-ink --rl-muted --rl-line --rl-paper --rl-panel --rl-field --rl-accent`（及 `-rgb` 三元组与文章区 `--rl-reader-{muted,accent}-rgb`），
 `--rl-font-sans: "Noto Sans CJK SC","Noto Sans SC","Source Han Sans SC","PingFang SC","Microsoft YaHei","Noto Sans",sans-serif`（界面文字），
 `--rl-font-mono: "JetBrains Mono","Cascadia Mono",Consolas,"SF Mono",Menlo,"Noto Sans Mono","DejaVu Sans Mono","Liberation Mono","Noto Sans Mono CJK SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",monospace`（正文 `code` / `kbd` / `samp` 与代码块 `pre`），
 `--rl-edge`（HUD 边距，桌面 `clamp(20px, 3.1vw, 59px)`），`--rl-u`（HUD 缩放单位 `min(100vw/1920, 100vh/1080)`），
