@@ -37,7 +37,15 @@
       </figure>
     {{ end }}
   </header>
-  {{ if $toc.visible }}<aside class="rl-toc" aria-label="{{ i18n "contents" }}"><details><summary>{{ i18n "contents" }}</summary>{{ $toc.html | safeHTML }}</details></aside>{{ end }}
+  {{ if $toc.visible }}
+    <aside class="rl-toc">
+      {{ if not $isPost }}<details><summary>{{ i18n "contents" }}</summary>{{ end }}
+      <nav id="TableOfContents" aria-label="{{ i18n "contents" }}"{{ if $isPost }} data-rl-toc{{ end }}>
+        {{ printf "<%s>%s</%s>" $toc.list $toc.items $toc.list | safeHTML }}
+      </nav>
+      {{ if not $isPost }}</details>{{ end }}
+    </aside>
+  {{ end }}
   {{ partial "rhine/extend/article-before.html" . }}
   <div class="rl-prose">{{ $toc.content | safeHTML }}</div>
   {{ with .Params.links }}{{ partial "rhine/links.html" $ }}{{ end }}

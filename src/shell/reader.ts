@@ -111,6 +111,66 @@ export class Reader implements PageFeature {
   }
 }
 
+// Keep the original anchors, including any inline math. Set up the strip
+// before PJAX restores a fragment, and bind input in the reader lifecycle.
+export function prepareToc(root: Element) {
+  const nav = root.querySelector<HTMLElement>("[data-rl-toc]");
+  const strip = nav?.firstElementChild;
+  if (!nav || !strip || strip.classList.contains("rl-toc-strip")) return;
+  strip.classList.add("rl-toc-strip");
+  [...strip.children].forEach((item, i) => {
+    const link = item.querySelector("a")!;
+    if (!link.querySelector(".rl-toc-number")) {
+      const index = document.createElement("span");
+      index.className = "rl-toc-number";
+      index.ariaHidden = "true";
+      index.textContent = String(i + 1).padStart(2, "0");
+      link.prepend(index, " ");
+    }
+    const panel = item.querySelector<HTMLElement>(":scope > :is(ul,ol)");
+    if (!panel) return;
+    panel.id = "rl-toc-panel-" + i;
+    panel.hidden = i !== 0;
+    panel.className = "rl-toc-panel";
+    link.setAttribute("aria-controls", panel.id);
+    link.setAttribute("aria-expanded", String(!panel.hidden));
+    nav.append(panel);
+  });
+}
+
+function bindToc(reader: HTMLElement, signal: AbortSignal) {
+  prepareToc(reader);
+  const strip = reader.querySelector<HTMLElement>(".rl-toc-strip");
+  if (!strip) return;
+  const roots = [...strip.querySelectorAll<HTMLAnchorElement>("a")];
+  strip.addEventListener("click", event => {
+    if (event.defaultPrevented || event.button || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
+    const target = (event.target as Element).closest("a");
+    if (target?.getAttribute("aria-expanded") !== "false") return;
+    event.preventDefault();
+    for (const root of roots) {
+      const id = root.getAttribute("aria-controls");
+      if (!id) continue;
+      root.setAttribute("aria-expanded", String(root === target));
+      document.getElementById(id)!.hidden = root !== target;
+    }
+  }, { signal });
+  strip.addEventListener("keydown", event => {
+    const current = roots.indexOf(event.target as HTMLAnchorElement);
+    if (current < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const next = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: roots.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    roots[(next + roots.length) % roots.length].focus({ preventScroll: true });
+  }, { signal });
+  strip.addEventListener("focusin", event => {
+    const bounds = strip.getBoundingClientRect();
+    const box = (event.target as Element).getBoundingClientRect();
+    strip.scrollLeft += box.left < bounds.left || box.width > bounds.width ? box.left - bounds.left :
+      Math.max(0, box.right - bounds.right);
+  }, { signal });
+}
+
 // First heading below the reading line. Only probe O(log n) boxes per scroll frame.
 function nextHeading(headings: HTMLElement[], line: number) {
   let low = 0, high = headings.length;
@@ -123,6 +183,7 @@ function nextHeading(headings: HTMLElement[], line: number) {
 }
 
 function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settings) {
+  bindToc(reader, signal);
   const links = new Map<HTMLElement, HTMLAnchorElement>();
   for (const link of reader.querySelectorAll<HTMLAnchorElement>(".rl-toc a[href*='#']")) {
     try {
@@ -130,8 +191,9 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
       if (target) links.set(target, link);
     } catch { /* Ignore malformed fragments. */ }
   }
-  const headings = [...links.keys()];
   const anchors = [...reader.querySelectorAll<HTMLElement>(".rl-reader-head h1,.rl-prose :is(h1,h2,h3,h4,h5,h6)")];
+  const headings = anchors.filter(heading => links.has(heading));
+  let parent: Element | null = null;
   let active: HTMLAnchorElement | undefined;
   let anchor: HTMLElement | undefined;
   let offset = 0, width = innerWidth, frame = 0;
@@ -174,6 +236,10 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
     if (active !== current) {
       active?.classList.remove("rl-active");
       active?.removeAttribute("aria-current");
+      parent?.classList.remove("rl-current-group");
+      const panel = current?.closest(".rl-toc-panel");
+      parent = panel ? reader.querySelector(`[aria-controls="${panel.id}"]`) : null;
+      parent?.classList.add("rl-current-group");
       active = current;
       active?.classList.add("rl-active");
       active?.setAttribute("aria-current", "location");

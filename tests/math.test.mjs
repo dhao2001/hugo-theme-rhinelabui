@@ -18,7 +18,7 @@ autoRender="mock/auto.js"`);
   if (enabled) await site.put("hugo.toml", site.config + "\n[params.rhine.math]\nenabled=true\n");
   await site.put("content/posts/plain.md", "---\ntitle: Plain\n---\nPlain");
   await site.put("content/posts/off.md", "---\ntitle: Off\nmath: false\n---\nOff");
-  await site.put("content/posts/on.md", "---\ntitle: On\nmath: true\n---\n## \\(x+y\\)\n\n$$a+b$$\n");
+  await site.put("content/posts/on.md", "---\ntitle: On\nmath: true\n---\n## \\(x+y\\)\n\n$$a+b$$\n\n## Second\n\n### Hidden \\(z\\)\n");
   return featurePage(t, site, { "math.css": "", "math.js": "window.katex = {}", "auto.js": autoRender });
 }
 
@@ -35,10 +35,14 @@ test("KaTeX renders inline math in prose and TOC on entry and PJAX, reusing scri
     for (const selector of [".rl-prose", ".rl-toc"]) {
       await page.waitForSelector(selector + "[data-rendered]", { state: "attached" });
     }
+    assert.ok(await page.locator(".rl-toc-strip a").first().evaluate(link =>
+      document.getElementById(link.hash.slice(1))?.matches(".rl-prose h2")));
+    assert.equal(await page.locator(".rl-toc-panel[hidden]").count(), 1);
     const renders = await page.evaluate(() => window.renders);
     assert.equal(renders.length, (i + 1) * 2);
     for (const { tags, text } of renders) {
       assert.ok(text.includes("\\(x+y\\)"));
+      assert.ok(text.includes("Hidden \\(z\\)"));
       for (const tag of ["code", "pre", "script", "noscript", "style", "textarea"]) assert.ok(tags.includes(tag));
     }
   }

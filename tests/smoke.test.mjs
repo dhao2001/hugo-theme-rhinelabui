@@ -241,8 +241,7 @@ describe("reader", () => {
     try {
       await page.goto(rootSrv.origin + "/posts/docker-rootless/");
       const swap = await page.locator("#rl-swap").elementHandle();
-      await page.locator(".rl-toc summary").click();
-      const link = page.locator('.rl-toc a[href^="#"]').last();
+      const link = page.locator('.rl-toc-strip a[href^="#"]').last();
       const href = await link.evaluate(node => node.href);
       await page.evaluate(() => window.addEventListener("hashchange", () => { window.hashChanged = true; }, { once: true }));
       await link.click();

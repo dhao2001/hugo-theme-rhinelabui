@@ -1,0 +1,40 @@
+{{- /* Hugo exposes all fragments. Consult its configured TOC only for membership,
+       list style and the leading placeholder depth when a level is skipped. */ -}}
+{{- $items := "" -}}
+{{- $state := .state -}}
+{{- range .headings -}}
+  {{- $id := .ID -}}
+  {{- /* A pure passthrough heading can have a title but no generated slug. */ -}}
+  {{- if and (not $id) .Title }}{{ $id = printf "rl-heading-%s" (md5 .Title) }}{{ end -}}
+  {{- $visible := and $id (strings.Contains $.oracle (printf `href="#%s"` (htmlEscape .ID))) -}}
+  {{- $number := "" -}}
+  {{- if $visible -}}
+    {{- if not ($state.Get "start") -}}
+      {{- $prefix := index (split $.oracle "<a href=") 0 -}}
+      {{- $depth := strings.Count (printf "<%s>" $.list) $prefix -}}
+      {{- $state.Set "start" (add 1 (sub .Level $depth)) -}}
+    {{- end -}}
+    {{- $depth := sub .Level ($state.Get "start") -}}
+    {{- $counts := first (add 1 $depth) ($state.Get "counters") -}}
+    {{- range seq (sub (add 1 $depth) (len $counts)) -}}
+      {{- $counts = $counts | append 0 -}}
+    {{- end -}}
+    {{- $counts = (first $depth $counts) | append (add 1 (index $counts $depth)) -}}
+    {{- $state.Set "counters" $counts -}}
+    {{- $number = printf "%s." (delimit $counts ".") -}}
+    {{- $state.SetInMap "numbers" $id $number -}}
+  {{- end -}}
+  {{- $children := "" -}}
+  {{- with .Headings -}}
+    {{- $children = partial "rhine/toc-tree.html" (merge $ (dict "headings" .)) -}}
+  {{- end -}}
+  {{- if $visible -}}
+    {{- $title := replaceRE `</?a(\s[^>]*)?>` "" .Title -}}
+    {{- if $.numbered }}{{ $title = printf `<span class="rl-toc-number">%s</span> %s` $number $title }}{{ end -}}
+    {{- if $children }}{{ $children = printf "<%s>%s</%s>" $.list $children $.list }}{{ end -}}
+    {{- $items = printf `%s<li><a href="#%s">%s</a>%s</li>` $items (htmlEscape $id) $title $children -}}
+  {{- else -}}
+    {{- $items = print $items $children -}}
+  {{- end -}}
+{{- end -}}
+{{- return $items -}}

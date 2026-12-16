@@ -139,7 +139,7 @@ test("PJAX preserves server numbering and scroll-highlighting", async () => {
     await page.locator(".rl-heading-number").first().waitFor();
     assert.equal(await header.evaluate(e => e === document.querySelector("#rl-hud-top")), true);
     assert.deepEqual((await numbering(page)).headings.map(h => h.number), numbers);
-    await page.locator(".rl-toc summary").click();
+    await page.locator(".rl-toc-strip").waitFor();
     for (const id of ["alpha", "middle", "beta"]) {
       await page.locator(`#${id}`).evaluate(e => e.scrollIntoView({ block: "start", behavior: "instant" }));
       await page.waitForFunction(id => document.querySelector(`.rl-toc a[href="#${id}"]`)?.getAttribute("aria-current") === "location", id);
