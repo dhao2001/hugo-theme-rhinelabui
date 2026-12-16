@@ -245,6 +245,9 @@ describe("reader", () => {
       const href = await link.evaluate(node => node.href);
       await page.evaluate(() => window.addEventListener("hashchange", () => { window.hashChanged = true; }, { once: true }));
       await link.click();
+      assert.equal(await link.getAttribute("data-active"), "");
+      assert.equal(await page.evaluate(() => location.hash), "");
+      await link.click();
       await page.waitForFunction(() => window.hashChanged && scrollY > 0);
       assert.equal(page.url(), href);
       assert.ok(await swap.evaluate(node => node.isConnected));

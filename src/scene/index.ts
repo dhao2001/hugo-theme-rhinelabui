@@ -39,7 +39,7 @@ import {
   type ArchiveNavigation,
 } from "./archive-loop";
 import { labelMarkSvg } from "./brand";
-import { archiveFraming, detailProjection, detailDirection, detailDistance } from "./viewport-layout";
+import { archiveFraming, detailProjection, detailDirection, detailDistance, detailRotation } from "./viewport-layout";
 import { ArchiveDrag, ArchivePlaneMomentum, type DragAxis, type DragProjection, type DragPosition } from "./archive-drag";
 import type { MountScene, SceneController, SceneOptions, SceneLayoutInput, SceneRect, SceneMode, SceneSelection, SceneEvents, QualityLevel, QualityPreference, FrameRateCap, SceneQualityState, TransmissionPreference, AntialiasPreference } from "../shared/contract";
 import { fullMotion, reducedMotion, type MotionPreferences } from "./motion-preferences";
@@ -56,15 +56,8 @@ import {
 import { filmField, filmLens, filmLift } from "./film-motion";
 
 const firstFrame = 673, hudFrame = 762, previewFrame = 792, filmFPS = 25;
-const detailRotation = -.12;
-const rollAxis = detailDirection.clone().normalize();
-const detailRoll = THREE.MathUtils.degToRad(1.5);
-
-// Roll around the camera axis as the cassette turns. Keep the unrolled yaw
-// separately so that interrupted withdrawals can reverse without drifting.
 function poseCard(card: THREE.Group, pitch: number, yaw: number) {
   card.rotation.set(pitch, yaw, 0);
-  if (yaw) card.rotateOnWorldAxis(rollAxis, detailRoll * yaw / detailRotation);
 }
 const calibrationShots = [730, 750, 784] as const;
 

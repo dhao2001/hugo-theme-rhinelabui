@@ -151,7 +151,7 @@ html:is(.rl-live,.rl-scene-pending) .rl-share-manual { top: auto; bottom: 100%; 
   }
   html:is(.rl-live,.rl-scene-pending) .rl-stage { position: sticky; top: var(--rl-top); align-self: start; }
   html:is(.rl-live,.rl-scene-pending) .rl-caption {
-    position: absolute; left: var(--rl-edge); bottom: clamp(0px,15vh - 60px,160px);
+    position: absolute; left: var(--rl-edge); bottom: 0;
     margin: 0; flex-direction: column; align-items: flex-start; line-height: 1.2;
   }
   .rl-live .rl-caption-id,.rl-scene-pending .rl-caption-id { font-size: clamp(34px,2vw,37px); letter-spacing: -1px; }

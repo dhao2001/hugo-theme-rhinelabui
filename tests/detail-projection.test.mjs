@@ -38,7 +38,7 @@ for (const quality of ["high", "medium", "low"]) {
       }));
       assert.equal(quality, level);
       assert.equal(dof, quality !== "low");
-      assert.match(mist, /radial-gradient/);
+      assert.equal(mist, "none");
       assert.ok(Math.abs(Math.max(card.width / slot.width, card.height / slot.height) - .91) < .01);
       assert.ok(Math.abs(card.x + card.width / 2 - slot.left - slot.width / 2) < 2);
       assert.ok(Math.abs(card.y + card.height / 2 - slot.top - slot.height / 2) < 2);

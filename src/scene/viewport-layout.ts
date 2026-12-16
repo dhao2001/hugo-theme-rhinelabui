@@ -3,6 +3,8 @@ import type { SceneRect } from "../shared/contract";
 
 export const detailDirection = new THREE.Vector3(-.277, .238, .931);
 export const detailDistance = 66;
+// Shared by the bounds snapshot and the live detail pose, in radians around world Y.
+export const detailRotation = .06;
 
 /** Preserve the long-lens perspective. Reframe only the camera, never the card. */
 export function archiveFraming(width: number, height: number, span: number, detail: number, compact: boolean) {

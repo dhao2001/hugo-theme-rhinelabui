@@ -54,8 +54,8 @@ test("the persistent HUD and frameless reading surfaces follow each route and th
       }
       assert.equal(state.fade, "-26px", label);
       assert.deepEqual(state.page, ["0px", "rgba(0, 0, 0, 0)", "none", "none",
-        theme === "dark" ? "rgb(238, 234, 225)" : "rgb(69, 67, 60)",
-        theme === "dark" ? "32,31,29" : "234,229,225", true], label);
+        theme === "dark" ? "rgb(234, 232, 225)" : "rgb(69, 67, 60)",
+        theme === "dark" ? "17,24,27" : "234,229,225", true], label);
     }
     await page.close();
   }

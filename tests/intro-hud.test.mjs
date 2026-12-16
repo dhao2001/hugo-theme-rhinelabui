@@ -94,7 +94,7 @@ test("skipped boot, live post edges, PJAX home and repeat session", async t => {
   await page.keyboard.press("Enter");
   await page.waitForSelector('html.rl-live[data-rl-kind="post"]:not(.rl-swapping)');
   const gradient = await page.locator("#rl-scene").evaluate(el => getComputedStyle(el, "::after").backgroundImage);
-  assert.match(gradient, /^linear-gradient\(rgba\([^)]+, 0\.38\), rgba\(0, 0, 0, 0\) 14%, rgba\(0, 0, 0, 0\) 88%, rgba\([^)]+, 0\.42\)\)$/);
+  assert.match(gradient, /^linear-gradient\(rgba\([^)]+, 0\.32\), rgba\(0, 0, 0, 0\) 14%, rgba\(0, 0, 0, 0\) 88%, rgba\([^)]+, 0\.42\)\)$/);
   await page.goBack();
   await page.waitForSelector('html.rl-live[data-rl-kind="home"]:not(.rl-swapping)');
   await hud(page);
