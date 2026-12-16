@@ -160,3 +160,27 @@ translations:
   other: "译文"
 social:
   other: "社交链接"
+metaProject:
+  other: "所属栏目"
+metaCategory:
+  other: "档案分类"
+metaUpdated:
+  other: "最近修订"
+metaCreated:
+  other: "发布日期"
+metaReading:
+  other: "阅读预计"
+metaTags:
+  other: "检索标签"
+shareArticle:
+  other: "分享文章"
+saveSubtitle:
+  other: "收藏档案"
+backTop:
+  other: "回到顶部"
+manualShare:
+  other: "请选择并复制文章链接"
+archiveSaved:
+  other: "已收藏档案"
+archiveRemoved:
+  other: "已取消收藏"

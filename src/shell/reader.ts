@@ -3,11 +3,83 @@ import type { Settings } from "./settings";
 import { announce } from "./settings";
 import type { PageContext, PageFeature } from "./lifecycle";
 
+async function copyText(text: string, signal: AbortSignal) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* Try the selection API when permission is denied. */ }
+  if (signal.aborted) return false;
+  const active = document.activeElement;
+  const selection = getSelection();
+  const ranges = selection && Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i));
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.style.cssText = "position:fixed;inset:0;opacity:0";
+  document.body.append(field);
+  try {
+    field.focus({ preventScroll: true });
+    field.select();
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    if (active instanceof HTMLElement) active.focus({ preventScroll: true });
+    selection?.removeAllRanges();
+    ranges?.forEach(range => selection?.addRange(range));
+  }
+}
+
+function articleActions({ root, signal }: PageContext, settings: Settings) {
+  const caption = root.querySelector(".rl-caption");
+  const share = caption?.querySelector<HTMLButtonElement>('[data-rl-action="share"]');
+  if (!caption || !share) return;
+  const strings = settings.config.i18n;
+  const label = share.querySelector("[data-share-label]")!;
+  const status = caption.querySelector('[role="status"]')!;
+  const manual = caption.querySelector<HTMLElement>(".rl-share-manual")!;
+  let timer = 0, revision = 0;
+  signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  share.addEventListener("click", async () => {
+    const request = ++revision;
+    clearTimeout(timer);
+    manual.hidden = true;
+    status.textContent = "";
+    label.textContent = "SHARE";
+    const url = new URL(location.href);
+    url.hash = "";
+    const copied = await copyText(url.href, signal);
+    if (signal.aborted || request !== revision) return;
+    if (!copied) {
+      manual.hidden = false;
+      const input = manual.querySelector("input")!;
+      input.value = url.href;
+      input.focus({ preventScroll: true });
+      input.select();
+      status.textContent = strings.manualShare;
+      return;
+    }
+    status.textContent = label.textContent = strings.copied;
+    timer = window.setTimeout(() => { label.textContent = "SHARE"; status.textContent = ""; }, 1600);
+  }, { signal });
+  root.querySelector<HTMLAnchorElement>('[data-rl-action="top"]')?.addEventListener("click", event => {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    history.replaceState(history.state, "", location.pathname + location.search);
+    document.getElementById("rl-main")?.focus({ preventScroll: true });
+    scrollTo({ top: 0, behavior: settings.reduced ? "instant" : "smooth" });
+  }, { signal });
+}
+
 export class Reader implements PageFeature {
   readonly name = "reader";
   match() { return true; }
   constructor(private settings: Settings, private archive: Archive) {}
-  mount({ root, signal }: PageContext) {
+  mount(context: PageContext) {
+    const { root, signal } = context;
+    articleActions(context, this.settings);
     this.archive.refreshSaved();
     signal.addEventListener("abort", () => root.querySelectorAll("video").forEach(video => video.pause()), { once: true });
     root.querySelectorAll<HTMLElement>("figure.rl-code").forEach(figure => {
@@ -21,20 +93,13 @@ export class Reader implements PageFeature {
         const code = figure.querySelector("code[data-lang]") ?? figure.querySelector("code");
         const lines = code?.querySelectorAll(".cl");
         const text = lines?.length ? [...lines].map(line => line.textContent).join("") : code?.textContent ?? "";
-        try {
-          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
-          else {
-            const field = document.createElement("textarea"); field.value = text; field.style.cssText = "position:fixed;opacity:0";
-            document.body.append(field); field.select();
-            const copied = document.execCommand("copy"); field.remove(); button.focus();
-            if (!copied) throw new Error("Copy denied");
-          }
-          if (signal.aborted) return;
+        const copied = await copyText(text, signal);
+        if (signal.aborted) return;
+        if (copied) {
           const message = this.settings.config.i18n.copied ?? "COPIED";
           status.textContent = message; button.textContent = message;
           setTimeout(() => { if (button.isConnected) button.textContent = copy; }, 1600);
-        } catch {
-          if (signal.aborted) return;
+        } else {
           status.textContent = this.settings.config.i18n.copyError ?? "Copy unavailable. Select the code to copy it.";
           announce(status.textContent);
         }
@@ -42,7 +107,7 @@ export class Reader implements PageFeature {
       figure.append(button, status);
     });
     const reader = root.querySelector<HTMLElement>(".rl-reader");
-    if (reader) return trackReading(reader, signal);
+    if (reader) return trackReading(reader, signal, this.settings);
   }
 }
 
@@ -57,7 +122,7 @@ function nextHeading(headings: HTMLElement[], line: number) {
   return low;
 }
 
-function trackReading(reader: HTMLElement, signal: AbortSignal) {
+function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settings) {
   const links = new Map<HTMLElement, HTMLAnchorElement>();
   for (const link of reader.querySelectorAll<HTMLAnchorElement>(".rl-toc a[href*='#']")) {
     try {
@@ -70,6 +135,9 @@ function trackReading(reader: HTMLElement, signal: AbortSignal) {
   let active: HTMLAnchorElement | undefined;
   let anchor: HTMLElement | undefined;
   let offset = 0, width = innerWidth, frame = 0;
+  const stage = document.querySelector<HTMLElement>("#rl-scene");
+  const slot = document.querySelector(".rl-stage-slot");
+  let mode = "", distance = 1, dirty = true;
   const update = () => {
     frame = 0;
     // ResizeObserver runs after RAF. Publish the new header height before
@@ -79,11 +147,26 @@ function trackReading(reader: HTMLElement, signal: AbortSignal) {
       if (header) document.documentElement.style.setProperty("--rl-header-height", `${header.getBoundingClientRect().height}px`);
     }
     const line = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const previousMode = mode;
+    if (dirty || width !== innerWidth) {
+      dirty = false;
+      mode = getComputedStyle(reader).getPropertyValue("--rl-showcase-stacked").trim();
+      if (mode === "1") {
+        const transform = getComputedStyle(reader.closest("#rl-swap")!).transform;
+        const shift = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+        distance = Math.max(1, reader.getBoundingClientRect().top + scrollY - shift - line);
+      } else stage?.style.removeProperty("--rl-stage-alpha");
+    }
     // A width change can rewrap the whole article and add/remove the showcase.
     // Keep the last visible heading at its old offset relative to the HUD.
-    if (width !== innerWidth && anchor?.isConnected) {
+    if ((width !== innerWidth || previousMode !== mode) && anchor?.isConnected) {
       const top = Math.min(line + offset, Math.max(line, innerHeight - 100));
       scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: "instant" });
+    }
+    if (stage && mode === "1") {
+      const t = Math.max(0, Math.min(1, (scrollY / distance - .08) / .92));
+      const alpha = String(settings.reduced ? Number(t < 1) : 1 - t * t * (3 - 2 * t));
+      if (stage.style.getPropertyValue("--rl-stage-alpha") !== alpha) stage.style.setProperty("--rl-stage-alpha", alpha);
     }
     width = innerWidth;
     const next = nextHeading(headings, line + 1);
@@ -109,9 +192,12 @@ function trackReading(reader: HTMLElement, signal: AbortSignal) {
   };
   const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
   addEventListener("scroll", schedule, { passive: true, signal });
-  addEventListener("resize", schedule, { signal });
-  const observer = new ResizeObserver(schedule);
+  const reflow = () => { dirty = true; schedule(); };
+  addEventListener("resize", reflow, { signal });
+  const observer = new ResizeObserver(reflow);
+  if (slot) observer.observe(slot);
+  observer.observe(document.getElementById("rl-hud-top")!);
   observer.observe(reader);
   schedule();
-  return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+  return () => { cancelAnimationFrame(frame); observer.disconnect(); stage?.style.removeProperty("--rl-stage-alpha"); };
 }

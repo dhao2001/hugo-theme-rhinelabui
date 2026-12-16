@@ -417,11 +417,15 @@ test("hidden and reduced-motion changes settle paused cards even through a block
   await expectQuietEndpoint(page);
 });
 
-test("cold non-Home routes defer WebGL by default and keep liveBackground=all running", async t => {
+test("cold tags defer WebGL, direct posts settle and pause unless liveBackground=all", async t => {
   const page = await open(t);
   await page.goto(fixture.server.origin + "/tags/");
   await page.waitForFunction(() => !!window.Rhine);
   assert.equal(await page.evaluate(() => !!window.scene), false);
+  await page.goto(fixture.server.origin + urls["X-010"]);
+  await waitLive(page);
+  await page.waitForFunction(() => scene.mode === "detail" && scene.paused && !scene.raf);
+  assert.equal(await page.evaluate(() => scene.options.index.records[scene.selectedSlot].id), "X-010");
   await page.route(fixture.server.origin + urls["X-010"], async route => {
     const response = await route.fetch();
     const body = (await response.text()).replace(/(<script[^>]*id="rl-config"[^>]*>)([\s\S]*?)(<\/script>)/,

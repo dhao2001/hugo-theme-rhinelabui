@@ -253,20 +253,27 @@ describe("reader", () => {
     } finally { await context.close(); }
   });
 
-  test("direct landing on a post renders article, TOC and copy buttons without loading WebGL", async () => {
+  test("direct landing on a post renders article, TOC and copy buttons before WebGL is ready", async () => {
     const post = (await archive(rootSite)).records.find(r => r.url.startsWith("/posts/"));
     const { context, page, errors } = await openPage(browser);
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route(/\/scene\.[^/?]+\.js$/, async route => { await pending; await route.continue(); });
     const sceneRequests = [];
     page.on("request", r => { if (/scene\.[^/]*js$|\.glb$/.test(r.url())) sceneRequests.push(r.url()); });
     await page.goto(rootSrv.origin + post.url);
     await page.locator("article.rl-reader .rl-prose").waitFor();
-    await page.waitForLoadState("networkidle");
-    assert.deepEqual(sceneRequests, [], "liveBackground=home keeps WebGL off on direct post landings");
+    assert.equal(await page.locator("html.rl-live").count(), 0);
+    assert.ok(await page.locator(".rl-toc").isVisible());
     assert.ok(await page.locator("#rl-poster").isVisible());
     const code = page.locator("figure.rl-code").first();
     if (await code.count()) {
       await code.locator("button").first().waitFor();
     }
+    release();
+    await page.locator("html.rl-live #rl-scene canvas").waitFor({ timeout: 90000 });
+    assert.equal(sceneRequests.filter(url => url.endsWith(".js")).length, 1);
+    assert.equal(sceneRequests.filter(url => url.endsWith(".glb")).length, 1);
     assert.deepEqual(errors, []);
     await context.close();
   });

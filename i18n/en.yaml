@@ -161,3 +161,27 @@ translations:
   other: "Translations"
 social:
   other: "Social links"
+metaProject:
+  other: ""
+metaCategory:
+  other: ""
+metaUpdated:
+  other: ""
+metaCreated:
+  other: ""
+metaReading:
+  other: ""
+metaTags:
+  other: ""
+shareArticle:
+  other: ""
+saveSubtitle:
+  other: ""
+backTop:
+  other: ""
+manualShare:
+  other: "Select and copy the article link"
+archiveSaved:
+  other: "Archive saved"
+archiveRemoved:
+  other: "Archive removed from saved"

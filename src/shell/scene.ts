@@ -116,7 +116,7 @@ export class SceneManager {
     this.archive.syncArticle();
     if (document.hidden) return;
     if (!this.controller) {
-      if (kind() === "home" || this.settings.config.liveBackground === "all") await this.mount();
+      if (kind() === "home" || kind() === "post" || this.settings.config.liveBackground === "all") await this.mount();
       else await this.loading;
     }
     const controller = this.controller;

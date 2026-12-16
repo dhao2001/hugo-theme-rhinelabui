@@ -37,7 +37,6 @@
 .rl-search-page [role=status] { color: var(--rl-muted); font-size: 12px; }
 .no-js .rl-not-found button { display: none; }
 
-.rl-archives .rl-record-group { scroll-margin-top: calc(var(--rl-header-height, 80px) + 16px); }
 .rl-links { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,240px),1fr)); gap: 16px; }
 .rl-links a { display: flex; align-items: center; gap: 14px; padding: 18px; height: 100%; background: rgba(var(--rl-field-rgb),.55); border: 1px solid var(--rl-line); overflow-wrap: anywhere; }
 .rl-links a:hover { border-color: var(--rl-accent); }

@@ -7,27 +7,28 @@
 {{- $toc := partial "rhine/toc-numbers.html" . -}}
 {{- $math := site.Params.rhine.math.enabled -}}
 {{- if isset .Params "math" }}{{ $math = .Params.math }}{{ end -}}
+{{ if $isPost }}
+<div class="rl-post">
+  <div class="rl-stage">
+    <div class="rl-stage-slot" aria-hidden="true"></div>
+    <div class="rl-caption">
+      <span>FILE {{ $record.id }}</span>
+      <button type="button" data-rl-action="share"><span data-share-label>SHARE</span>{{ with i18n "shareArticle" }} <small>{{ . }}</small>{{ end }}</button>
+      <label class="rl-share-manual" hidden>{{ i18n "manualShare" }}<input type="text" readonly></label>
+      <span class="rl-sr-only" role="status"></span>
+    </div>
+  </div>
+  <div class="rl-flow">
+{{ end }}
 <article class="rl-reader{{ if not $isPost }} rl-reader--page{{ end }}{{ if $toc.visible }} rl-reader--has-toc{{ end }}"
   data-reading-layout="{{ $layout }}"
   {{ if $math }}data-rl-math="katex" data-rl-katex="{{ partial "rhine/external.html" "katex" | jsonify }}" data-rl-math-toc="{{ site.Params.rhine.math.renderTOC }}"{{ end }}
   {{ if site.Params.rhine.gallery.lightbox }} data-rl-gallery="{{ partial "rhine/external.html" "photoswipe" | jsonify }}"{{ end }} data-rl-path="{{ .Path }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
   <header class="rl-reader-head">
-    <div class="rl-reader-eyebrow">{{ if $record }}<span>FILE NUMBER: {{ $record.id }}</span>{{ else }}<span>{{ i18n "document" }}</span>{{ end }}</div>
+    <div class="rl-reader-eyebrow">{{ if $isPost }}<span>CLEARANCE // {{ .Params.clearance | default "LEVEL 1" }}</span>{{ else }}<span>{{ i18n "document" }}</span>{{ end }}</div>
     <h1>{{ .Title }}</h1>
     {{ with .Params.subtitle }}<p class="rl-reader-subtitle">{{ . }}</p>{{ end }}
-    {{ if $isPost }}
-    <div class="rl-meta">
-      <time datetime="{{ .Date.Format "2006-01-02T15:04:05Z07:00" }}">{{ partial "rhine/format-date.html" (dict "key" "published" "date" .Date) }}</time>
-      {{ if gt .Lastmod.Unix .Date.Unix }}<span>{{ i18n "updated" }} <time datetime="{{ .Lastmod.Format "2006-01-02T15:04:05Z07:00" }}">{{ partial "rhine/format-date.html" (dict "key" "updated" "date" .Lastmod) }}</time></span>{{ end }}
-      {{ if partial "rhine/article-option.html" (dict "page" . "key" "readingtime") }}<span>{{ .ReadingTime }} {{ i18n "minutes" }}</span>{{ end }}
-      {{ if partial "rhine/article-option.html" (dict "page" . "key" "wordcount") }}<span>{{ .WordCount }} {{ i18n "words" }}</span>{{ end }}
-      {{ if ne site.Params.rhine.columns "categories" }}{{ with index $data.columns $record.column }}<a href="{{ .url }}">{{ .name }}</a>{{ end }}{{ end }}
-      {{ with .GetTerms "categories" }}<span class="rl-categories">{{ i18n "categories" }}{{ range . }} <a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>{{ end }}</span>{{ end }}
-      <span class="rl-clearance">{{ .Params.clearance | default "LEVEL 1" }}</span>
-      {{ with .Translations }}<span class="rl-translations">{{ i18n "translations" }}{{ range . }} <a href="{{ .RelPermalink }}" hreflang="{{ .Language.Locale | default .Language.Lang }}" data-rl-no-pjax>{{ .Language.LanguageName | default .Language.Lang }}</a>{{ end }}</span>{{ end }}
-    </div>
-    {{ end }}
-    <div class="rl-reader-actions"><div class="rl-tags">{{ range .GetTerms "tags" }}<a href="{{ .RelPermalink }}">#{{ .LinkTitle }}</a>{{ end }}</div>{{ with $record }}<button type="button" class="rl-save" data-rl-action="save" data-rl-path="{{ $.Path }}" data-rl-id="{{ .id }}" aria-pressed="false">＋ {{ i18n "save" }}</button>{{ end }}</div>
+    {{ if $isPost }}{{ partial "rhine/article-meta.html" . }}{{ end }}
     {{ if and $isPost .Params.image (partial "rhine/article-option.html" (dict "page" . "key" "cover")) }}
       <figure class="rl-cover">
         {{ $image := partial "rhine/image/resolve.html" (dict "page" . "src" .Params.image) }}
@@ -40,6 +41,7 @@
   {{ partial "rhine/extend/article-before.html" . }}
   <div class="rl-prose">{{ $toc.content | safeHTML }}</div>
   {{ with .Params.links }}{{ partial "rhine/links.html" $ }}{{ end }}
+  {{ if $isPost }}{{ partial "rhine/article-actions.html" (dict "page" . "record" $record) }}{{ end }}
   {{ partial "rhine/article-footer.html" . }}
   {{ if $isPost }}{{ partial "rhine/related.html" . }}{{ end }}
   {{ if $isPost }}<nav class="rl-pager" aria-label="{{ i18n "articleNavigation" }}">
@@ -48,4 +50,5 @@
   </nav>{{ end }}
   {{ partial "rhine/comments/include.html" . }}
 </article>
+{{ if $isPost }}</div></div>{{ end }}
 {{ end }}

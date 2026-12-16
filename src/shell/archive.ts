@@ -150,14 +150,17 @@ export class Archive {
   toggleSaved(path: string) {
     if (this.saved.has(path)) this.saved.delete(path); else this.saved.add(path);
     persist("rl-saved", [...this.saved]); this.refreshSaved();
-    announce(this.saved.has(path) ? "Archive saved" : "Archive removed from saved");
+    announce(this.settings.config.i18n[this.saved.has(path) ? "archiveSaved" : "archiveRemoved"]);
   }
   refreshSaved() {
     document.querySelectorAll<HTMLElement>("[data-rl-saved-count], #rl-saved-count").forEach(node => roll(node, pad(this.saved.size), this.settings.reduced));
     document.querySelectorAll<HTMLButtonElement>('[data-rl-action="save"]').forEach(button => {
       const saved = this.saved.has(button.dataset.rlPath ?? "");
       button.setAttribute("aria-pressed", String(saved));
-      button.textContent = saved ? this.settings.config.i18n.unsave ?? "− REMOVE FROM SAVED" : this.settings.config.i18n.save ?? "＋ SAVE ARCHIVE";
+      const label = button.querySelector("[data-save-label]");
+      const subtitle = button.querySelector("[data-save-subtitle]");
+      if (label) label.textContent = saved ? "− REMOVE FROM SAVED" : "＋ SAVE ARCHIVE";
+      if (subtitle) subtitle.textContent = this.settings.config.i18n[saved ? "unsave" : "save"];
     });
   }
   render() {

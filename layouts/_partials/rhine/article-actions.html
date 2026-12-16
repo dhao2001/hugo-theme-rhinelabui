@@ -1,0 +1,6 @@
+<div class="rl-reader-actions">
+  <button type="button" data-rl-action="save" data-rl-path="{{ .page.Path }}" data-rl-id="{{ .record.id }}" aria-pressed="false">
+    <span data-save-label>＋ SAVE ARCHIVE</span>{{ with i18n "saveSubtitle" }} <small data-save-subtitle>{{ . }}</small>{{ end }}
+  </button>
+  <a href="#rl-main" data-rl-action="top">TOP ↑{{ with i18n "backTop" }} <small>{{ . }}</small>{{ end }}</a>
+</div>

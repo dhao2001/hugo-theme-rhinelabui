@@ -6,9 +6,9 @@ import { waitLive } from "./harness.mjs";
 const portrait = { width: 390, height: 844 };
 const landscape = { width: 844, height: 390 };
 
-async function readingSite(t, { live = false, ...options } = {}) {
+async function readingSite(t, { live = "home", ...options } = {}) {
   const site = await featureSite(t);
-  if (live) await site.put("hugo.toml", site.config + '\n[params.rhine]\nliveBackground = "all"\n');
+  await site.put("hugo.toml", site.config + `\n[params.rhine]\nliveBackground = "${live}"\n`);
   const paragraphs = "A paragraph of article text to exercise line wrapping and document scrolling.\n\n".repeat(12);
   for (const [slug, layout] of [["default", ""], ["unknown", "rhineLayout: unexpected"]]) {
     await site.put(`content/posts/${slug}.md`, `---
@@ -36,14 +36,17 @@ async function assertNoBand(page) {
   assert.ok(gap >= -1 && gap <= 80, `ordinary header spacing: ${gap}px`);
 }
 
-for (const mode of ["no-js", "lite", "poster"]) test(`${mode}: reading fallback retains article data without a showcase`, async t => {
-  const { page, base, errors } = await readingSite(t, { js: mode !== "no-js" });
+for (const mode of ["no-js", "lite", "off", "failed"]) test(`${mode}: reading fallback retains article data without a showcase`, async t => {
+  const { page, base, errors } = await readingSite(t, { js: mode !== "no-js", live: mode === "off" ? "off" : "home" });
+  if (mode === "failed") await page.route(/\/scene\.[^/?]+\.js$/, route => route.fulfill({
+    contentType: "text/javascript", body: "export default () => { throw Error('WebGL unavailable'); }",
+  }));
   await page.addInitScript(mode => localStorage.setItem("rl-settings", JSON.stringify({
     fullEffects: mode === "lite" ? "off" : "on",
   })), mode);
   for (const slug of ["default", "unknown"]) {
     await page.goto(base + `posts/${slug}/`);
-    await page.locator(mode === "no-js" ? "html.no-js" : mode === "lite" ? "html.js.rl-lite" : "html.js:not(.rl-live)").waitFor();
+    await page.locator(mode === "no-js" ? "html.no-js" : mode === "lite" ? "html.js.rl-lite" : "html.js:not(.rl-live,.rl-scene-pending)").waitFor();
     const reader = page.locator("article.rl-reader[data-rl-path][data-rl-id][data-rl-column][data-rl-row][data-rl-gallery]");
     assert.equal(await reader.getAttribute("data-reading-layout"), "reading");
     assert.equal(await reader.locator(".rl-prose #middle").count(), 1);
@@ -72,7 +75,7 @@ async function assertComposition(page, theme, stacked) {
     const style = selector => getComputedStyle(document.querySelector(selector));
     return {
       theme: document.documentElement.dataset.rlTheme, veil: style("#rl-veil").opacity,
-      paper: style(".rl-reader").backgroundColor, ink: style(".rl-prose p").color,
+      paper: style(".rl-flow").backgroundColor, slot: box(".rl-stage-slot"), overflow: document.documentElement.scrollWidth > innerWidth, ink: style(".rl-prose p").color,
       reader: box(".rl-reader"), title: box(".rl-reader h1"), toc: box(".rl-toc"),
       top: box("#rl-hud-top").bottom, bottom: box("#rl-hud-bottom").top,
       width: innerWidth, height: innerHeight, card: scene.selectedCardRect().toJSON(),
@@ -85,14 +88,14 @@ async function assertComposition(page, theme, stacked) {
   assert.match(paper, /^rgb\(/, "solid paper isolates text from the model");
   const [light, dark] = [luminance(paper), luminance(ink)].sort((a, b) => b - a);
   assert.ok((light + .05) / (dark + .05) >= 4.5, label);
-  const right = stacked ? width : reader.left;
-  const floor = stacked ? reader.top : bottom;
+  assert.equal(geometry.overflow, false, label);
+  const right = geometry.slot.right;
+  const floor = geometry.slot.bottom;
+  assert.ok(Math.abs(right - width * (stacked ? 1 : height <= 599 ? .34 : .38)) < 1, label);
   assert.ok(card.left >= 0 && card.right <= right && card.top >= top && card.bottom <= floor, label);
   assert.ok(Math.max(card.width, card.height) >= .4 * Math.min(right, floor - top), label);
   assert.ok(geometry.title.bottom < bottom, label);
-  if (width >= 1800) {
-    assert.ok(reader.width <= 900 && toc.left >= reader.right && toc.right <= width && toc.width > 0, label);
-  }
+  assert.ok(reader.width <= 780 && toc.left >= reader.left && toc.right <= reader.right + 1 && toc.width > 0, label);
   if (width === portrait.width) assert.ok(reader.top - top > .32 * height && reader.top - top < .48 * height, label);
   return card;
 }
@@ -111,7 +114,7 @@ async function exposeScene(page, theme) {
 }
 
 test("direct live post frames the first detail without displacing its URL fragment", async t => {
-  const { page, base, errors } = await readingSite(t, { live: true });
+  const { page, base, errors } = await readingSite(t, { live: "all" });
   await exposeScene(page, "dark");
   await page.goto(base + "posts/default/#middle");
   await waitLive(page);
@@ -132,9 +135,9 @@ for (const theme of ["dark", "light"]) test(`${theme}: paused detail fits the fr
   const post = base + "posts/unknown/";
   await page.evaluate(url => Rhine.navigate(url), post);
   await page.waitForFunction(() => scene.mode === "detail" && scene.paused);
-  for (const [width, height] of [[1920, 1080], [2560, 1080], [3440, 1440], [1280, 1024], [1024, 768], [1024, 1000], [360, 780], [430, 932], [844, 390]]) {
+  for (const [width, height] of [[1920, 1080], [2560, 1080], [3440, 1440], [1280, 1024], [1099, 800], [1100, 800], [1024, 1366], [739, 390], [740, 390], [1024, 768], [1024, 1000], [360, 780], [430, 932], [844, 390]]) {
     await resize(page, { width, height });
-    await assertComposition(page, theme, width === 1024 || width < 480);
+    await assertComposition(page, theme, width < 1100 && !(width >= 740 && height <= 599));
   }
   await resize(page, portrait);
   const card = await assertComposition(page, theme, true);
