@@ -60,3 +60,39 @@ test("the persistent HUD and frameless reading surfaces follow each route and th
     await page.close();
   }
 });
+
+test("portrait navigation centers content-sized indicators inside touch targets", async t => {
+  const fixture = await startFixture();
+  t.after(() => fixture.close());
+  for (const [width, height] of [[390, 844], [320, 568]]) {
+    const page = await fixture.browser.newPage({ viewport: { width, height }, hasTouch: true });
+    await page.goto(fixture.server.origin + "/about/");
+    const links = page.locator(".rl-nav a");
+    const archive = links.getByText("档案", { exact: true });
+    const about = page.locator(".rl-nav a[aria-current] .rl-nav-label");
+    assert.equal(await about.innerText(), "关于");
+    const iconWidth = (await archive.boundingBox()).width;
+    for (const name of ["关于", "文", "Technical documentation"]) {
+      const metrics = await about.evaluate((label, name) => {
+        label.textContent = name;
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const box = label.getBoundingClientRect();
+        const link = label.parentElement.getBoundingClientRect();
+        const style = getComputedStyle(label);
+        return {
+          width: box.width, textWidth: text.getBoundingClientRect().width,
+          offset: (box.left + box.right - link.left - link.right) / 2,
+          target: Math.min(link.width, link.height),
+          indicator: style.borderBottomWidth === "1px" && style.borderBottomColor === style.color,
+          overflow: box.width > link.width || document.documentElement.scrollWidth > innerWidth,
+        };
+      }, name);
+      assert.ok(metrics.target >= 44 && Math.abs(metrics.offset) < 1, name);
+      assert.ok(metrics.indicator && Math.abs(metrics.width - metrics.textWidth) < 1, name);
+      assert.equal(metrics.overflow, false, name);
+      if (name === "关于") assert.ok(metrics.width < 44 && metrics.width + 10 < iconWidth);
+    }
+    await page.close();
+  }
+});

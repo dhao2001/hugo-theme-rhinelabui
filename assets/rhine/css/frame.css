@@ -12,8 +12,11 @@ html[data-rl-kind="home"] .rl-brand-arrow { display: none; }
 .rl-brand-system { display: flex; justify-content: space-between; font-size: 18px; line-height: 1.2; letter-spacing: .04em; }
 .rl-brand-system b { margin-left: .4em; letter-spacing: .085em; }
 .rl-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 22px; margin-left: auto; font-size: 12px; }
-.rl-nav a { padding: 5px 0; border-bottom: 1px solid transparent; }
+.rl-nav a { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.rl-nav-label { display: inline-flex; align-items: center; gap: 5px; line-height: 16px; }
+.rl-nav-label,.rl-nav a:not(:has(.rl-nav-label)) { padding: 5px 0; border-bottom: 1px solid transparent; }
 .rl-nav a[aria-current],.rl-nav a:hover { color: var(--rl-accent); border-color: var(--rl-accent); }
+.rl-nav a[aria-current] .rl-nav-label,.rl-nav a:hover .rl-nav-label { border-color: var(--rl-accent); }
 .rl-tools { display: flex; align-items: center; gap: 24px; }
 .rl-tools button { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 2px; font-size: 10px; letter-spacing: .04em; white-space: nowrap; }
 .rl-tools button:hover { color: var(--rl-accent); }
@@ -50,5 +53,5 @@ html:not([data-rl-kind="home"]) #rl-hud-bottom::before { content: ""; position: 
 .rl-footer-info a:hover { color: var(--rl-accent); }
 
 .rl-social { display: flex; align-items: center; gap: 14px; }
-.rl-nav a:has(svg),.rl-social a { display: inline-flex; align-items: center; gap: 5px; }
+.rl-social a { display: inline-flex; align-items: center; gap: 5px; }
 .rl-nav svg,.rl-tools svg,.rl-social svg { width: 16px; height: 16px; flex: none; }

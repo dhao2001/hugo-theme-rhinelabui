@@ -9,7 +9,7 @@
 </a>
 <nav class="rl-nav" aria-label="{{ i18n "mainNavigation" }}">
   {{- $page := . -}}{{- range site.Menus.main -}}
-    <a data-rl-menu-id="{{ .Identifier | default .Name }}" href="{{ .URL | relURL }}"{{ if or ($page.IsMenuCurrent "main" .) ($page.HasMenuCurrent "main" .) }} aria-current="page"{{ end }}{{ if .Params.newTab }} target="_blank" rel="noopener"{{ end }}>{{ with .Params.icon }}{{ partial "rhine/icon.html" . }}{{ end }}{{ .Name }}</a>
+    <a data-rl-menu-id="{{ .Identifier | default .Name }}" href="{{ .URL | relURL }}"{{ if or ($page.IsMenuCurrent "main" .) ($page.HasMenuCurrent "main" .) }} aria-current="page"{{ end }}{{ if .Params.newTab }} target="_blank" rel="noopener"{{ end }}><span class="rl-nav-label">{{ with .Params.icon }}{{ partial "rhine/icon.html" . }}{{ end }}{{ .Name }}</span></a>
   {{- end -}}
   {{ partial "rhine/languages.html" . }}
 </nav>
