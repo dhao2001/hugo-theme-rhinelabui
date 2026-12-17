@@ -90,12 +90,21 @@ async function detail(t, reduced = false) {
       probe.label = slot;
       return drawLabel.call(this, slot);
     };
+    const marks = document.querySelector("#rl-scene > svg.rl-inspection-marks");
+    const squares = [...marks.querySelectorAll(".rl-inspection-corners rect")];
     probe.read = () => {
       const position = scene.cellPosition(scene.selectedCell);
       return {
         id: scene.options.index.records[scene.selectedSlot].id, label: scene.options.index.records[probe.label].id,
         mode: scene.mode, lift: scene.lift.value, detail: scene.detail, clarity: scene.modelClarity(),
         outgoing: scene.outgoing.length, visible: scene.model.visible, scan: scene.decryption.frame.phase,
+        copies: scene.outgoing.map(o => ({
+          id: scene.options.index.records[o.slot].id, lift: o.lift.value, clarity: o.clarity,
+        })),
+        camera: scene.camera.position.distanceTo(scene.cameraAim), pulse: scene.pulseGain,
+        swapping: !!scene.swap, scanTime: scene.decryption.frame.time, overlay: Number(marks.style.opacity),
+        diagonal: marks.querySelector(".rl-inspection-lines").getAttribute("d"),
+        corners: squares.filter(rect => marks.contains(rect) && rect.width.baseVal.value > 0).length,
         distance: Math.hypot(position.x - scene.columnCamera.value, position.z + 2.17 + scene.rail.value),
       };
     };
@@ -125,25 +134,36 @@ function assertDetail(frame, id) {
   assert.equal(frame.label, id);
   assert.equal(frame.visible, true);
   assert.equal(frame.outgoing, 0);
+  assert.equal(frame.swapping, false);
+  assert.equal(frame.overlay, 0);
+  assert.equal(frame.scan, "clear");
+  assert.ok(Math.abs(frame.camera - 66) < .01);
   assert.ok(Math.abs(frame.lift - 4.05) < .01 && frame.detail > .99 && frame.clarity > .99 && frame.distance < .01,
     JSON.stringify(frame));
 }
 
-test("detail swaps withdraw the original label, move, then extract and decrypt across and within columns", async t => {
+test("detail swaps pan, return and extract in parallel across and within columns", async t => {
   const page = await detail(t);
   for (const [from, to] of [["X-010", "X-016"], ["X-016", "X-011"]]) {
     await navigate(page, to);
     await settled(page);
     const frames = await page.evaluate(() => probe.frames.splice(0));
-    assert.deepEqual([...new Set(frames.map(f => f.id))], [from, to]);
-    assert.ok(frames.every(f => f.label === f.id && !f.outgoing));
-    const split = frames.findIndex(f => f.id === to);
-    const before = frames.slice(0, split), after = frames.slice(split);
-    assert.ok(before.some(f => f.lift > .5 && f.lift < 3.5 && f.clarity < .1));
-    assert.ok(before.at(-1).lift < .01 && before.every(f => f.distance < .01));
+    assert.ok(frames.every(f => f.label === f.id && f.detail > .5));
+    const after = frames.slice(frames.findIndex(f => f.id === to));
+    assert.equal(after[0].copies[0].id, from);
     assert.ok(after[0].lift < .01 && after[0].distance > .1);
-    assert.ok(after.some(f => f.lift > .5 && f.lift < 3.5 && f.distance < .1 && f.clarity === 0));
-    assert.ok(after.some(f => f.scan === "connected" && f.clarity === 0));
+    assert.ok(after.some(f => f.lift > 0 && f.lift < 3.5 && f.distance > .06 && f.pulse > .1));
+    assert.ok(after.some(f => f.lift > 0 && f.copies.some(o =>
+      o.id === from && o.lift > 0 && o.lift < 3.5 && o.clarity < .1)));
+    const peak = Math.max(...after.map(f => f.camera)) / 66 - 1;
+    assert.ok(peak > .08 && peak < .21, String(peak));
+    assert.deepEqual([...new Set(after.map(f => f.scan))],
+      ["waiting", "joining", "connected", "retracting", "revealing", "clear"]);
+    const joining = after.filter(f => f.scan === "joining");
+    assert.ok(Math.abs(joining[1].scanTime - joining[0].scanTime - .16 * 2) < .001);
+    assert.ok(after.some(f => f.scan === "connected" && f.clarity === 0 &&
+      f.overlay === 1 && f.diagonal && f.corners === 4));
+    assert.ok(after.at(-1).pulse < .001);
     assertDetail(after.at(-1), to);
   }
   await navigate(page, "X-011");
@@ -174,16 +194,16 @@ async function interrupt(page, id, target) {
   });
 }
 
-test("a redirect during A withdrawal skips B, and Home during B extraction returns to preview", async t => {
+test("rapid A → B → C returns both disks, and Home during extraction returns to preview", async t => {
   const page = await detail(t);
-  const withdrawing = await interrupt(page, "X-010", "X-016");
+  await interrupt(page, "X-016", "X-016");
   await navigate(page, "X-008");
   await page.evaluate(() => { probe.held = false; });
   await settled(page);
   const frames = await page.evaluate(() => probe.frames);
-  assert.equal(frames[0].id, withdrawing.id);
-  assert.ok(frames[0].lift < withdrawing.lift && frames[0].lift > 0);
-  assert.ok(frames.every(f => f.id !== "X-016" && !f.outgoing));
+  assert.equal(frames[0].id, "X-008");
+  assert.deepEqual(frames[0].copies.map(o => o.id), ["X-010", "X-016"]);
+  assert.ok(frames.every(f => f.detail > .5 && f.camera < 81));
   assertDetail(frames.at(-1), "X-008");
 
   const extracting = await interrupt(page, "X-016", "X-016");
@@ -195,12 +215,14 @@ test("a redirect during A withdrawal skips B, and Home during B extraction retur
   });
   const first = await page.evaluate(() => probe.frames[0]);
   assert.equal(first.id, extracting.id);
+  assert.equal(first.swapping, false);
+  assert.equal(first.overlay, 0);
   assert.ok(Math.abs(first.lift - extracting.lift) < 1);
 });
 
-test("visibility interruption resumes withdrawal, hands off to the ambient pool, and re-pauses", async t => {
+test("visibility interruption resumes the swap and re-pauses after cleanup", async t => {
   const page = await detail(t);
-  await interrupt(page, "X-010", "/about/");
+  await interrupt(page, "X-016", "X-016");
   const hidden = await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: true });
     document.dispatchEvent(new Event("visibilitychange"));
@@ -213,7 +235,18 @@ test("visibility interruption resumes withdrawal, hands off to the ambient pool,
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await page.waitForFunction(() => probe.frames.length && scene.paused);
+  assertDetail(await page.evaluate(() => probe.read()), "X-016");
+});
+
+test("ambient navigation interrupts a swap and hands both disks back to the rack", async t => {
+  const page = await detail(t);
+  await interrupt(page, "X-016", "X-016");
+  await navigate(page, "/about/");
+  await page.evaluate(() => { probe.held = false; });
+  await settled(page);
   const assertAmbient = frame => {
+    assert.equal(frame.swapping, false);
+    assert.equal(frame.overlay, 0);
     assert.equal(frame.mode, "ambient");
     assert.equal(frame.visible, false);
     assert.equal(frame.outgoing, 0);
@@ -284,7 +317,7 @@ test("navigation during the last warm-up fence changes the first revealed frame"
   assert.ok(frame.lift < .001 && frame.detail < .001);
 });
 
-test("a paused retry cannot settle a newer route and an immediate cut clears the pending selection", async t => {
+test("a paused retry cannot settle a newer route and an immediate cut clears a live swap", async t => {
   const page = await detail(t);
   const retry = await page.evaluate(() => {
     const poll = scene.gpu.poll;
@@ -301,15 +334,15 @@ test("a paused retry cannot settle a newer route and an immediate cut clears the
   assert.deepEqual(retry, { queued: true, cancelled: true });
   await page.waitForFunction(() => probe.held);
   const result = await page.evaluate(async () => {
-    const withdrawing = probe.read();
+    const swapping = probe.read();
     probe.held = false;
     probe.stop = null;
     const settled = await scene.setMode("detail", true, probe.record("X-008"));
     scene.pause();
-    return { withdrawing, settled, previous: await probe.previous, frame: probe.read() };
+    return { swapping, settled, previous: await probe.previous, frame: probe.read() };
   });
-  assert.equal(result.withdrawing.id, "X-010");
-  assert.ok(result.withdrawing.lift > 0);
+  assert.equal(result.swapping.id, "X-016");
+  assert.equal(result.swapping.copies[0].id, "X-010");
   assert.equal(result.previous, false);
   assert.equal(result.settled, true);
   assertDetail(result.frame, "X-008");

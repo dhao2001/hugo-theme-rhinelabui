@@ -11,7 +11,7 @@ import { build } from "esbuild";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOOT_SESSION_KEY, reducedMotion, shouldPlayBoot } from "../src/shared/boot-policy.ts";
-import { DecryptionController, DECRYPTION_START, DECRYPTION_END } from "../src/scene/decryption.ts";
+import { DecryptionController, DECRYPTION_START, DECRYPTION_END, SCAN_FROM, SCAN_TO, SCAN_CORNERS } from "../src/scene/decryption.ts";
 
 test("head and shell share boot eligibility, motion overrides and optional storage", () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
@@ -39,18 +39,37 @@ test("head and shell share boot eligibility, motion overrides and optional stora
   }
 });
 
-test("detail material hold follows the original authored scan, not a shell timer", () => {
+test("inspection marks use the film cover coordinates", () => {
+  assert.deepEqual(SCAN_FROM, [-1.775, .54]);
+  assert.deepEqual(SCAN_TO, [1.90, 3.158]);
+  assert.deepEqual(SCAN_CORNERS, [[-2.19, 3.27], [2.02, 3.31], [-2.17, .42], [2.05, .40]]);
+});
+
+test("inspection waits for clearance and completes at the active rate on each entry", () => {
   const scan = new DecryptionController();
-  scan.enter();
-  scan.update(10, false, false);
-  assert.equal(scan.clarity, 0, "waits for physical extraction clearance");
-  scan.update(0, true, false);
-  assert.equal(scan.frame.time, DECRYPTION_START);
-  const hold = (38.84 - DECRYPTION_START) / 1.5;
-  scan.update(hold, true, false);
-  assert.equal(scan.clarity, 0, "frosted face remains opaque through scan/retraction");
-  scan.update((DECRYPTION_END - 38.84) / 1.5, true, false);
-  assert.equal(scan.clarity, 1);
+  for (const rate of [2, 1.5]) {
+    scan.select();
+    if (rate === 2) scan.enter(false, rate);
+    else scan.enter();
+    scan.update(10, false, false);
+    assert.equal(scan.clarity, 0);
+    scan.update(0, true, false);
+    assert.equal(scan.frame.time, DECRYPTION_START);
+    scan.update((38.84 - DECRYPTION_START) / rate, true, false);
+    assert.ok(scan.clarity < 1e-12);
+    assert.equal(scan.frame.point, 1);
+    scan.update((39.52 - 38.84) / rate, true, false);
+    assert.equal(scan.clarity, 1);
+    assert.equal(scan.frame.phase, "revealing");
+    scan.update(10, true, false);
+    assert.equal(scan.frame.time, DECRYPTION_END);
+    assert.equal(scan.frame.phase, "clear");
+    assert.equal(scan.frame.point, 0);
+    assert.deepEqual(scan.frame.intervals, []);
+    scan.finish();
+    scan.update(0, true, false);
+    assert.equal(scan.frame.phase, "clear");
+  }
 });
 
 test("selected and outgoing shells converge to the current rack even during decryption", () => {
