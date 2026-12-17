@@ -786,7 +786,7 @@ class ArchiveScene implements SceneController {
   private cursor = new THREE.Vector2();
   private raycaster = new THREE.Raycaster();
   private dummy = new THREE.Object3D();
-  private cells: ArchiveCell[] = [];
+  private readonly fixedCells = Array.from({ length: 160 }, (_, i) => poolCell(i));
   private selectedCell: ArchiveCell = { lane: 2, row: 12 };
   private looping = false;
   private lift = { value: 0, velocity: 0 };
@@ -1127,19 +1127,14 @@ class ArchiveScene implements SceneController {
       if (o instanceof THREE.Mesh) meshes.push(o);
     });
     const count = LOOP_COLUMNS * LOOP_ROWS;
-    for (let index = 0; index < count; index++) {
-      const cell = poolCell(index);
-      this.cells.push(cell);
-    }
     for (const mesh of meshes) {
       await yieldPreparation();
-      const geom = mesh.geometry
-        .clone()
-        .applyMatrix4(mesh.matrixWorld)
-        .scale(1, 1, 1);
-      const source = mesh.material as THREE.MeshStandardMaterial;
-      const name = source.name.replace(/\.\d+$/, "");
-      const mat = source.clone() as THREE.MeshPhysicalMaterial;
+      // The cassette has one independent primitive per surface. Transfer
+      // ownership to the scene and skip superseded artwork before setup.
+      const mat = mesh.material as THREE.MeshPhysicalMaterial;
+      const name = mat.name.replace(/\.\d+$/, "");
+      if (name === "Carbon_Ink" || (visit && ["Printed_Label", "Case_Engraving", "Case_Engraving_Highlight", "Moulded_Lettering"].includes(name))) continue;
+      const geom = mesh.geometry.applyMatrix4(mesh.matrixWorld);
       mat.envMapIntensity = 0.85;
       if (name === "Frosted_Polymer") {
         mat.color.set("#fffdfa");
@@ -1186,13 +1181,6 @@ class ArchiveScene implements SceneController {
         mat.metalness = 0.14;
       }
       configureInternalOptics(name, mat);
-      // The die and dynamic label already supply these details. The old
-      // artwork would protrude through the new sheet and obscure the ink.
-      if (name === "Carbon_Ink" || (visit && ["Printed_Label", "Case_Engraving", "Case_Engraving_Highlight", "Moulded_Lettering"].includes(name))) {
-        geom.dispose();
-        mat.dispose();
-        continue;
-      }
       const selectedMesh = new THREE.Mesh(geom, mat);
       selectedMesh.userData.surface = name;
       selectedMesh.castShadow = name === "Optical_Diffuser";
@@ -1259,6 +1247,8 @@ class ArchiveScene implements SceneController {
       visit.tray.setAttribute("archiveTheme", this.themeAttribute!);
       const bank = new THREE.InstancedMesh(visit.tray, visit.material, count);
       bank.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      // Let the opaque rack occlude the PBR floor in both beauty and capture.
+      bank.renderOrder = -1;
       bank.castShadow = true;
       bank.frustumCulled = false;
       this.instances.push(bank);
@@ -1281,7 +1271,6 @@ class ArchiveScene implements SceneController {
     this.appearance.apply(this.model, 0);
     this.drawLabel(0);
     performance.mark("rl:label texture end");
-    disposeThreeTree(gltf.scene);
     // Match selectedCardRect's world bounds once in the final extraction pose.
     poseCard(this.model, 0, detailRotation);
     this.projectDetail = detailProjection(new THREE.Box3().setFromObject(this.model));
@@ -1915,7 +1904,7 @@ class ArchiveScene implements SceneController {
     );
     this.raycaster.setFromCamera(this.cursor, this.camera);
     const hit = this.raycaster.intersectObjects(
-      [this.instances[0], this.model, ...this.outgoing.map((o) => o.group)],
+      [this.instances[0], this.model, ...this.outgoing.filter(o => o.group.visible).map(o => o.group)],
       true,
     )[0];
     if (!hit) return null;
@@ -2313,7 +2302,7 @@ class ArchiveScene implements SceneController {
       if (target === 0 && next < 0.0001) this.hoverLifts.delete(key);
       else this.hoverLifts.set(key, next);
     }
-    const hoverLift = (cell: ArchiveCell) => this.hoverLifts.get(cellKey(cell)) ?? 0;
+    const hoverLift = (cell: ArchiveCell) => this.hoverLifts.size ? this.hoverLifts.get(cellKey(cell)) ?? 0 : 0;
     const chosen = this.cellPosition(this.selectedCell);
     const selectedRow = this.selectedCell.row;
     const selectedLane = this.selectedCell.lane;
@@ -2480,6 +2469,9 @@ class ArchiveScene implements SceneController {
         p.z + entryZ + this.rail.value,
       );
       const quality = ease(o.lift.value / 0.4);
+      // Once the Film laminate contributes at least 98%, let the rack
+      // draw the remaining spring travel. Keep the exact pose for reselect.
+      o.group.visible = !this.visit || o.handoff || o.yaw !== 0 || quality > .02;
       this.appearance.apply(o.group, quality);
       this.appearance.setTheme(o.group, this.theme.sample(o.cell, themeTime), 0);
       o.clarity = this.motion.modelDecryption ? o.clarity * Math.exp(-dt * 9) : 0;
@@ -2650,22 +2642,21 @@ class ArchiveScene implements SceneController {
     // Build and compact the instance set only after the actual damped camera
     // is final for this frame. Picking uses the same packed index-to-cell map.
     const fixed = !this.looping && !cinematic;
+    let cells: ArchiveCell[];
     if (rack?.blend) {
       // The data contains five measured rails around the selected cell. They
       // are unrelated to the number of Hugo sections. Continue their outer
       // rows beyond the authored gate and into the looping camera frustum.
-      this.cells = [];
+      cells = [];
       const extraRows = Math.ceil(Math.max(0, aspect / gate - 1) * 22);
       for (let l = -2; l <= 2; l++) {
-        for (let r = (l > 0 ? -39 : -19) - extraRows; r <= 20 + extraRows; r++)
-          this.cells.push({ lane: selectedLane + l, row: selectedRow + r });
+        for (let r = 20 + extraRows; r >= (l > 0 ? -39 : -19) - extraRows; r--)
+          cells.push({ lane: selectedLane + l, row: selectedRow + r });
       }
-    } else this.cells = fixed ? Array.from({ length: 160 }, (_, i) => poolCell(i))
+    } else cells = fixed ? this.fixedCells
       : this.visibility.update(this.camera, visibilityDepth, trackX, entryZ + this.rail.value, false);
-    const hidden = new Set(this.outgoing.map(o => cellKey(o.cell)));
     const showSelected = !rack?.blend && !this.data.empty &&
       (this.mode !== "ambient" || this.lift.value > .001 || this.detail > .001);
-    if (showSelected) hidden.add(cellKey(this.selectedCell));
     this.model.visible = showSelected;
     if (this.motion.modelDecryption && this.mode === "detail" && !this.snap && !cinematic && showSelected) {
       this.model.updateMatrixWorld(true);
@@ -2673,14 +2664,20 @@ class ArchiveScene implements SceneController {
     } else this.inspection.hide();
     this.drawnCells = [];
     this.drawCoverage.update(this.camera);
-    this.shadowCoverage?.begin();
+    // The Film laminate is unlit. During the light-wall sweep only the
+    // hidden floor and lifted cards could have received a shadow.
+    const casters = this.renderer.shadowMap.enabled && (this.floor.visible || showSelected || this.outgoing.length)
+      ? this.shadowCoverage : undefined;
+    casters?.begin();
     this.matrixUpdates ??= new InstanceUpdates(this.instances[0].instanceMatrix);
     if (this.themeAttribute) this.themeUpdates ??= new InstanceUpdates(this.themeAttribute);
-    for (const cell of this.cells) {
+    for (const cell of cells) {
       const { row, lane } = cell;
-      if (hidden.has(cellKey(cell))) continue;
+      if (showSelected && sameCell(cell, this.selectedCell)) continue;
+      const returning = this.outgoing.find(o => sameCell(cell, o.cell));
+      if (returning?.group.visible) continue;
       const x = (lane - 2) * COLUMN_SPACING - trackX;
-      const y = -4.6 + field(row, lane) + hoverLift(cell);
+      const y = returning?.group.position.y ?? -4.6 + field(row, lane) + hoverLift(cell);
       const z = (row - 15.5) * ROW_SPACING + entryZ + this.rail.value;
       if (!fixed && !rack?.blend && !this.visibility.intersects(x, y, z)) continue;
 
@@ -2690,7 +2687,7 @@ class ArchiveScene implements SceneController {
       this.dummy.scale.setScalar(1);
       if (rack?.blend && !rack.pose(this.dummy, lane - selectedLane, row - selectedRow, gateZ)) continue;
       this.dummy.updateMatrix();
-      this.shadowCoverage?.add(this.dummy.matrix);
+      casters?.add(this.dummy.matrix);
       if (!this.drawCoverage.contains(this.dummy.position.x, y, this.dummy.position.z)) continue;
       const i = this.drawnCells.length;
       this.ensureInstanceCapacity(i + 1);
@@ -2701,7 +2698,7 @@ class ArchiveScene implements SceneController {
     }
     const countChanged = this.instances[0].count !== this.drawnCells.length;
     const visibleMatricesChanged = this.matrixUpdates!.commit();
-    const shadowMatricesChanged = this.shadowCoverage?.commit() ?? false;
+    const shadowMatricesChanged = casters?.commit() ?? false;
     const indicesChanged = rack?.commit() ?? false;
     const matricesChanged = visibleMatricesChanged || shadowMatricesChanged || indicesChanged;
     for (const inst of this.instances) {
@@ -2796,7 +2793,7 @@ class ArchiveScene implements SceneController {
     const idleCadence = this.governor.state().cadence === "idle";
     if (!idleCadence) this.idleShadowFrames = 0;
     const shadowDue = this.replacingFrame || !this.light.shadow.map || !idleCadence || ++this.idleShadowFrames % 2 === 0;
-    const updateShadow = this.renderer.shadowMap.enabled && this.shadowDirty && shadowDue;
+    const updateShadow = !!casters && this.shadowDirty && shadowDue;
     this.renderer.shadowMap.needsUpdate = updateShadow;
     this.renderer.transmissionResolutionScale = this.captureScale;
     this.gpu.begin();

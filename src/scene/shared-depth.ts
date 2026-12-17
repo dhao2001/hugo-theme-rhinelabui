@@ -18,17 +18,42 @@ export class SharedDepthAO extends SSAOPass {
     // Multiplying AO after fog would draw dark seams back onto invisible
     // cards. Fade occlusion to neutral using the same view depth.
     this.ssaoMaterial.uniforms.archiveFog = { value: new THREE.Vector2() };
-    this.ssaoMaterial.fragmentShader = 'uniform vec2 archiveFog;\n' +
-      this.ssaoMaterial.fragmentShader.replace('1.0 - occlusion',
+    this.ssaoMaterial.fragmentShader = 'uniform vec2 archiveFog;\n' + this.ssaoMaterial.fragmentShader
+      .replace('float viewZ = getViewZ( depth );', `
+        float viewZ = getViewZ( depth );
+        if (-viewZ >= archiveFog.y) { gl_FragColor = vec4(1.); return; }`)
+      .replace('1.0 - occlusion',
         '1.0 - occlusion * (1.0 - smoothstep(archiveFog.x, archiveFog.y, -viewZ))');
-    // PR #15: fullscreen AO targets never use a depth attachment.
-    // SSAO multiplies the beauty buffer. Its neutral input is white, so
-    // reducing opacity must interpolate towards one instead of black.
-    this.copyMaterial.fragmentShader = this.copyMaterial.fragmentShader.replace(
-      "opacity * texel", "mix(vec4(1.), texel, opacity)",
-    );
-    this.ssaoRenderTarget.depthBuffer = false;
-    this.blurRenderTarget.depthBuffer = false;
+    // Both intermediates store a single linear occlusion factor. Expand it
+    // only at the final multiply, fading to white during the Film handoff.
+    for (const target of [this.ssaoRenderTarget, this.blurRenderTarget]) {
+      target.depthBuffer = false;
+      target.texture.format = THREE.RedFormat;
+    }
+    this.copyMaterial.fragmentShader = `
+      uniform sampler2D tDiffuse;
+      uniform float opacity;
+      varying vec2 vUv;
+      void main() {
+        float ao = texture2D(tDiffuse, vUv).r;
+        gl_FragColor = vec4(vec3(mix(1., ao, opacity)), 1.);
+      }`;
+    // A linear tap at ±1.5 averages texels ±1 and ±2. Taking the outer
+    // product of weights [2,1,2] preserves the 5x5 box in nine taps.
+    this.blurMaterial.fragmentShader = `
+      uniform sampler2D tDiffuse;
+      uniform vec2 resolution;
+      varying vec2 vUv;
+      void main() {
+        vec2 stepUV = 1.5 / resolution;
+        float sum = 0.;
+        for (int i = -1; i <= 1; ++i)
+          for (int j = -1; j <= 1; ++j) {
+            vec2 uv = vUv + vec2(i, j) * stepUV;
+            sum += texture2D(tDiffuse, uv).r * float((1 + abs(i)) * (1 + abs(j)));
+          }
+        gl_FragColor = vec4(sum / 25.);
+      }`;
     this.packed = this.normalRenderTarget.texture.clone();
     this.packed.name = 'Archive.packedDepth';
     this.normalRenderTarget.textures.push(this.packed);
@@ -92,8 +117,16 @@ export class SharedDepthBokeh extends BokehPass {
     // its centre. Keep that entire depth interval in focus at inspection.
     this.materialBokeh.uniforms.focusRange = { value: 0 };
     this.materialBokeh.fragmentShader = 'uniform float focusRange;\n' +
-      this.materialBokeh.fragmentShader.replace('factor * aperture',
-        'max(abs(factor) - focusRange, 0.) * aperture');
+      this.materialBokeh.fragmentShader
+        .replace('factor * aperture', 'max(abs(factor) - focusRange, 0.) * aperture')
+        // Once both lens and Film offsets vanish, all 41 samples coincide.
+        // Keep the final colour wash in Visit.installFocus outside this branch.
+        .replace('vec4 col = vec4( 0.0 );', `
+          if (all(equal(dofblur, vec2(0.)))) {
+            gl_FragColor = texture2D(tColor, vUv);
+          } else {
+            vec4 col = vec4(0.);`)
+        .replace('gl_FragColor = col / 41.0;', 'gl_FragColor = col / 41.0; }');
     this.quad = new FullScreenQuad(this.materialBokeh);
   }
   setSize(width: number, height: number) { super.setSize(width, height); this.width = width; this.height = height; }
