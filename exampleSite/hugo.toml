@@ -48,7 +48,7 @@ summaryLength = 60
 
 [params.rhine.article.license]
   enabled = true
-  default = "CC BY-NC-SA 4.0"
+  default = "本作品采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 许可协议。"
 
 # 可选 Giscus 评论示例（默认禁用）
 # [params.rhine.comments]

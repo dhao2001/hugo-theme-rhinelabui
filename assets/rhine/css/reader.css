@@ -31,8 +31,8 @@
 .rl-prose h2 { font-size: 1.5em; padding-bottom: .45em; border-bottom: 1px solid rgba(var(--rl-line-rgb),.55); }
 .rl-prose h3 { font-size: 1.22em; }
 .rl-prose h4 { font-size: 1.07em; }
-.rl-prose a:not(.rl-anchor) { color: var(--rl-accent); text-decoration: underline; text-underline-offset: .2em; text-decoration-color: rgba(var(--rl-accent-rgb),.5); }
-.rl-prose a:hover { text-decoration-color: currentColor; }
+.rl-prose a:not(.rl-anchor),.rl-article-footer a { color: var(--rl-accent); text-decoration: underline; text-underline-offset: .2em; text-decoration-color: rgba(var(--rl-accent-rgb),.5); }
+.rl-prose a:hover,.rl-article-footer a:hover { text-decoration-color: currentColor; }
 .rl-anchor { margin-left: .25em; font-size: .75em; color: var(--rl-accent); opacity: .4; }
 .rl-anchor::before { content: "#"; }
 .rl-anchor:hover,.rl-anchor:focus { opacity: 1; }

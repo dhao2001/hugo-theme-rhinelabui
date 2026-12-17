@@ -5,10 +5,11 @@
 {{- else if and (ne .Params.license false) (or $article.license.enabled (eq .Params.license true)) -}}
   {{- $license = $article.license.default -}}
 {{- end -}}
+{{- $license = strings.TrimSpace ($license | default "") -}}
 {{- $after := partial "rhine/extend/article-after.html" . -}}
 {{- if or $license $article.footerText (strings.TrimSpace $after) }}
 <footer class="rl-article-footer">
-  {{ with $license }}<p class="rl-license"><strong>{{ i18n "license" }}</strong> {{ . }}</p>{{ end }}
+  {{ if $license }}<p class="rl-license"><strong>{{ i18n "license" }}</strong> {{ .RenderString (dict "display" "inline") $license }}</p>{{ end }}
   {{ with $article.footerText }}<p>{{ . }}</p>{{ end }}
   {{ $after }}
 </footer>
