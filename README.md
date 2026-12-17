@@ -69,7 +69,7 @@ theme = "hugo-theme-rhinelabui"
 | `article.cover` | `true` | 文章详情页顶部是否显示封面图（单篇 `cover: false` 可关闭） |
 | `article.readingTime` / `wordCount` / `headingAnchor` | 全部 `true` | 文章页阅读时间、字数与标题锚点开关（单篇 front matter 可覆盖） |
 | `article.footerText` | `""` | 文章底部页脚自定义说明文字 |
-| `article.license.enabled` / `default` | `false` / `""` | 文章底部许可声明开关与默认文本 |
+| `article.license.enabled` / `default` | `false` / `""` | 文章底部许可声明总开关与默认文案（支持行内 Markdown 与超链接） |
 | `icons.favicon` / `appleTouch` | `""` | 站点图标路径（支持 `assets/`、`static/` 与外部 URL） |
 | `images.responsive` / `widths` / `autoOrient` | `true` / `[480,800,1200,1600]` / `false` | 正文与封面响应式缩放尺寸及 EXIF 方向修正 |
 | `gallery.lightbox` | `true` | 点击正文独立图片按需加载 PhotoSwipe 灯箱 |
@@ -122,7 +122,7 @@ headingAnchor: true                 # 覆盖 article.headingAnchor
 math: true                          # 覆盖 math.enabled
 related: true                       # 覆盖 related.enabled
 comments: false                     # 覆盖 comments.enabled（独立页设为 true 也可开启）
-license: "CC BY-NC-SA 4.0"          # 覆盖默认许可，设为 false 可单篇关闭
+license: "本作品采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 许可协议。"  # 单篇覆盖许可（支持 Markdown 链接）；true 复用默认，false 单篇关闭
 ```
 
 文件号（`X-001`、`X-002`……）为纯展示编号，本地收藏按 Hugo 页面路径（`.Path`）记录，不受编号变动影响。
