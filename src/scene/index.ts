@@ -25,6 +25,7 @@ import { configureInternalOptics } from "./internal-optics";
 import { PerfProbe, perfEnabled } from "./perf-probe";
 import { GPUFrameTiming } from "./gpu-frame-timing";
 import { QualityGovernor, RefreshClock, CALIBRATION_BUDGET, qualityMemoryKey, parseRememberedQuality, percentile, type QualityResult, type CaptureScale } from "./quality-governor";
+import { InspectionOverlay } from "./inspection-overlay";
 import { DecryptionController } from "./decryption";
 import {
   cellKey,
@@ -613,7 +614,7 @@ class ArchiveScene implements SceneController {
         Math.abs(this.columnCamera.velocity) < .002 && Math.abs(this.rail.velocity) < .002 &&
         Math.abs(this.detail - this.targetDetail) < .001 && Math.abs(this.lift.value - targetLift) < .001 &&
         this.returnY === null && this.outgoing.length === 0 && (this.mode !== "ambient" || !this.model.visible) &&
-        (!this.targetDetail || this.modelClarity() === 1))) this.settleMode();
+        (!this.targetDetail || this.decryption.frame.phase === "clear"))) this.settleMode();
   }
   selectedCardRect(): DOMRect | null {
     if (!this.loaded || this.data.empty || this.awaitingIntro || this.disposed) return null;
@@ -671,6 +672,7 @@ class ArchiveScene implements SceneController {
     }
     this.renderer.dispose();
     this.renderer.forceContextLoss();
+    this.inspection.root.remove();
     this.renderer.domElement.remove();
     this.loaded = false;
   }
@@ -736,6 +738,11 @@ class ArchiveScene implements SceneController {
   private model = new THREE.Group();
   private visit?: Visit;
   private appearance = new CardAppearance();
+  private inspection = new InspectionOverlay();
+  private projectCard = (x: number, y: number): [number, number] => {
+    const p = this.model.localToWorld(new THREE.Vector3(x, y, .255)).project(this.camera);
+    return [(1 + p.x) * this.viewportWidth / 2, (1 - p.y) * this.viewportHeight / 2];
+  };
   private decryption = new DecryptionController();
   private cursor = new THREE.Vector2();
   private raycaster = new THREE.Raycaster();
@@ -858,7 +865,7 @@ class ArchiveScene implements SceneController {
       "三维研究档案阵列，点击选择，左右拖动切列，上下拖动或滚轮切换列内档案",
     );
     Object.assign(canvas.style, { display: "block", width: "100%", height: "100%", touchAction: "none", opacity: "0" });
-    container.appendChild(canvas);
+    container.append(canvas, this.inspection.root);
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
       this.renderState.invalidate();
       this.shadowState.invalidate();
@@ -2583,6 +2590,10 @@ class ArchiveScene implements SceneController {
       (this.mode !== "ambient" || this.lift.value > .001 || this.detail > .001);
     if (showSelected) hidden.add(cellKey(this.selectedCell));
     this.model.visible = showSelected;
+    if (this.motion.modelDecryption && this.mode === "detail" && !this.snap && !cinematic && showSelected) {
+      this.model.updateMatrixWorld(true);
+      this.inspection.update(this.decryption.frame, dark, this.projectCard);
+    } else this.inspection.hide();
     this.drawnCells = [];
     this.drawCoverage.update(this.camera);
     this.shadowCoverage?.begin();
