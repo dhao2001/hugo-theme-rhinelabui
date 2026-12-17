@@ -1,46 +1,17 @@
 {{- $enable := ne site.Params.rhine.toc.enable false -}}
-{{- $numbered := eq site.Params.rhine.toc.numbered true -}}
+{{- $numbered := ne site.Params.rhine.toc.numbered false -}}
 {{- $numberHeadings := eq site.Params.rhine.toc.numberHeadings true -}}
 {{- if isset .Params "toc" }}{{ $enable = ne .Params.toc false }}{{ end -}}
 {{- if isset .Params "tocnumbered" }}{{ $numbered = eq .Params.tocNumbered true }}{{ end -}}
 {{- if isset .Params "numberheadings" }}{{ $numberHeadings = eq .Params.numberHeadings true }}{{ end -}}
-{{- $tocHTML := .TableOfContents -}}
-{{- $toc := and $enable (strings.Contains $tocHTML "<a href=") -}}
+{{- $oracle := .TableOfContents | string -}}
+{{- $state := newScratch -}}
+{{- $state.Set "counters" (slice) -}}
+{{- $list := cond (strings.Contains $oracle "<ol>") "ol" "ul" -}}
+{{- $tree := partial "rhine/toc-tree.html" (dict "headings" .Fragments.Headings "state" $state "oracle" $oracle "list" $list "numbered" $numbered) -}}
 {{- $content := .Content -}}
-{{- if or (and $toc $numbered) $numberHeadings -}}
-  {{- /* Number like CSS counters over Hugo's TOC: each nested list starts at 0 and only linked items count,
-       so a skipped level keeps its 0 (h2 then h4 is 1.0.1.). An h1 above startLevel splits the root into
-       sibling lists; the root count continues across them. Keys are the TOC's escaped hrefs. */ -}}
-  {{- $numbers := newScratch -}}
-  {{- $stack := slice -}}
-  {{- $root := 0 -}}
-  {{- range findRE `</?[ou]l>|<a href="#[^"]*">` $tocHTML -}}
-    {{- if in (slice "<ol>" "<ul>") . -}}
-      {{- $stack = $stack | append (cond (eq (len $stack) 0) $root 0) -}}
-    {{- else if hasPrefix . "</" -}}
-      {{- if eq (len $stack) 1 }}{{ $root = index $stack 0 }}{{ end -}}
-      {{- $stack = first (sub (len $stack) 1) $stack -}}
-    {{- else -}}
-      {{- $last := sub (len $stack) 1 -}}
-      {{- $stack = (first $last $stack) | append (add (index $stack $last) 1) -}}
-      {{- $numbers.Set (strings.TrimSuffix "\">" (strings.TrimPrefix "<a href=\"#" .)) (printf "%s." (delimit $stack ".")) -}}
-    {{- end -}}
-  {{- end -}}
-  {{- if and $toc $numbered -}}
-    {{- range $id, $number := $numbers.Values -}}
-      {{- $link := printf "<a href=\"#%s\">" $id -}}
-      {{- $tocHTML = replace $tocHTML $link (printf "%s<span class=\"rl-toc-number\">%s</span> " $link $number) -}}
-    {{- end -}}
-  {{- end -}}
-  {{- if $numberHeadings -}}
-    {{- /* Content is already rendered: decorate only this page's HTML, never Plain, search or RSS. */ -}}
-    {{- range findRE "<h[1-6] id=\"[^\"]*\"[^>]*>" $content -}}
-      {{- $opening := . -}}
-      {{- $id := replaceRE "^<h[1-6] id=\"([^\"]*)\".*$" "$1" $opening -}}
-      {{- with $numbers.Get $id -}}
-        {{- $content = replace $content $opening (printf "%s<span class=\"rl-heading-number\" aria-hidden=\"true\">%s</span> " $opening .) 1 -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
+{{- if and $numberHeadings ($state.Get "numbers") -}}
+  {{- .Store.Set "rl-heading-numbers" ($state.Get "numbers") -}}
+  {{- $content = (.Markup "rl-numbered").Content -}}
 {{- end -}}
-{{- return (dict "visible" $toc "html" $tocHTML "content" $content) -}}
+{{- return (dict "visible" (and $enable (ne $tree "")) "items" $tree "list" $list "content" $content) -}}

@@ -1,0 +1,29 @@
+<div class="rl-action-container">
+  <div class="rl-reader-actions">
+    <button type="button" data-rl-action="save" data-rl-path="{{ .page.Path }}" data-rl-id="{{ .record.id }}" aria-pressed="false">
+      <span class="rl-action-command">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M1 6h10M6 1v10"/><path d="M1 6l3.5 3.5L11 2.5"/></svg>
+        <span data-save-label>SAVE ARCHIVE</span>
+      </span>
+      {{ with i18n "saveSubtitle" }}<span class="rl-action-sub" data-save-subtitle data-archived="{{ i18n "archived" }}">{{ . }}</span>{{ end }}
+    </button>
+    <a href="#rl-main" data-rl-action="top" aria-label="{{ i18n "backTop" }}">
+      <span class="rl-action-command">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M6 11V1.5M1.5 6 6 1.5 10.5 6"/></svg>
+        TOP
+      </span>
+      {{ with i18n "topSubtitle" }}<span class="rl-action-sub" data-top-subtitle>{{ . }}</span>{{ end }}
+    </a>
+    <div class="rl-actions-share" data-rl-share-host>
+      <button type="button" data-rl-action="share" data-url="{{ .page.RelPermalink }}">
+        <span class="rl-action-command">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true"><path d="M1.5 10.5l9-9M3 1.5h7.5V9"/></svg>
+          <span data-share-label>SHARE</span>
+        </span>
+        {{ with i18n "shareSubtitle" }}<span class="rl-action-sub" data-share-subtitle>{{ . }}</span>{{ end }}
+      </button>
+      <label class="rl-share-manual" hidden>{{ i18n "manualShare" }}<input type="text" readonly></label>
+      <span class="rl-sr-only" role="status"></span>
+    </div>
+  </div>
+</div>

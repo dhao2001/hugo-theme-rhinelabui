@@ -4,21 +4,27 @@
   .rl-tools .rl-tool-label { display: none; }
   [data-rl-kind="home"] .rl-tools .rl-tool-label { display: inline; }
 }
-@media (max-width: 899px) {
+@media (max-width: 899px), (orientation: landscape) and (max-height: 599px) {
   :root { --rl-edge: 20px; }
-  html { scroll-padding-top: 105px; }
-  #rl-hud-top,[data-rl-kind="home"] #rl-hud-top { padding: 14px var(--rl-edge); min-height: 92px; gap: 12px; align-items: center; flex-wrap: wrap; background: rgba(var(--rl-paper-rgb),.97); border-bottom: 1px solid rgba(var(--rl-line-rgb),.4); }
-  .rl-brand { margin-right: auto; }
-  .rl-brand-name,[data-rl-kind="home"] .rl-brand-name { font-size: 21px; line-height: 1.2; }
-  [data-rl-kind="home"] .rl-brand-tagline,[data-rl-kind="home"] .rl-brand-system { display: none; }
-  .rl-nav,[data-rl-kind="home"] .rl-nav { order: 3; width: 100%; margin: 0; gap: 22px; font-size: 11px; }
-  .rl-nav a { padding: 0; }
-  .rl-tools,[data-rl-kind="home"] .rl-tools { gap: 14px; margin: 0; }
-  .rl-tools button { min-width: 28px; min-height: 32px; }
+  #rl-hud-top,[data-rl-kind="home"] #rl-hud-top {
+    padding: calc(10px + env(safe-area-inset-top)) var(--rl-edge) 4px;
+    gap: 4px; align-items: center; flex-wrap: wrap;
+  }
+  .rl-brand { margin-right: auto; gap: 5px; max-width: calc(100% - 136px); }
+  .rl-brand-arrow { font-size: 18px; }
+  .rl-brand-name,[data-rl-kind="home"] .rl-brand-name { font-size: 18px; }
+  .rl-brand-tagline,[data-rl-kind="home"] .rl-brand-tagline { font-size: 8px; }
+  .rl-brand-system,[data-rl-kind="home"] .rl-brand-system { font-size: 14px; }
+  .rl-nav,[data-rl-kind="home"] .rl-nav {
+    order: 3; width: 100%; margin: 0; gap: 16px; font-size: 11px;
+    flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; scrollbar-width: none;
+  }
+  .rl-nav a { min-height: 44px; min-width: 44px; flex: none; outline-offset: -2px; }
+  .rl-tools,[data-rl-kind="home"] .rl-tools { gap: 0; margin: 0; }
+  .rl-tools button { min-width: 44px; min-height: 44px; }
   .rl-tools .rl-tool-label,[data-rl-kind="home"] .rl-tools .rl-tool-label,.rl-tools kbd,.rl-settings-label { display: none; }
-  #rl-main { padding: 118px var(--rl-edge) 96px; }
-  .rl-reader { padding: 28px; }
-  #rl-hud-bottom { inset: auto var(--rl-edge) 12px; gap: 14px; font-size: 8px; padding-top: 10px; }
+  #rl-main { padding-block: calc(var(--rl-header-height, 112px) + 24px) calc(96px + env(safe-area-inset-bottom)); }
+  #rl-hud-bottom { inset: auto var(--rl-edge) calc(12px + env(safe-area-inset-bottom)); gap: 14px; font-size: 8px; }
   .rl-powered,[data-rl-kind="home"] .rl-powered { display: none; }
   .rl-operator { display: none; }
   .rl-clock { margin-left: auto; }
@@ -29,15 +35,10 @@
 }
 @media (max-width: 599px) {
   :root { --rl-edge: 16px; }
-  #rl-main { padding-left: 12px; padding-right: 12px; }
-  .rl-reader { padding: 24px 20px; }
   .rl-prose { font-size: 16px; line-height: 1.9; }
   .rl-reader-head h1 { font-size: 27px; margin-top: 17px; }
   .rl-reader-eyebrow { font-size: 9px; gap: 8px; }
-  .rl-meta { gap: 7px 12px; font-size: 10px; }
-  .rl-reader-actions { gap: 10px; }
-  .rl-toc { padding: 14px; }
-  .rl-list-page { padding: 24px 18px; }
+  .rl-meta { gap: 10px 12px; }
   .rl-list-head { margin-bottom: 26px; padding-bottom: 20px; }
   .rl-group-head { align-items: flex-start; }
   .rl-group-head > a { font-size: 16px; }
@@ -52,25 +53,40 @@
   .rl-record-summary { font-size: 12px; margin-top: 8px; }
   .rl-tag-cloud { gap: 10px; }
   .rl-tag-cloud a { padding: 9px 12px; font-size: 13px; gap: 15px; }
-  .rl-not-found { margin-top: 9vh; padding: 30px 22px; }
+  .rl-not-found { margin-top: 9vh; }
   .rl-not-found h1 { font-size: 27px; }
   .rl-reinit { font-size: 7px; }
   .rl-code pre { font-size: 12px; padding: 14px; }
   .rl-prose th,.rl-prose td { padding: 8px 10px; }
 }
 @media (max-width: 599px), (orientation: landscape) and (max-height: 599px) {
-  html[data-rl-kind="home"] #rl-hud-bottom { inset: auto 0 0; min-height: calc(44px + env(safe-area-inset-bottom)); padding: 0 var(--rl-edge) env(safe-area-inset-bottom); gap: 12px; background: linear-gradient(transparent,var(--rl-paper) 30%); }
+  html[data-rl-kind="home"] #rl-hud-bottom { inset: auto 0 0; min-height: calc(44px + env(safe-area-inset-bottom)); padding: 0 var(--rl-edge) env(safe-area-inset-bottom); gap: 12px; }
+  html[data-rl-kind="home"] #rl-hud-bottom::before {
+    content: ""; position: absolute; inset: -12px 0 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(transparent,var(--rl-paper) calc(30% + 8.4px));
+  }
   html[data-rl-kind="home"] .rl-reinit { display: flex; align-items: center; min-height: 44px; font-size: 8px; }
   #rl-hud-bottom:has(.rl-footer-info) .rl-session { display: none; }
   .rl-footer-info { gap: 10px; margin-left: 0; }
   .rl-footer-info a { padding-block: 6px; }
 }
+@media screen and (orientation: landscape) and (max-height: 599px) {
+  html { --rl-anchor-gap: 10px; }
+  #rl-hud-top,[data-rl-kind="home"] #rl-hud-top {
+    padding-block: calc(6px + env(safe-area-inset-top)) 6px; gap: 8px; flex-wrap: nowrap;
+  }
+  .rl-brand { flex: none; max-width: 32%; }
+  .rl-nav,[data-rl-kind="home"] .rl-nav { order: 0; width: auto; gap: 12px; min-width: 0; }
+  [data-rl-kind="post"] #rl-hud-bottom { bottom: calc(6px + env(safe-area-inset-bottom)); padding-top: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *,*::before,*::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  /* A nonzero duration implicitly animates every reflow property for one frame. */
+  html[data-rl-kind="post"],[data-rl-kind="post"] * { transition-duration: 0s !important; }
 }
 @media print {
-  #rl-scene,#rl-poster,#rl-veil,#rl-hud-top,#rl-hud-bottom,#rl-modal-root,#rl-boot,.rl-save,.rl-toc,.rl-pager { display: none !important; }
+  #rl-scene,#rl-poster,#rl-veil,#rl-hud-top,#rl-hud-bottom,#rl-modal-root,#rl-boot,.rl-stage,.rl-reader-actions,.rl-copy,.rl-toc,.rl-pager { display: none !important; }
   #rl-main { padding: 0; }
   .rl-reader { margin: 0 !important; width: 100% !important; border: 0; box-shadow: none; background: white; color: black; padding: 0; }
   .rl-prose a { color: inherit; }

@@ -427,17 +427,15 @@ test("custom scrollbar hides on short content and reappears when resizing makes 
   } finally { await context.close(); }
 });
 
-test("coarse touch devices keep native page scrolling without the custom scrollbar", async () => {
+test("touch devices use the custom thumb and retain native document panning", async () => {
   const { context, page, errors } = await open({ viewport: { width: 390, height: 844 },
     screen: { width: 390, height: 844 }, hasTouch: true, isMobile: true, settings: { listView: true } });
   try {
     await page.goto(server.origin);
     await settled(page);
     assert.equal(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), true);
-    assert.equal(await page.locator("html.rl-scrollbar").count(), 0);
-    assert.equal(await page.locator("#rl-scrollbar").isVisible(), false);
-    assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), "none",
-      "native page scrollbar is not suppressed on touch devices");
+    await page.locator("html.rl-scrollbar #rl-scrollbar").waitFor();
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), "none");
     const before = await page.locator(".rl-fallback a.rl-record").first().boundingBox();
     await page.mouse.move(195, 450);
     await page.mouse.wheel(0, 500);
@@ -446,6 +444,28 @@ test("coarse touch devices keep native page scrolling without the custom scrollb
     assert.ok(after.y < before.y - 100, "phone list moves with the native document");
     assert.equal(await page.locator(".rl-fallback").evaluate(list => list.scrollTop), 0,
       "phone list is not a nested scrolling viewport");
+    await page.goto(server.origin + longest.url);
+    await settled(page, "post");
+    const client = await context.newCDPSession(page);
+    const touch = (type, x, y) => client.send("Input.dispatchTouchEvent", {
+      type, touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+    });
+    const thumb = await page.locator(".rl-scrollbar-thumb").boundingBox();
+    const track = await page.locator(".rl-scrollbar-track").boundingBox();
+    const middle = thumb.y + thumb.height / 2;
+    await touch("touchStart", thumb.x - 8, middle);
+    await touch("touchMove", 230, middle + (track.height - thumb.height) / 2);
+    await touch("touchEnd");
+    const dragged = await scrollbarGeometry(page);
+    assert.ok(Math.abs(dragged.top / dragged.max - .5) < .03, JSON.stringify(dragged));
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.waitForFunction(() => !document.querySelector(".rl-dragging") &&
+      document.querySelector(".rl-scrollbar-thumb").getBoundingClientRect().top < 160);
+    await touch("touchStart", track.x + 6, track.y + track.height * .9);
+    assert.equal(await page.evaluate(() => scrollY), 0, "touching the track does not page");
+    for (const fraction of [.8,.7,.6,.5]) await touch("touchMove", track.x + 6, track.y + track.height * fraction);
+    await touch("touchEnd");
+    await page.waitForFunction(() => scrollY > 80);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 });
@@ -505,7 +525,15 @@ test("without JavaScript the desktop fallback stays readable and scrolls with th
     assert.ok(await page.locator(".rl-fallback").isVisible());
     assert.equal(await page.locator(".rl-list-toggle").isVisible(), false);
     assert.equal(await page.locator("html.rl-scrollbar").count(), 0);
-    assert.notEqual(await page.evaluate(() => getComputedStyle(document.documentElement).scrollbarWidth), "none");
+    const progress = await page.evaluate(() => ({
+      supported: CSS.supports("animation-timeline:scroll(root block)") && CSS.supports("scrollbar-width:none"),
+      native: getComputedStyle(document.documentElement).scrollbarWidth,
+      indicator: getComputedStyle(document.body, "::after").animationName,
+    }));
+    if (progress.supported) {
+      assert.equal(progress.native, "none");
+      assert.equal(progress.indicator, "rl-reading-progress");
+    } else assert.notEqual(progress.native, "none");
     const first = await page.locator(".rl-fallback a.rl-record").first().boundingBox();
     await page.mouse.move(500, 450);
     await page.mouse.wheel(0, 500);
@@ -528,4 +556,75 @@ test("without JavaScript the desktop fallback stays readable and scrolls with th
     await page.locator(".rl-fallback a.rl-record").last().click();
     await page.locator("article.rl-reader").waitFor();
   } finally { await context.close(); }
+});
+
+test("archive controls fit short and overflowing columns across desktop, portrait and short landscape", async t => {
+  const { context, page, errors } = await open({ settings: { motion: "full" } });
+  t.after(() => context.close());
+  const counts = [4, 18];
+  await page.route("**/archive.json", route => route.fulfill({ json: { ...archive,
+    columns: counts.map((count, column) => ({ ...archive.columns[column], count,
+      name: column ? "Long category ".repeat(12) : "Notes" })),
+    records: counts.flatMap((count, column) => Array.from({ length: count }, (_, row) => ({
+      ...archive.records[0], column, row, id: `HUD-${column}-${row}`,
+    }))),
+  } }));
+  await page.goto(server.origin);
+  await page.waitForFunction(() => document.querySelectorAll(".rl-file-ticks button").length === 4);
+  for (const [width, height] of [[1920,1080],[1280,1024],[960,1080],[820,1180],[768,1024],[1000,1400],
+    [360,780],[390,844],[430,932],[844,390],[932,430]]) {
+    await page.setViewportSize({ width, height });
+    await settled(page);
+    const portrait = height > width, short = height < 600;
+    for (const count of counts) {
+      const g = await page.evaluate(() => {
+        const box = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+        const rail = document.querySelector(".rl-file-ticks");
+        const label = document.querySelector(".rl-column-navigation strong");
+        return { nav: box(".rl-archive-navigation"), rail: box(".rl-file-ticks"), tick: box(".rl-file-ticks button"),
+          tickHeight: rail.firstElementChild.offsetHeight,
+          arrows: [...document.querySelectorAll(".rl-archive-controls>button")].map(b => b.getBoundingClientRect().toJSON()),
+          column: box(".rl-column-navigation"), counter: box(".rl-archive-counter"), list: box(".rl-list-toggle"),
+          edge: parseFloat(getComputedStyle(document.querySelector(".rl-column-navigation")).right),
+          clipped: label.scrollWidth > label.clientWidth && getComputedStyle(label).textOverflow === "ellipsis",
+          overflow: rail.scrollWidth > rail.clientWidth, mask: getComputedStyle(rail).maskImage };
+      });
+      const label = `${width}×${height}, ${count} files`;
+      assert.ok(g.arrows.every(a => a.width === 44 && a.height === 44 && a.left >= 0 && a.right <= width), label);
+      assert.ok(g.nav.width - g.rail.width <= 104, label);
+      assert.equal(g.tickHeight, 44, label);
+      // Fractional translateY can round the two DOMRect edges independently.
+      assert.ok(Math.abs(g.tick.height - 44) < .001, `${label}, rendered tick height ${g.tick.height}`);
+      assert.equal(g.overflow, count === 18, label);
+      assert.equal(g.clipped, count === 18, label);
+      if (portrait || short) {
+        assert.ok(Math.abs(width - g.column.right - g.edge) < 1 && g.counter.right < g.column.left, label);
+        assert.ok(g.tick.width >= 32 && g.tick.width <= 36, label);
+        if (portrait) {
+          assert.ok(Math.abs(g.nav.left + g.nav.right - width) < 1 && g.nav.left >= g.edge - 1, label);
+          assert.ok(g.list.width < 150 && Math.abs(width - g.list.right - g.edge) < 1 && g.list.bottom <= g.nav.top, label);
+          if (count === 4) assert.ok(g.nav.width < width * .75 && g.column.width <= 244, label);
+        } else {
+          assert.ok(g.nav.left >= width * .56 - 1 && g.nav.bottom <= g.counter.top && g.list.bottom <= g.nav.top, label);
+        }
+      } else {
+        assert.ok(g.tick.width >= 24 && g.tick.width <= 28 && g.nav.right <= g.column.left, label);
+      }
+      if (count === 18) {
+        const capacity = short ? 6 : width < 600 ? 7 : portrait ? 9 : 10;
+        assert.ok(Math.abs(g.rail.width / g.tick.width - capacity) <= 1, label);
+        assert.match(g.mask, /linear-gradient/, label);
+        const scroll = await page.evaluate(() => [scrollX, scrollY]);
+        await page.locator('.rl-file-ticks [data-rl-row="9"]').evaluate(button => button.click());
+        await page.waitForFunction(() => {
+          const rail = document.querySelector(".rl-file-ticks");
+          const a = rail.getBoundingClientRect(), b = rail.querySelector(".selected").getBoundingClientRect();
+          return Math.abs(a.left + a.right - b.left - b.right) < 2 && rail.scrollLeft > 0;
+        }, null, { timeout: 3000 });
+        assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), scroll, label);
+      }
+      await page.locator('[data-rl-action="column-next"]').click();
+    }
+  }
+  assert.deepEqual(errors, []);
 });

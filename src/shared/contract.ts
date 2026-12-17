@@ -40,6 +40,23 @@ export interface ArchiveIndex {
 /** Value of `data-rl-kind` on #rl-swap. */
 export type PageKind = "home" | "post" | "page" | "list" | "taxonomy" | "404";
 
+export type ReadingLayoutMode = "reading";
+
+/** Viewport CSS pixels, measured at the document's initial scroll position. */
+export interface SceneRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface SceneLayoutInput {
+  kind: PageKind;
+  readingLayout?: ReadingLayoutMode;
+  showcase?: SceneRect | null;
+  safeInsets?: { top: number; right: number; bottom: number; left: number };
+}
+
 /** Scene presentation mode. */
 export type SceneMode =
   /** Interactive array (home). */
@@ -53,11 +70,11 @@ export type QualityLevel = "high" | "medium" | "low";
 export type QualityPreference = "auto" | QualityLevel;
 export type FrameRateCap = "60" | "max";
 export type TransmissionPreference = "auto" | "full" | "half";
-export type AntialiasPreference = "auto" | "4x" | "2x" | "off";
+export type AntialiasPreference = "auto" | "4x" | "2x" | "smaa" | "off";
 export interface SceneQualityState {
   level: QualityLevel;
   scale: number;
-  capture: 1 | .5;
+  capture: 1 | .75 | .5;
   fps: number;
   auto: boolean;
 }
@@ -70,7 +87,11 @@ export interface SceneSelection {
 /** Authored boot nodes at which hidden synchronous scene work may begin. */
 export type BootPreparePhase = "context" | "warm" | "settle";
 
+export type VisitAssets<T> = { lighting: T; stock: T; hero: T; rotors?: T };
+
 export interface SceneOptions {
+  rotorData?: Promise<ArrayBuffer | undefined>;
+  visitData?: Promise<VisitAssets<ArrayBuffer> | undefined>;
   /** Absolute or root-relative URL of archive-cassette.glb. */
   modelUrl: string;
   /** Optional model bytes fetched during boot's network-only opening; parsed after context release. */
@@ -87,6 +108,7 @@ export interface SceneOptions {
   antialias: AntialiasPreference;
   reducedMotion: boolean;
   initialMode: SceneMode;
+  initialLayout?: SceneLayoutInput | null;
   initialSelection: SceneSelection;
   /** True when boot will call playIntro(); preparation still runs for every mount. */
   awaitIntro: boolean;
@@ -112,6 +134,7 @@ export interface SceneController {
   select(selection: SceneSelection, immediate?: boolean): void;
   /** Apply route mode and selection together. True on settlement, false if superseded or disposed. */
   setMode(mode: SceneMode, immediate?: boolean, selection?: SceneSelection): Promise<boolean>;
+  setLayout(layout: SceneLayoutInput | null): void;
   setTheme(dark: boolean, immediate?: boolean): void;
   setQuality(level: QualityPreference): void;
   setFrameRateCap(cap: FrameRateCap): void;
@@ -122,6 +145,8 @@ export interface SceneController {
   /** Stops the RAF loop; the last frame stays on the canvas. resume() restarts it. */
   pause(): void;
   resume(): void;
+  /** Hold F673. Release the HUD once at the seek tail (animate) or on interruption (immediate). */
+  holdIntro(onReveal?: (animate: boolean) => void): void;
   /** Starts the array reveal; requests received during preparation are queued behind the readiness gate. */
   playIntro(): void;
   /** Release the intro hold and stop any running reveal when boot is cancelled. */
@@ -148,6 +173,7 @@ export interface BootOptions {
   /** Releases context/name completion, warm/processing completion, settle/slow scan; immediate on skip/reduced motion. */
   onPrepare?: (phase: BootPreparePhase) => void;
   /** Final array-entry/skip gate. Boot holds its current visuals until this settles, then fades. */
+  onSkip?: () => void;
   onArrayEntry: () => void | Promise<void>;
 }
 
@@ -169,4 +195,12 @@ export interface ShellEventMap {
   "rl:navigate": CustomEvent<{ url: string; kind: PageKind }>;
   /** Before #rl-swap is replaced; listeners should release page-scoped resources. */
   "rl:beforeswap": CustomEvent<{ url: string }>;
+}
+
+export type PosterPair = Record<"dark" | "light", { src: string; srcset: string }>;
+export interface PosterURLs {
+  dark: string;
+  light: string;
+  home: PosterPair;
+  post: Record<"landscape" | "portrait", PosterPair>;
 }

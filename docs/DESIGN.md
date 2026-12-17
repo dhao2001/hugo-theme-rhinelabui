@@ -13,7 +13,7 @@
 | 议题 | 决策 |
 |---|---|
 | 页面切换 | PJAX 常驻外壳：canvas 与 HUD 保持挂载，仅替换 `#rl-swap` |
-| 文章页 3D | `liveBackground`：`home`（默认，非主页冻结最后一帧或海报）/ `all` / `off` |
+| 文章页 3D | `liveBackground`：`home`（默认：首页实时交互，文章页含直达冷启动异步落位后暂停省电，其余非主页冻结或海报）/ `all` / `off` |
 | 开场 | 每会话首次访问主页播放一次，可随时跳过；支持 `always` / `off` |
 | 品牌 | `params.rhine.brand` 可配置；自定义品牌时开场改用文字渲染 |
 | 手机与精简效果 | 加载时按物理屏幕判定一次：`pointer: coarse` 且 `screen` 短边 < 600 px（转屏保持不变）。手机默认启用精简效果（logo 开场、静态海报、默认列表视图），可在设置中切回“完整效果”（切换后重载页面）；平板与桌面启用完整效果，布局随窗口宽度响应 |
@@ -40,15 +40,18 @@
 
 ## 布局、视图切换与滚动条
 
-- **响应式断点**：手机断点为 `max-width: 599px`（竖屏）与 `orientation: landscape` 且 `max-height: 599px`（横屏）；`600–899 px`（含平板竖屏）沿用紧凑 HUD。
+- **无框渐变外壳与顶栏变换**：全站统一取消硬切顶栏与居中浮动卡片框，非主页底色与 3D 场景同源（亮色 `#eae5e1` / 正文 `#45433c`，暗色 `#11181b` / 正文 `#eae8e1`），底栏上沿渐变延伸至 `-26 px`。宽屏文章页采用“左透右柔”顶/底栏，左侧 RhineLab Logo 浮于通透 3D 上空，仅在右侧正文滚经区叠加柔和渐变防重影；标签、归档、关于、搜索与 404 页共用同源半透明微磨砂通栏表面。左上角在全站保留完整三行 RhineLab Logo，除主页外的所有页面均在 Logo 左侧显示 `←` 返回箭头；导航项在窄屏保留 `44 px` 触控热区的同时居中排布，底部指示线贴合图标与文字的实际内容宽度；首页与子页切换时由 `hud-morph.ts` 对品牌、主导航与右侧工具组执行 380 ms FLIP 平滑位移。
+- **文章阅读布局与交互**：桌面宽屏（`≥ 1100px` 且宽高比 `≥ 21/20`）采用全屏贯通 3D 背景 + 左 44% 硬盘舞台 + 右侧紧邻起步的半透明磨砂正文流（`min(780px, 46vw)`，矮横屏左 38%），水平幕布自 38% 经超长羽化坡渐变为右侧半透明轻磨砂纸底（透出虚化 3D 阵列光影同时保持高对比度）；竖屏与窄屏切换为上硬盘舞台 + 下通栏正文（左右留白 `22–40 px`），向下滚动时 `#rl-scene` 随滚动渐隐并由正文 48 px 渐进前沿完全覆盖（零额外 WebGL 重绘）。标题上方为左 `FILE <id>`、右 `CLEARANCE // LEVEL` 双端眉标，下方以 2×2 网格呈现栏目、分类/修订、日期与阅读预计并单行圆点分隔标签；文章目录采用隐藏横滚条的一级标题 Tab（溢出侧边缘渐隐、悬停滚轮横向滚动、未激活 `--rl-muted` / 悬停 `--rl-ink` / 激活 `--rl-accent` 配等宽 `--rl-accent` 滑动底线与子面板淡入过渡；默认开启多级编号 `1.` / `1.1.` 且一级与子目录统一受 `toc.numbered` / `tocNumbered` 控制；打开默认展开首章，所有一级标题统一先点击激活、再次点击已激活 Tab 或任意子标题跳转锚点）；宽屏实时分栏下硬盘左下侧吸附展示大号编号、`INTERNAL DATABASE` 与细底线 `SHARE / 分享 ↗`，竖屏堆叠态与关闭动态效果/精简模式下隐藏舞台角标（正文上方只保留单行 `FILE` / `CLEARANCE` 眉标）。全布局文末统一呈现三枚 46 px 直角双语指令条（统一 `12×12` 细线几何图标与四字中文副标，采用「一实两框」主次层次）：`＋ SAVE ARCHIVE / 收藏档案`（实心反色主按钮）、`↑ TOP / 返回顶部` 与 `↗ SHARE / 分享档案`（1 px 细描边镂空次按钮），正文容器 `≥ 540 px` 单行按 `1.45fr : 1fr : 1fr` 并排、`＜ 540 px` 手机端主按钮占首行且两枚次按钮 50% / 50% 铺满次行；悬停高亮仅对精确指针生效，触控按压由 `:active` 自然回弹释放。
+- **响应式断点**：手机断点为 `max-width: 599px`（竖屏）与 `orientation: landscape` 且 `max-height: 599px`（横屏）；`600–899 px`（含平板竖屏）顶栏分两行排布（首行品牌与工具，次行横向导航）。
 - **列表视图**：桌面端背景铺设固定全屏磨砂层（`backdrop-filter` 模糊加半透明纸色，中间近实色并向两侧渐隐露出 3D；不支持 `backdrop-filter` 时回退高不透明度渐变），列表在顶栏与底部控件之间独立滚动（上下边缘渐隐）。移动端以实色纸底铺满内容区，紧接实测顶栏高度并预留底栏空间，视图切换条带与底栏统一采用浅渐变过渡。
-- **卡片视图**：窄屏与平板竖屏的 callout 采用底部升起的全宽纸色渐变（保留 `--rl-edge` 边距），标题与摘要各限两行，权限标签并入元信息行，底部控件收为“档案刻度 + 计数与列切换”两行（触控目标 ≥ 44 px）。档案刻度溢出时先按比例收紧间距，仍超出再横向滚动（隐藏滚动条并在溢出侧渐隐，保持选中项可见）。桌面端 `LIST VIEW` 按钮位于 `POWERED BY RHINE LAB` 上方，至少保留 8 px 间距。
+- **卡片视图**：窄屏与平板竖屏的 callout 采用底部升起的全宽纸色渐变（保留 `--rl-edge` 边距），标题与摘要各限两行，权限标签并入元信息行。底部控件保持紧凑居中：`.rl-archive-navigation` 的左右箭头固定为 `44 × 44 px`，档案刻度按视口上限（桌面 10 / 宽竖屏 9 / 窄手机 7 / 矮横屏 6）展示，超出上限时在内部横向平滑滚动并叠加边缘渐隐遮罩；切换分类时（包括文章数相同的分类）刻度条整体上翻刷新，切换文章时阅读时长即使同值也触发上翻。桌面大宽屏精确指针下（`≥ 1200×700` 横屏）在 `ARCHIVE / SELECT` 上方展示当前悬停卡片的 `<文件号> / <文章标题>` 翻滚预览（悬停已选卡照常显示，超长省略号截断）。桌面端 `LIST VIEW` 按钮位于 `POWERED BY RHINE LAB` 上方，至少保留 8 px 间距。
+- **主题切换渐变**：亮/暗配色切换以共享 `850 ms` smoothstep 时间基同步驱动：3D 阵列从当前聚焦卡起向四周逐张波浪过渡（总时长 `1180 ms`，含背景、雾与光照的 `850 ms` 融合），暂停态路由（标签/归档/关于页及静止文章页）在冻结镜头与物理模拟的前提下通过有界重绘跑完波浪后自动停帧；2D 界面通过私有过渡令牌同步插值全局与非主页阅读配色（及代码块文字/背景），静态海报通过覆盖层交叉淡入淡出。`data-rl-theme` 与 `rl:themechange` 仍按逻辑主题即时触发一次，保证 Mermaid、评论等外部集成离散更新；减少动态模式下立即落地。
 - **视图切换（约 0.6 s）**：切到列表时卡片 HUD 淡出下沉，1 px 墨线（左端 6 px 方块）自顶栏下沿扫落磨砂层（手机为实色纸底），列表前几行依次上浮淡入；切回卡片时反向执行并衔接 HUD 分段淡入，中途触发可从当前进度平滑反向。首屏、PJAX 返回与减少动效下直接切换。
-- **自绘滚动条**：精确指针设备（`hover: hover` 且 `pointer: fine`）隐藏页面级原生滚动条，改由 shell 在右侧绘制细线滚动条，避免原生滚动条显隐导致视口宽度与 3D 背景抖动。滚动条跟随当前滚动容器（桌面主页列表视图为列表区，其余页面为文档本身），PJAX 返回时同步恢复对应容器的滚动位置；触屏与无 JS 保留原生滚动。
+- **全站统一自绘滚动条**：JS 初始化后在桌面与触屏统一启用右侧细线滚动条 `#rl-scrollbar`（触屏保留原生惯性滑动并支持滑块拖拽），整页始终由单一文档滚动容器驱动（仅桌面主页列表视图跟随 `.rl-fallback`），PJAX 返回时同步恢复滚动位置；无 JS 时在支持的浏览器中回退为纯 CSS 滚动进度轨。
 
 ## 渲染管线
 
-composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → OutputPass`。`low` 档走 `superPerformance` 直接渲染到 canvas（context `antialias: true`，像素上限 0.92 MP）；其余档位像素上限 8.3 MP。
+composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → [SMAAPass] → OutputPass`（`SMAAPass` 仅在手动选择 `smaa` 时启用且与场景 MSAA 互斥）。`low` 档走 `superPerformance` 直接渲染到 canvas（context `antialias: true`，像素上限 0.92 MP）；其余档位像素上限 8.3 MP。阵列主体采用轻量化 Film 光学模型（`visit-lighting.bin`、`visit-stock.json`、`visit-hero.json` 三份核心资产合计 348 KB gzip，单卡 433 面、单次实例化绘制）；抽出卡内部双环采用由 `scripts/extract-rotors.py` 从 `Visit-Full.blend` 精简导出的 RLR2 轻量双环资产（`visit-rotors.bin`，457 KB 原始 / 158 KB gzip，32,760 面、`Drums` 与 `Lenses` 两批次，含大环左侧三组 12 个夹具碎块），配合 38 行无光照 LUT 查找表着色器与异步预编译在全部三档画质下运行，缺失或加载失败时平滑回退旧版 GLB 内构。全站光照比例、暗色衰减、外壳透射与左上标签暗色曲线同步对齐 `RhineLabUI`，呈现柔和通透的乳白磨砂玻璃质感。
 
 | 档位 | pixelRatio 上限 | 阴影 | SSAO | 景深 | transmission 基准 | 场景 MSAA |
 |---|---|---|---|---|---|---|
@@ -56,11 +59,13 @@ composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → OutputPass`
 | medium | 1.5 | 1024 | 16 采样，半分辨率 | 关 | 0.75 | 4× |
 | low | 1 | 关 | 关 | 关 | 0.5 | 原生 canvas AA |
 
-- **玻璃透射**：three 0.183 的 transmission 由所有透射材质共用一次 opaque capture；设置 `auto|full|half` 调整 `renderer.transmissionResolutionScale`（档位基准 × 1 或 0.5），不触发重编译。
-- **MSAA**：仅对 beauty pass 开启多重采样，resolve 后经 `copyTextureToTexture` 写入 composer readBuffer，保持 AO / Bokeh 与透射路径不变。采样数受 `capabilities.maxSamples` 限制，切换采样数不重编 program；`low` 档保持原生 canvas 抗锯齿。
-- **阴影**：显式使用 `PCFShadowMap`（three 首次绘制会把弃用的 `PCFSoftShadowMap` 归一成 `PCFShadowMap`，若按前者预编译会在首帧整套重编）。阴影在实例 caster、选中 / outgoing 卡变换、灯光或画质变化时重绘，idle 节拍下最多每两帧一次。
-- **预编译覆盖**：high / medium 预编译适用的 composer 输出变体；opaque DoubleSide 玻璃显式预编译 linear capture 的 BackSide 变体（three 的 `compile` 仅自动覆盖 transparent DoubleSide）。
-- **运行时换档**：对冻结的 scene / material 快照（共享 geometry、保留 shader hooks）调用 `compileAsync`，同步恢复 live 配置后再等待，编译暖机完成后切换；克隆材质保留至 dispose、AO pass 按 kernel 缓存，以保住 program 引用。
+- **距离雾与开场衔接**：Film 阵列着色器接入视图深度距离雾与 AO 淡出（对齐暗/亮主题背景色），让远景卡片在到达实例裁剪边界前平滑融入大气背景，消除零散硬边；开场 `F673–F738` 的光墙（`VisitFinish.wall`）随相机视锥完整贴合并柔化前缘过渡，兼容超宽与扁屏浏览器窗口。实时文章页另在 `#rl-scene::after` 保留克制的顶/底边缘渐隐（中间 `14%–88%` 全透明），稳住顶/底栏可读性。
+- **文章页视角、浅景深与解密交接**：文章详情态绕竖直世界 Y 轴逆时针偏转 `+0.06 rad`（水平边保持端正，柔和呈现左侧玻璃厚度），镜头拉近至距离 `66`、槽位填充 `0.91`，配合宽屏长程磨砂渐进幕布自然融入阅读面；除 `high` 档外，`medium` 档在文章卡抽出末段（78%–98%）平滑引入已预编译的 `SharedDepthBokeh`，保持盘面铭文锐利清晰、背景阵列柔和虚化，落位暂停后无持续 GPU 负担。磁盘就位后在 `#rl-scene` 内叠加与盘面三维投影锁定的 SVG 解密覆层（对角扫描线、四角方点与中心收束点，按盘面投影尺寸自适应缩放，亮色 `#24221f` / 暗色 `#ffe5b1` 随主题平滑插值），并在收束后按原片 25 fps 曲线清透去磨砂；首页/专题页开盘保持 `1.5×` 原版节奏（约 3.63 s），文章间直切采用 `2.0×` 节奏（约 2.72 s）。文章 A 切往文章 B 时走并行直切交接：旧盘转入 `outgoing` 并行封回磨砂、回正与落槽，背景阵列同步荡开柔和寻道涟漪，镜头保持特写视角并按跨距做 `+11%` 至 `+20%` 轻微呼吸后撤平移至最近等效槽位，新盘在 `0.18 s` 后提前抬升入画并衔接 `2.0×` 解密（总耗时由原先近 9.5 s 缩短至约 3.5 s）。
+- **玻璃透射**：three 0.183 的 transmission 由所有透射材质共用一次 opaque capture；设置 `auto|full|half` 直接控制 `renderer.transmissionResolutionScale`（`1` / `0.75` / `0.5`），不再与档位预设二次相乘塌缩，且不触发重编译。
+- **MSAA 与可选 SMAA**：默认优先几何 MSAA（仅对 beauty pass 开启多重采样，resolve 后经 `copyTextureToTexture` 写入 composer readBuffer，受 `capabilities.maxSamples` 约束，切换采样数不重编 program）；设置项另保留手动 `smaa` 选项供按需测试；`low` 档保持原生 canvas 抗锯齿。
+- **阴影**：显式使用 `PCFShadowMap`（避免首次绘制从弃用的 `PCFSoftShadowMap` 归一触发整套重编）。阴影在实例 caster、选中 / outgoing 卡变换、灯光或画质变化时重绘，idle 节拍下最多每两帧一次。
+- **预编译覆盖**：在隔离的离屏目标与临时 AO 上预编译 Film 与标准回退着色器变体，确保运行期跨档位切换与详情抽卡不产生额外编译卡顿，也不污染实时渲染状态。
+- **运行时换档**：对冻结的 scene / material 快照（共享 geometry、保留 shader hooks）调用 `compileAsync`，暖机完成后原子切换；克隆材质保留至 dispose、AO pass 按 kernel 缓存，以保住 program 引用。
 
 ## 帧节拍
 
@@ -71,38 +76,38 @@ composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → OutputPass`
 - idle：archive 稳定 2 s 后目标 30 fps，`k_idle = round(refreshHz / 30)`；任何交互、主题、resize、模式或设置变化在下一个 RAF 前恢复 active。
 - GPU 计时：通过 `EXT_disjoint_timer_query_webgl2` 测整帧耗时（丢弃 disjoint 样本），不支持时用 fence 完成延迟粗估；perf 探针开启时复用分段结果，确保同一时间只有一个活动 query。
 
-## 自动画质
+## 自动画质（`auto-v2`）
 
-大寻道 intro 是全流程最重的画面，因此在开场期间隐藏测量定档后锁定，运行中不做常规升降档：
+在兼顾中低端核显流畅度与高端独显视觉上限的目标下，自动画质采用“安全冷启动 + 双向迟滞调节”策略：
 
-1. **记忆**：localStorage 按 `UNMASKED_RENDERER` 分键存储 schema v4 `{level, scale, capture}`，命中有效记忆时直接编译、暖机并锁定；手动档位不写入记忆，切回 `auto` 沿用当前状态。
-2. **校准**（`auto` 且无记忆）：从 high / 100% / 完整 capture 起测，隐藏渲染 intro 的 26.4 / 26.7 / 27.0 s 三个重时刻（light 主题，各 3 帧丢首帧），取 p75 与固定预算 14.17 ms（`0.85 × 1000/60`）比较，依次尝试半 capture → 按 `sqrt(预算/实测)` 下调分辨率（0.6–1）→ 最多降一档，选定后先编译暖机再启用（选帧依据见 0013）。
-3. **运行时兜底**：intro 期间不采样；在可见的 archive 静止状态下，独立 5 s 墙钟窗口的 GPU p75 持续 5 s 超过 `1.5 × 0.85 × r × max(k_cap, idle ? k_idle : 1)` 时将分辨率下调 0.08（下限 0.6），冷却 1 s 后重新累计并写回记忆。预算排除 GPU-fit 的 `k`，以免同一份 p75 使条件永不成立。
-4. **尺寸变更原子提交**：运行时 resize（宿主尺寸、画质、兜底）标记 `resizePending`，在下一个通过 GPU 门禁的帧里改尺寸并立即补画；暂停状态下改画质同样安排替换帧（`setPixelRatio` 会清空 drawing buffer，需补画以防留白，见 0012）。
+1. **记忆**：localStorage 按 `rl-quality:v5:<renderer>:<pixelBucket>:<dpr4>` 分键存储（每 0.5 MP 分桶、DPR 按 0.25 分档），命中有效记忆时直接编译、暖机并启用；手动设置项不写入自动记忆。
+2. **校准**（`auto` 且无记忆）：从稳妥的 `medium` 起步校准并落位，避免弱核显冷启动时直接陷入长卡顿；随后由运行期调速器按真实负载平滑升降。
+3. **双向迟滞调节**：在活动 `archive` 渲染窗口中以 1 s 为统计步长：
+   - **降级**：连续 2 个窗口超预算（`p75 > budget` 或 `p95 > 1.25 × budget`）时，按 `capture → DOF → AO → 阴影 → MSAA → scale → low` 每次仅降一项并冷却 2 s；
+   - **升档**：连续 10 个活动窗口稳定富裕（`p75 < 0.65 × budget` 且 `p95 < 0.85 × budget`、无显著 GPU 等待）时尝试向上恢复一级并进入 3 s 观察期，观察期超标则回退并冻结升档 30 s；idle 节拍下不触发升档，手动固定项不受覆盖。
+4. **尺寸变更原子提交**：运行时 resize（宿主尺寸、画质、分辨率调整）标记 `resizePending`，在下一个通过 GPU 门禁的帧里调用 `setDrawingBufferSize` 改尺寸并立即补画；暂停状态下改设置同样安排替换帧，避免清屏白闪。
 5. **手动档位**：固定档位与 100% 分辨率，GPU-fit 节拍调度照常生效。
 
 ## 开场与后台准备
 
-开场由 JS 按墙钟逐帧更新 DOM / SVG。主线程长任务会直接引起跳帧，因此同步重活安排在画面静止或低变化窗口执行；时序常量集中在 `src/boot/boot-timing.ts`（25 fps 帧），scan / welcome 曲线沿用原作参考帧并整体平移。
+开场由 JS 按墙钟逐帧更新 DOM / SVG，主线程同步重活安排在画面静止或低变化窗口执行。时序常量集中在 `src/boot/boot-timing.ts`（25 fps 帧），认证阶段按三屏单行依次切屏（180 帧 / 7.20 s），Logo 外框后段轮廓与 `scan` / `welcome` 沿用原作参考轨迹并整体重映射。
 
-| 时间 s | 画面 | 后台 |
-|---|---|---|
-| 0–2.00 | 无限 logo 绘制 | 仅下载 scene 源码、模型 bytes、archive |
-| 2.00–2.92 | logo 左移，ID CONFIRMED 右移淡入（共用角落品牌 23 帧曲线） | — |
-| 2.96–3.68 | 姓名逐字 | — |
-| **3.68** | 姓名完成，静止至 4.16 | `context`：import scene、创建 renderer、分 8 段 setup、解析模型、分批编译 |
-| 4.16 / 5.16 | REQUEST RECEIVED / START PROCESSING 原位闪烁（复用 `databaseBlinkOpacity`，+9 帧定住） | — |
-| 5.52–5.84 | 三个点 | — |
-| **6.08** | 静止至 6.72 首个 SING 乱码帧 | `warm`：基线暖机三帧（dark entry / light seek / 当前主题 detail），逐帧让出 |
-| 7.04 | 扫描 | 无记忆时校准 |
-| **9.76** | 扫描参考帧 555 后的低变化段 | `settle`：校准改变配置时的目标暖机 |
-| 10.32 | 欢迎 | — |
-| 14.46 | 进入阵列 | `waitUntilReady()` |
+| 时间 s | 应用帧 | 画面 | 后台 |
+|---|---|---|---|
+| 0.00–2.00 | F0–49 | 居中无限 logo 绘制 | 仅网络预取 scene 源码、模型、Visit 光学资产与 archive |
+| 2.00–2.32 | F50–57 | logo 左移、角落品牌进入，认证行暂隐 | — |
+| 2.32–4.80 | F58–119 | 第一屏：`ID CONFIRMED` → ` : <operator>` 逐字打字并短停（logo 于 F73 到位） | **F100（4.00 s）** `context`：import scene、创建 renderer、分段 setup、解析模型、分批编译 |
+| 4.80–6.56 | F120–163 | 第二屏：切至 `REQUEST RECEIVED` 逐字打字并短停 | — |
+| 6.56–9.20 | F164–229 | 第三屏：空切 2 帧后打字 `START PROCESSING` → 逐点 `...` → `SING...` 故障闪动（F222、F228–229） | **F206（8.24 s）** `warm`：基线暖机三帧（文字静止期，逐帧让出） |
+| 9.20–12.48 | F230–311 | 扫描（参考帧 F487–568） | 无记忆时校准；**F298（11.92 s）** `settle`（对齐参考帧 F555）：目标暖机 |
+| 12.48–16.64 | F312–415 | 欢迎（参考帧 F569–672） | — |
+| 16.62 | F415.5 | 请求进入 3D 阵列 | `waitUntilReady()` → `holdIntro(onReveal)` → 淡出后播放 `F673 → F792`（4.76 s）大寻道动画，于 `F762` 尾声淡入主页卡片 HUD 并收敛至首页预览态 |
 
-- 认证三行固定在相对 logo 中线 y=531.3 的 -36 / 0 / 36 px 处。
+- 认证单行固定在舞台 `x = 931`、相对 logo 中线 `y = 531.3` 垂直居中；非默认 `operator` 时整段身份行统一使用实时字体并按剩余舞台宽度（929 px）从左中基准自适应防溢出。
 - 跳过或减少动效时三个准备节点立即依次释放；精简效果仅播放 0–2.00 s 的 logo 绘制后直接淡出进入主页（手机端 logo 放大至约屏宽三分之一）。
 - `waitUntilReady()` 触发后开启约 2 s 的可选工作期限，到期则放弃测量或切档，直接启用已暖机的基线；基线编译暖机及已启动的目标暖机均会完整结束。
-- intro 交接时 cinematic 与 live 共用 `columnCamera.value` 作横向原点，settling 波浪沿用 `scanTime`（0010）。
+- 大寻道动画（`F673 → F792`）在 `F744–756` 平滑混合进实时交互支架，并在 `F756–792` 直接收敛至首页预览姿态，消除旧版交接重定位跳变；收尾交接时不再刷新交互静置计时，使 `idleGain` 直接从 `0` 平滑渐入呼吸起伏。
+- **静态海报体系**：内置 12 张响应式 WebP（`home` 主页大阵列与 `post` 文章抽出硬盘的横/竖两套构图，各提供暗/亮与 `1080p` / `4K` 两档 `srcset`，`sizes="100vw"` 由浏览器原生选图，文章态盘面编号留空只留 `RHINE LAB` 顶条）。直达完整效果文章页时，首帧由 `preflight` 预留舞台并展示对应横/竖屏文章态硬盘海报，待 3D 首帧落位后通过 `.rl-poster-fade` 执行 520 ms 淡出无缝衔接（盘位重合，无额外 WebGL 帧）；静态模式下暗/亮主题走 850 ms 插值、场景与横竖屏切换走 420 ms 交叉渐变，关闭动态效果或精简模式下的文章页继续保持纯色居中阅读面。
 
 ## 页面切换连续性
 
@@ -115,23 +120,19 @@ composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → OutputPass`
 | 方案 | 原因 |
 |---|---|
 | 廉价不透明玻璃 | 外观割裂；选中卡仍需 capture，省不掉透射 |
-| 低精度模型（LOD） | 桌面独显实测三角形减 46–58%，scene 时间不变：瓶颈在填充与后处理 |
+| 未精简的 25 万面重型双环与 55 分支巨型着色器 | 原片建筑展开与 360° 查看专用（5.28 MB 原始 / 257,488 面 + 15 KB 片元分支），下载重且首次抽卡编译卡顿；改为离线精简至 32,760 面（158 KB gzip）配 38 行 LUT 着色器替代 |
 | SSAO lite / half | 整帧收益 ≤2%，half 还让景深多一次全分辨率深度 |
 | SSAO / 顶点 AO 烘焙 | 模型无 UV2、大三角形难以承载接触阴影；波浪中的卡间遮蔽无法静态烘焙 |
-| SMAA | 运动细棱与 off 观感接近，且额外耗时 1.13 ms |
+| 默认启用 SMAA | 细棱抗锯齿与边缘观感不如几何 MSAA，且额外增加后处理耗时；保留为手动可选项 |
 | TAA / 超采样 | 缺乏运动向量易拖影，且填充已是瓶颈 |
-| 运行时常规升降档 | 在最重的 intro 之后降档收益有限，延迟提交易引发卡顿或空白画面 |
 | MSAA 共享 resolve 纹理省 copy | 收益 <0.1 ms，且破坏 render target 纹理所有权 |
 
 ## 已知问题
 
-- 首次访问（无记忆）时，扫描阶段仍有两次同步绘制：约 7.1 s 的校准帧（~60 ms）和约 9.8 s 的目标暖机（~105 ms），可能轻微跳帧；首次定档约 8.3 s 完成，晚于扫描开始。
-- renderer 创建（180–250 ms）和 `PMREMGenerator.fromScene`（~90 ms）不可拆，放在 3.68–4.16 s 的静止窗；较慢 CPU 可能压进 REQUEST 闪烁。
-- `KHR_parallel_shader_compile` 可用时，首个编译快照提交仍有 35–70 ms 同步段；暖机后 program 数仍会从 39 增至 43，首次绘制有少量编译未被覆盖。
+- 首次访问（无记忆）时，renderer 创建（180–250 ms）与 `PMREMGenerator.fromScene`（~90 ms）不可拆分，已安排在第一屏 `ID CONFIRMED` 静止停留段（`F100`）；较慢 CPU 上偶发单帧间隔接近 230 ms。
 - logo 左移段存在 50–83 ms 长帧且无对应 longtask，来源尚待定位。
-- intro 交接后仍有轻微位移，线索为 `index.ts` 中 `previewAim` 仍使用固定 `settlingWave(0, 26.56)`。
-- 中端参考显卡在 1920×1080 high 下可能超出 14.17 ms 预算，自动定档会退到半 capture 或略降分辨率；透射与 SSAO 是后续优化重点。
-- 兜底逻辑仅在 archive settled 状态生效，文章页长时间过载不会触发降分辨率。
+- 亮暗主题过渡至中点（~425 ms）时，前景与背景处于相近灰度区，瞬时对比度低于两端稳态（已叠加短暂文字光晕缓解）。
+- 双向调速器仅在活动 `archive` 状态下升降档，持续驻留的文章页不会触发运行期降分辨率。
 
 ## 验证约定
 

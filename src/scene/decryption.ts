@@ -52,15 +52,9 @@ const GROW: readonly Knot[] = [
   [35.6, 0.973],
   [36.04, 1],
 ];
-// The clearing front starts when the line finishes retracting. At 39.0 s
-// the upper half is already readable; height-dependent roughness moves with it.
+// Film clarity samples are keyed by source frame at 25 fps.
 const REVEAL: readonly Knot[] = [
-  [38.84, 0],
-  [38.92, 0.28],
-  [39.0, 0.51],
-  [39.16, 0.74],
-  [39.32, 0.94],
-  [39.56, 1],
+  [971, 0], [974, .136], [976, .375], [980, .635], [983, .802], [988, 1],
 ];
 const RETRACT: readonly Knot[] = [
   [37.72, 1],
@@ -75,13 +69,10 @@ const RETRACT: readonly Knot[] = [
 
 // Endpoints measured on the face at 37 seconds. Every moving endpoint is on
 // this ONE diagonal in model space; projection carries it with the camera.
-export const SCAN_FROM = [-1.6, 0.5] as const;
-export const SCAN_TO = [1.98, 3.24] as const;
+export const SCAN_FROM = [-1.775, .54] as const;
+export const SCAN_TO = [1.90, 3.158] as const;
 export const SCAN_CORNERS = [
-  [-1.88, 3.2],
-  [2.14, 3.36],
-  [-1.77, 0.36],
-  [2.17, 0.65],
+  [-2.19, 3.27], [2.02, 3.31], [-2.17, .42], [2.05, .40],
 ] as const;
 
 export function decryptionFrame(time: number) {
@@ -101,7 +92,7 @@ export function decryptionFrame(time: number) {
     point: smooth((time - 38.58) / 0.2) * (1 - smooth((time - 39.08) / 0.22)),
     label: smooth((time - 34.32) / 0.36) * (1 - smooth((time - 37.68) / 0.24)),
     labelValue: smooth((time - 35.64) / 0.56),
-    clarity: sampleCurve(REVEAL, time),
+    clarity: sampleCurve(REVEAL, time * 25),
     phase:
       time < 34.24
         ? "waiting"
@@ -121,15 +112,15 @@ export type DecryptionFrame = ReturnType<typeof decryptionFrame>;
 export class DecryptionController {
   clarity = 0;
   private active = false;
+  private rate = INTERACTIVE_RATE;
   private elapsed: number | null = null;
   frame: DecryptionFrame = decryptionFrame(-1);
 
-  enter(alreadyClear = false) {
+  enter(alreadyClear = false, rate = INTERACTIVE_RATE) {
     if (this.active) return;
     this.active = true;
-    this.elapsed = alreadyClear
-      ? (DECRYPTION_END - DECRYPTION_START) / INTERACTIVE_RATE
-      : null;
+    this.rate = rate;
+    this.elapsed = null;
     if (alreadyClear) this.finish();
   }
   leave() {
@@ -142,7 +133,7 @@ export class DecryptionController {
     this.clarity = clarity;
   }
   finish() {
-    this.elapsed = (DECRYPTION_END - DECRYPTION_START) / INTERACTIVE_RATE;
+    this.elapsed = (DECRYPTION_END - DECRYPTION_START) / this.rate;
     this.clarity = 1;
     this.frame = decryptionFrame(DECRYPTION_END);
   }
@@ -168,11 +159,11 @@ export class DecryptionController {
     else if (this.elapsed !== null)
       this.elapsed = Math.min(
         this.elapsed + Math.max(0, dt),
-        (DECRYPTION_END - DECRYPTION_START) / INTERACTIVE_RATE,
+        (DECRYPTION_END - DECRYPTION_START) / this.rate,
       );
     if (this.elapsed !== null) {
       this.frame = decryptionFrame(
-        DECRYPTION_START + this.elapsed * INTERACTIVE_RATE,
+        DECRYPTION_START + this.elapsed * this.rate,
       );
       // Re-entry during refrosting starts from the displayed material state.
       this.clarity =

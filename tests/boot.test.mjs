@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { launch } from "./harness.mjs";
-import { bootFixture, BOOT_TIMING, BOOT_FRAMES } from "./boot-harness.mjs";
+import { bootFixture, pauseBootClock, BOOT_TIMING, BOOT_FRAMES } from "./boot-harness.mjs";
 
 const milliseconds = frame => frame * 1000 / BOOT_TIMING.fps;
 
@@ -15,159 +15,147 @@ async function fixture(options) {
   return page;
 }
 
-test("compact auth timeline retains whole lines, name cadence, dots and every glitch", async () => {
-  const page = await fixture();
-  const result = await page.evaluate(() => {
-    const { bootMotion: motion, BOOT_FRAMES: f, BOOT_TIMING: timing } = window.bootTest;
-    const at = frame => motion(frame / timing.fps, "JOYCE MOORE", "RHINE·LAB");
-    return {
-      cadence: { fps: timing.fps, nameFrames: timing.nameFrames,
-        processingGapFrames: timing.processingGapFrames, dotsDelayFrames: timing.dotsDelayFrames,
-        dotFrames: timing.dotFrames, glitchOffsets: timing.glitchOffsets,
-        scanFrames: timing.scanFrames, welcomeFrames: timing.welcomeFrames,
-        entryLeadFrames: timing.entryLeadFrames },
-      frames: f,
-      logo: at(0).step,
-      identity: at(f.splitStart).auth[0].text,
-      identityHidden: at(f.splitStart).auth[0].opacity,
-      identityFull: at(f.splitStart + timing.splitFrames * .4).auth[0].opacity,
-      halfName: at(f.nameStart + timing.nameFrames / 2).auth[0].text,
-      fullName: at(f.nameEnd).auth[0].text,
-      request: at(f.requestStart).auth[1].text,
-      requestBefore: at(f.requestStart - 1).auth[1].opacity,
-      processing: at(f.processingStart).auth[2].text,
-      dots: [0, 4, 8].map(offset => at(f.dotsStart + offset).auth[2].text),
-      glitches: timing.glitchOffsets.map(offset => at(f.dotsStart + offset).auth[2].text),
-      recovered: at(f.dotsStart + 31).auth[2].text,
-      scan: at(f.scanStart).step,
-      scanRadius: at(f.scanStart).scan.radius,
-      scanLastRadius: at(f.welcomeStart - 1).scan.radius,
-      welcome: at(f.welcomeStart).step,
-      welcomeEnd: at(f.welcomeEnd).welcomeVisible,
-    };
-  });
-  const requestStart = 92 + BOOT_TIMING.requestGapFrames;
-  assert.deepEqual(result.frames, { splitStart: 50, splitEnd: 73, nameStart: 74, nameEnd: 92,
-    requestStart, processingStart: requestStart + 25, dotsStart: requestStart + 34,
-    scanStart: requestStart + 72, welcomeStart: requestStart + 154,
-    welcomeEnd: requestStart + 258, arrayEntry: requestStart + 257.5 });
-  assert.deepEqual(result.cadence, { fps: 25, nameFrames: 18, processingGapFrames: 25,
-    dotsDelayFrames: 9, dotFrames: 4, glitchOffsets: [30, 36, 37],
-    scanFrames: 82, welcomeFrames: 104, entryLeadFrames: .5 });
-  assert.equal(result.logo, "logo");
-  assert.equal(result.identity, "ID CONFIRMED");
-  assert.equal(result.identityHidden, 0);
-  assert.equal(result.identityFull, 1);
-  assert.equal(result.halfName, "ID CONFIRMED : JOYCE ");
-  assert.equal(result.fullName, "ID CONFIRMED : JOYCE MOORE");
-  assert.equal(result.request, "REQUEST RECEIVED");
-  assert.equal(result.requestBefore, 0);
-  assert.equal(result.processing, "START PROCESSING");
-  assert.deepEqual(result.dots, ["START PROCESSING.", "START PROCESSING..", "START PROCESSING..."]);
-  assert.deepEqual(result.glitches, Array(3).fill("              SING..."));
-  assert.equal(result.recovered, "START PROCESSING...");
-  assert.equal(result.scan, "scan");
-  assert.equal(result.scanRadius, 2000);
-  assert.equal(result.scanLastRadius, 246);
-  assert.equal(result.welcome, "welcome");
-  assert.equal(result.welcomeEnd, false);
-  await page.close();
-});
+// Independent first-appearance frames for each glyph, including spaces.
+function expectedAuth(frame) {
+  const prefix = (text, frames) => text.slice(0, frames.filter(start => start <= frame).length);
+  if (frame < 120) return prefix("ID CONFIRMED : JOYCE MOORE", [
+    58, 60, 61, 62, 63, 64, 66, 67, 68, 69, 70, 71, 81, 81, 81,
+    82, 84, 86, 88, 90, 91, 93, 95, 97, 99, 100,
+  ]);
+  if (frame < 164) return prefix("REQUEST RECEIVED", [
+    120, 122, 123, 125, 126, 127, 129, 130, 132, 133, 134, 136, 137, 139, 140, 141,
+  ]);
+  if (frame >= 230) return "";
+  if ([222, 228, 229].includes(frame)) return "              SING...";
+  return prefix("START PROCESSING...", [
+    166, 168, 169, 170, 171, 172, 173, 174, 176, 177, 178, 179, 180, 181, 182, 183, 192, 196, 200,
+  ]);
+}
 
-test("split shares the brand decay while every auth row keeps its final y", async () => {
+test("three auth screens follow every 25 fps cut, with blinking reserved for welcome", async () => {
+  assert.equal(BOOT_TIMING.fps, 25);
+  assert.equal(BOOT_FRAMES.arrayEntry, 415.5);
+  assert.equal(BOOT_FRAMES.welcomeEnd, 416);
   const page = await fixture();
   const samples = await page.evaluate(() => {
-    const { bootMotion, BOOT_LAYOUT: layout, BOOT_FRAMES: f, BOOT_TIMING: timing } = window.bootTest;
-    const samples = [];
-    for (let frame = f.splitStart; frame <= f.welcomeEnd; frame += .25) {
-      const state = bootMotion(frame / timing.fps, "JOYCE MOORE", "RHINE·LAB");
-      samples.push({ logo: (state.logo.offsetX + 2) / layout.logoTravel,
-        identity: -state.auth[0].x / layout.identityTravel,
-        brand: state.brand[0].x / 234, y: state.auth.map(line => line.y),
-        x: state.auth.slice(1).map(line => line.x), splitting: frame <= f.splitEnd });
-    }
-    return samples;
-  });
-  for (const sample of samples) {
-    if (sample.splitting) {
-      assert.ok(Math.abs(sample.logo - sample.identity) < 1e-10);
-      assert.ok(Math.abs(sample.logo - sample.brand) < 1e-10);
-    }
-    assert.deepEqual(sample.y, [-36, 0, 36]);
-    assert.deepEqual(sample.x, [0, 0]);
-  }
-  await page.close();
-});
-
-test("REQUEST and START reuse every INTERNAL DATABASE blink frame and settle at frame 9", async () => {
-  const page = await fixture();
-  const result = await page.evaluate(() => {
-    const { bootMotion, BOOT_FRAMES: f, BOOT_TIMING: timing } = window.bootTest;
-    const at = frame => bootMotion(frame / timing.fps, "JOYCE MOORE", "RHINE·LAB");
-    const databaseStart = f.scanStart + 626 - timing.referenceScanStart;
-    const samples = [];
-    for (let local = -1; local <= 24; local += .25) {
-      samples.push({
-        local, database: at(databaseStart + local).databaseOpacity,
-        request: at(f.requestStart + local).auth[1].opacity,
-        processing: at(f.processingStart + local).auth[2].opacity,
-      });
-    }
-    return { samples, settled: [f.requestStart, f.processingStart].map((start, i) => {
-      const values = [];
-      for (let frame = start + 9; frame <= f.welcomeEnd; frame += .25)
-        values.push(at(frame).auth[i + 1].opacity);
-      return values;
-    }) };
-  });
-  for (const sample of result.samples) {
-    assert.equal(sample.request, sample.database, `REQUEST at local frame ${sample.local}`);
-    assert.equal(sample.processing, sample.database, `START at local frame ${sample.local}`);
-  }
-  assert.deepEqual(result.samples.filter(({ local }) => Number.isInteger(local) && local <= 9)
-    .map(({ database }) => database), [0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1]);
-  assert.ok(result.settled.every(values => values.every(value => value === 1)));
-  await page.close();
-});
-
-test("artwork and custom text retain three bullets in fixed slots and a centered final stack", async () => {
-  for (const artwork of [true, false]) {
-    const page = await fixture({ artwork });
-    const split = await page.evaluate(() => {
-      const samples = [];
-      const { BOOT_FRAMES: f, BOOT_TIMING: timing } = window.bootTest;
-      for (let frame = f.splitStart; frame <= f.splitEnd; frame += .25) {
-        const state = window.bootState.seek(frame / timing.fps);
-        const logo = document.querySelector(".rl-boot-boot-logo").getBoundingClientRect();
-        const identity = document.querySelector(".rl-boot-auth-line").getBoundingClientRect();
-        samples.push({ opacity: state.auth[0].opacity, overlap: identity.left < logo.right });
+    const results = [];
+    for (let frame = 0; frame <= 416; frame++) {
+      for (const fraction of [0, .9999]) {
+        const state = window.bootTest.bootMotion((frame + fraction) / 25, "JOYCE MOORE", "RHINE·LAB");
+        results.push({ frame, fraction, auth: state.auth, visible: state.authVisible,
+          step: state.step, radius: state.scan.radius, database: state.databaseOpacity, welcome: state.welcomeVisible });
       }
-      return samples;
+    }
+    return results;
+  });
+  for (const { frame, fraction, auth, visible, step } of samples) {
+    const at = `F${frame + fraction}`;
+    assert.equal(step, frame < 50 ? "logo" : frame < 230 ? "auth" : frame < 312 ? "scan" : "welcome", at);
+    assert.equal(auth, expectedAuth(frame), at);
+    assert.equal(visible, Boolean(auth), at);
+  }
+  const frames = samples.filter(sample => !sample.fraction);
+  assert.equal(frames[230].radius, 2000);
+  assert.equal(frames[311].radius, 246);
+  assert.deepEqual(frames.slice(368, 379).map(sample => sample.database), [0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1]);
+  assert.equal(frames[416].welcome, false);
+  await page.close();
+});
+
+test("split follows the brand decay and the full contour cut runs from F163 through F229", async () => {
+  const page = await fixture();
+  const { split, contour } = await page.evaluate(() => {
+    const { bootMotion, BOOT_LAYOUT } = window.bootTest;
+    const at = frame => bootMotion(frame / 25, "JOYCE MOORE", "RHINE·LAB");
+    const split = [];
+    for (let frame = 50; frame <= 73; frame += .25) {
+      const { logo, brand } = at(frame);
+      split.push({ logo: (logo.offsetX + 2) / BOOT_LAYOUT.logoTravel, brand: brand[0].x / 234 });
+    }
+    return { split, contour: Array.from({ length: 67 }, (_, i) => at(163 + i).logo.start) };
+  });
+  for (const sample of split) assert.ok(Math.abs(sample.logo - sample.brand) < 1e-10);
+  assert.equal(split.at(-1).logo, 0);
+  assert.ok(contour.every((start, i) => !i || start > contour[i - 1]));
+  assert.ok(Math.abs(contour[0] - .211) < 1e-10);
+  assert.ok(Math.abs(contour.at(-1) - .964) < 1e-10);
+  await page.close();
+});
+
+async function sampleLines(page, frames) {
+  return page.evaluate(frames => {
+    const line = document.querySelector(".rl-boot-auth-line");
+    const message = line.querySelector(".rl-boot-auth-message");
+    const label = message.querySelector(".rl-boot-phrase-label");
+    const bullet = line.querySelector(".rl-boot-auth-bullet");
+    const stage = document.querySelector(".rl-boot-stage").getBoundingClientRect();
+    const scale = stage.width / 1920;
+    return frames.map(frame => {
+      window.bootState.seek(frame / 25);
+      const box = line.getBoundingClientRect();
+      const logo = document.querySelector(".rl-boot-boot-logo").getBoundingClientRect();
+      return { frame, text: label.textContent, art: message.querySelector("[data-phrase]:not([hidden])")?.dataset.phrase,
+        visible: bullet.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
+        x: (box.left - stage.left) / scale, y: (box.top + box.height / 2 - stage.top) / scale,
+        right: (box.right - stage.left) / scale, height: box.height, overlaps: box.left < logo.right,
+        fallback: message.classList.contains("rl-boot-lettering-fallback"), whiteSpace: getComputedStyle(label).whiteSpace };
     });
-    assert.ok(split.every(sample => !sample.opacity || !sample.overlap), "identity ink never intersects the splitting logo");
-    const rowSamples = [
-      [BOOT_FRAMES.splitEnd, 1],
-      [BOOT_FRAMES.requestStart + 9, 2],
-      [BOOT_FRAMES.dotsStart + 2 * BOOT_TIMING.dotFrames, 3],
-    ];
-    for (const [frame, count] of rowSamples) {
-      const geometry = await page.evaluate(time => {
-        window.bootState.seek(time);
-        const lines = [...document.querySelectorAll(".rl-boot-auth-line")].filter(line => Number(line.style.opacity) > .99);
-        const boxes = lines.map(line => line.getBoundingClientRect());
-        return { count: lines.length, center: (boxes[0].top + boxes.at(-1).bottom) / 2,
-          centers: [...document.querySelectorAll(".rl-boot-auth-line")].map(line => {
-            const box = line.getBoundingClientRect();
-            return (box.top + box.bottom) / 2;
-          }), left: boxes[0].left, bullets: lines.map(line => line.querySelector(".rl-boot-auth-bullet").textContent),
-          separated: boxes.every((box, i) => !i || box.top > boxes[i - 1].bottom) };
-      }, frame / BOOT_TIMING.fps);
-      assert.equal(geometry.count, count);
-      assert.ok(Math.abs(geometry.center - (531.3 - (3 - count) * 18)) < .02);
-      assert.ok(geometry.centers.every((center, i) => Math.abs(center - (495.3 + i * 36)) < .02));
-      assert.equal(geometry.left, 931);
-      assert.deepEqual(geometry.bullets, Array(count).fill("▪"));
-      assert.ok(geometry.separated);
+  }, frames);
+}
+
+test("one centered bullet and line clear the logo on both themes, with artwork or custom branding", async () => {
+  for (const artwork of [true, false]) {
+    const page = await fixture({ artwork, theme: artwork ? "dark" : "light" });
+    const line = page.locator(".rl-boot-auth-line");
+    assert.equal(await line.count(), 1);
+    assert.equal(await line.locator(".rl-boot-auth-bullet").textContent(), "▪");
+    assert.deepEqual(await line.evaluate(el => {
+      const style = getComputedStyle(el);
+      return [style.color, style.getPropertyValue("--rl-paper").trim(), style.fontSize, style.gap,
+        getComputedStyle(el.querySelector(".rl-boot-auth-bullet")).fontSize];
+    }), ["rgb(8, 10, 8)", "#eeede8", "21.35px", "10px", "14px"]);
+    const samples = await sampleLines(page, Array.from({ length: 181 }, (_, i) => 50 + i));
+    for (const sample of samples) {
+      const { frame, visible, text, art, fallback, whiteSpace } = sample;
+      const at = `F${frame}`;
+      assert.equal(visible, Boolean(expectedAuth(frame)), at);
+      if (!visible) continue;
+      assert.equal(text, expectedAuth(frame), at);
+      assert.equal(sample.overlaps, false, at);
+      assert.ok(Math.abs(sample.x - 931) < .02 && Math.abs(sample.y - 531.3) < .02, at);
+      assert.equal(fallback, !artwork, at);
+      if (artwork) assert.equal(art, frame < 120 ? "identity" : frame < 164 ? "request"
+        : text.startsWith(" ") ? "processingGlitch" : "processing", at);
+      else assert.equal(whiteSpace, "pre");
+    }
+    await page.close();
+  }
+});
+
+test("custom identity stays live through whole graphemes while later phrases retain art", async () => {
+  const page = await fixture({ operator: "👩🏽‍🔬李é" });
+  const identity = await sampleLines(page, [58, 81, 82, 90, 91, 99, 100, 119]);
+  assert.ok(identity.every(sample => sample.fallback && !sample.art));
+  assert.deepEqual(identity.map(sample => sample.text), ["I", "ID CONFIRMED : ",
+    ...["👩🏽‍🔬", "👩🏽‍🔬", "👩🏽‍🔬李", "👩🏽‍🔬李", "👩🏽‍🔬李é", "👩🏽‍🔬李é"].map(name => "ID CONFIRMED : " + name)]);
+  const next = await sampleLines(page, [120, 166, 222]);
+  assert.deepEqual(next.map(sample => sample.art), ["request", "processing", "processingGlitch"]);
+  await page.close();
+});
+
+test("portrait auth remains legible and long names fit at a fixed scale from the first glyph", async () => {
+  for (const operator of ["JOYCE MOORE", "林", "林W".repeat(80)]) {
+    const page = await fixture({ operator });
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1920, height: 1080 }]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const samples = await sampleLines(page, [58, 81, 82, 91, 100, 120, 141, 183, 200, 222]);
+      for (const sample of samples) {
+        assert.ok(!sample.overlaps && Math.abs(sample.x - 931) < .05 && sample.right <= 1860.1, JSON.stringify(sample));
+        if (sample.frame < 120) assert.ok(Math.abs(sample.height - samples[0].height) < .05);
+        if (operator.length < 80 || sample.frame >= 120) assert.ok(sample.height >= 11, JSON.stringify(sample));
+      }
+      assert.equal(samples[4].text, "ID CONFIRMED : " + operator);
     }
     await page.close();
   }
@@ -175,7 +163,7 @@ test("artwork and custom text retain three bullets in fixed slots and a centered
 
 test("normal entry holds the final frame until ready, then fades; cancel never reveals", async () => {
   const page = await browser.newPage();
-  await page.clock.install();
+  await pauseBootClock(page);
   await bootFixture(page, { manual: false });
   await page.clock.runFor(milliseconds(BOOT_FRAMES.arrayEntry) - 20);
   assert.equal(await page.evaluate(() => window.bootState.entries), 0);
@@ -202,7 +190,8 @@ test("skip and reduced motion preserve the readiness gate and cancellation", asy
     await page.clock.install();
     await bootFixture(page, { reducedMotion, manual: false });
     if (reducedMotion) await page.clock.runFor(BOOT_TIMING.reducedHoldSeconds * 1000 + 100);
-    else await page.keyboard.press("Enter");
+    else { await page.keyboard.press("Enter"); await page.keyboard.press("Escape"); }
+    assert.equal(await page.evaluate(() => window.bootState.skips), reducedMotion ? 0 : 1);
     assert.equal(await page.evaluate(() => window.bootState.entries), 1);
     assert.ok(await page.locator("#rl-boot > *").count());
     const frame = await page.locator("#rl-boot").getAttribute("data-boot-frame");

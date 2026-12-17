@@ -105,3 +105,31 @@ title: Media
   site.build();
   assert.doesNotMatch(await site.read("posts/media/index.html"), /youtube.*embed/);
 });
+
+test("Chroma transitions only colors during a logical theme change", async t => {
+  const { page, base, errors } = await featurePage(t, await codeSite(t));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(base + "posts/code/");
+  await page.locator("details.rl-code-fold summary").first().click();
+  const active = await page.evaluate(() => {
+    const code = document.querySelector(".chroma .nx");
+    const style = getComputedStyle(code);
+    window.changes = [];
+    document.addEventListener("rl:themechange", event => changes.push(event.detail.theme));
+    const before = style.color;
+    localStorage.setItem("rl-settings", JSON.stringify({ theme: "light" }));
+    window.dispatchEvent(new StorageEvent("storage", { key: "rl-settings" }));
+    return { before, properties: style.transitionProperty, durations: style.transitionDuration };
+  });
+  assert.deepEqual(active.properties.split(", ").sort(), ["background-color", "color"]);
+  assert.deepEqual([...new Set(active.durations.split(", "))], ["0.85s"]);
+  await page.waitForSelector("html[data-rl-theme-motion]", { state: "detached" });
+  const after = await page.evaluate(() => {
+    const style = getComputedStyle(document.querySelector(".chroma .nx"));
+    return { changes, color: style.color, duration: style.transitionDuration };
+  });
+  assert.deepEqual(after.changes, ["light"]);
+  assert.notEqual(after.color, active.before);
+  assert.equal(after.duration, "0s");
+  assert.deepEqual(errors, []);
+});

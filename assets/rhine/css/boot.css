@@ -55,8 +55,8 @@ html.rl-boot-pending body > * { visibility: hidden; }
 #rl-boot .rl-boot-powered i { display: inline-block; width: 25px; height: 6px; margin-left: 11px; background: var(--rl-ink); }
 #rl-boot .rl-boot-boot-logo { position: absolute; width: 296px; height: 177px; left: 518px; top: 462px; opacity: 0; }
 #rl-boot .rl-boot-boot-logo svg, #rl-boot .rl-boot-welcome-logo svg { width: 100%; height: 100%; }
-#rl-boot .rl-boot-auth-status { position: absolute; left: 931px; font-size: var(--rl-boot-auth-font-size); white-space: nowrap; opacity: 0; }
-#rl-boot .rl-boot-auth-line { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 10px; line-height: 1; opacity: 0; }
+#rl-boot .rl-boot-auth-status { position: absolute; font-size: max(var(--rl-boot-auth-font-size), calc(12px / var(--rl-boot-scale))); white-space: pre; opacity: 0; }
+#rl-boot .rl-boot-auth-line { display: flex; width: max-content; align-items: center; gap: 10px; line-height: 1; transform: translateY(-50%) scale(var(--rl-boot-auth-scale, 1)); transform-origin: left center; }
 #rl-boot .rl-boot-auth-bullet { font-size: 14px; }
 #rl-boot .rl-boot-auth-message { --rl-boot-phrase-tracking: -.00909em; }
 #rl-boot .rl-boot-scan { position: absolute; inset: 0; width: 1920px; height: 1080px; opacity: 0; }
@@ -81,7 +81,7 @@ html.rl-boot-pending body > * { visibility: hidden; }
 #rl-boot .rl-boot-skip:focus-visible { outline: 2px solid var(--rl-ink); outline-offset: 5px; }
 #rl-boot[data-reduced-motion] .rl-boot-boot-logo { left: 812px; top: 451px; transform: none !important; }
 @media (orientation: portrait) {
-  #rl-boot .rl-boot-auth-status { font-size: 36px; }
+  #rl-boot .rl-boot-auth-status { font-size: max(36px, calc(12px / var(--rl-boot-scale))); }
   #rl-boot .rl-boot-scan > span { font-size: 52px !important; letter-spacing: 1px !important; --rl-boot-phrase-tracking: 1px !important; }
 }
 @media (max-width: 599px), (orientation: landscape) and (max-height: 599px) {

@@ -3,7 +3,7 @@
     {{ range site.Home.Translations }}
       {{ $target := . }}
       {{ with where $.Translations "Language.Lang" .Language.Lang }}{{ $target = index . 0 }}{{ end }}
-      <a href="{{ $target.RelPermalink }}" hreflang="{{ .Language.Locale | default .Language.Lang }}" data-rl-no-pjax>{{ .Language.LanguageName | default .Language.Lang }}</a>
+      <a href="{{ $target.RelPermalink }}" hreflang="{{ .Language.Locale | default .Language.Lang }}" data-rl-no-pjax><span class="rl-nav-label">{{ .Language.LanguageName | default .Language.Lang }}</span></a>
     {{ end }}
   </span>
 {{- end -}}

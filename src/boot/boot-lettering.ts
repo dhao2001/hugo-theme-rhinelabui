@@ -9,6 +9,13 @@ export class BootLettering {
   private phrases: { text: string; node: HTMLSpanElement; letters: HTMLSpanElement[] }[];
   private value: string | undefined;
 
+  static auth(host: HTMLElement, identity: string, useArtwork: boolean) {
+    // A partial prefix must never select baked artwork for a custom operator.
+    const keys: PhraseKey[] = ["request", "processing", "processingGlitch"];
+    if (identity === artwork.identity.text) keys.unshift("identity");
+    return new BootLettering(host, keys, useArtwork);
+  }
+
   constructor(private host: HTMLElement, keys: PhraseKey[], useArtwork: boolean) {
     this.label.className = "rl-boot-phrase-label";
     this.phrases = useArtwork ? keys.map((key) => {
@@ -38,7 +45,14 @@ export class BootLettering {
       return { text: art.text, node, letters };
     }) : [];
     host.replaceChildren(this.label, ...this.phrases.map((phrase) => phrase.node));
-    host.dataset.letteringRenderer = useArtwork ? "artwork" : "text";
+  }
+
+  measureLine(line: HTMLElement, text: string) {
+    const current = this.value ?? "";
+    this.setText(text);
+    const width = Math.ceil(parseFloat(getComputedStyle(line).width));
+    this.setText(current);
+    return width;
   }
 
   setText(value: string) {
@@ -46,6 +60,7 @@ export class BootLettering {
     this.value = value;
     this.label.textContent = value;
     const active = value ? this.phrases.find((phrase) => phrase.text.startsWith(value)) : undefined;
+    this.host.dataset.letteringRenderer = active ? "artwork" : "text";
     this.host.classList.toggle("rl-boot-lettering-fallback", Boolean(value && !active));
     for (const phrase of this.phrases) {
       const visible = phrase === active;

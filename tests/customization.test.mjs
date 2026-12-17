@@ -114,3 +114,28 @@ test("theme search defaults and the optional external manifest work without site
   build(base);
   assert.match(await read("index.html"), /name="probe" content="1.2.3"/);
 });
+
+test("article licenses respect page overrides and render inline links under a base path", async t => {
+  const { put, read, build, config } = await featureSite(t);
+  for (const [slug, license] of Object.entries({
+    inherited: "", on: "license: true", off: "license: false", blank: 'license: "   "',
+    custom: 'license: "[Custom](/posts/on/)"',
+  })) {
+    await put(`content/posts/${slug}.md`, `---\ntitle: ${slug}\n${license}\n---\nText`);
+  }
+  const footer = async slug => (await read(`posts/${slug}/index.html`)).match(/<p class="rl-license">.*?<\/p>/s)?.[0];
+  for (const enabled of [true, false]) {
+    await put("hugo.toml", `${config}
+[params.rhine.article.license]
+  enabled = ${enabled}
+  default = "  [Terms](https://example.net/) and [Details](/posts/off/)  "
+`);
+    build(base);
+    const standard = await footer("on");
+    assert.match(standard, /<\/strong> <a href="https:\/\/example.net\/" target="_blank" rel="noopener">Terms<\/a> and <a href="\/blog\/posts\/off\/">Details<\/a><\/p>/);
+    assert.equal(await footer("inherited"), enabled ? standard : undefined);
+    assert.equal(await footer("off"), undefined);
+    assert.equal(await footer("blank"), undefined);
+    assert.match(await footer("custom"), /<\/strong> <a href="\/blog\/posts\/on\/">Custom<\/a><\/p>/);
+  }
+});

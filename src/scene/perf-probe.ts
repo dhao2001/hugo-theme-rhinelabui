@@ -7,7 +7,10 @@ import type { Pass } from "three/addons/postprocessing/Pass.js";
 import type { GovernorState } from "./quality-governor";
 declare global {
   interface Window {
-    __rlScene?: { capture(options?: { dark?: boolean; hover?: boolean; time?: number; distant?: boolean }): Promise<unknown> };
+    __rlScene?: {
+      rotorsReady(): boolean;
+      showcase(): import("../shared/contract").SceneRect | null;
+      capture(options?: { dark?: boolean; hover?: boolean; time?: number; distant?: boolean; blankLabel?: boolean; layout?: import("../shared/contract").SceneLayoutInput }): Promise<unknown> };
   }
 }
 
@@ -27,7 +30,7 @@ declare global { interface Window { __rlPerf?: () => ReturnType<PerfProbe["snaps
 type Outcome = "drawn" | "reused" | "gpu-wait" | "paced";
 interface FrameRecord { t: number; interval: number; cpu: number; cpuStages?: Record<string, number>; outcome: Outcome; calls: number; triangles: number; shadow: boolean; gpu?: Record<string, number> }
 interface Pending { frame: FrameRecord; queries: { label: string; query: WebGLQuery }[]; excluded?: boolean }
-export interface PerfInfo { mode: string; paused: boolean; quality: string; renderQuality?: string; fast: boolean; msaa: number; captureScale: number; governor: GovernorState }
+export interface PerfInfo { mode: string; paused: boolean; quality: string; level: string; scale: number; antialias: string; capture: number; renderQuality?: string; fast: boolean; msaa: number; captureScale: number; governor: GovernorState }
 
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 const percentile = (values: number[], p: number) => {
@@ -311,12 +314,13 @@ export class PerfProbe {
     const lines = [
       `RL PERF  ${s.state.mode}${s.state.paused ? " (paused)" : ""}  quality ${s.state.quality}${s.state.fast ? " fast" : ""}`,
       `governor ${s.governor.auto ? "auto" : "locked"} ${s.governor.level} ${Math.round(s.governor.scale * 100)}% capture ${s.governor.capture} (${s.state.captureScale})  ${round(s.governor.refreshHz, 1)}Hz ${s.governor.cadence} k=${s.governor.k} target ${round(s.governor.fps, 1)}fps budget ${round(s.governor.budget)}ms`,
+      `auto-v2  p75 ${round(s.governor.windowP75)} p95 ${round(s.governor.windowP95)} wait ${round(100 * s.governor.gpuWaitRatio)}%  over ${s.governor.overloadWindows}/2 spare ${s.governor.headroomWindows}/10 trial ${s.governor.observationRemaining}`,
       `         ${s.governor.decision}: ${s.governor.reason}`,
       `${s.gpu}`,
       ...(() => {
         // renderQuality is the scene's own dataset JSON; show the cost-relevant fields on two lines.
         const q: Record<string, unknown> = s.state.renderQuality ? JSON.parse(s.state.renderQuality) : {};
-        return [`render ${q.width}x${q.height} ratio ${round(Number(q.ratio), 3)} msaa ${s.state.msaa} transmission ${s.state.captureScale}`,
+        return [`render ${q.width}x${q.height} ratio ${round(Number(q.ratio), 3)} aa ${s.state.antialias} msaa ${s.state.msaa} transmission ${s.state.captureScale}`,
           `       ao ${q.aoSamples} @${q.aoWidth}x${q.aoHeight}  shadows ${q.shadows}  dof ${q.depthOfField}`];
       })(),
       `viewport ${s.viewport.width}x${s.viewport.height} @${s.viewport.dpr}`,

@@ -105,7 +105,7 @@ describe("home", () => {
       await page.locator('[data-rl-action="settings"]').click();
       const select = page.locator('select[name="transmission"]');
       assert.equal(await select.inputValue(), "auto");
-      assert.match(await select.locator('option[value="auto"]').textContent(), /自动 · 完整|AUTO · FULL/);
+      assert.match(await select.locator('option[value="auto"]').textContent(), /自动 · 75%|AUTO · 75%/);
       let programs;
       for (const transmission of ["full", "half", "full", "half"]) {
         await select.selectOption(transmission);
@@ -114,7 +114,7 @@ describe("home", () => {
         programs ??= capture.programsBefore;
         assert.equal(capture.programsBefore, programs);
         assert.equal(capture.programsAfter, programs, `${transmission} does not compile programs`);
-        assert.equal(capture.captureScale, transmission === "half" ? .375 : .75);
+        assert.equal(capture.captureScale, transmission === "half" ? .5 : 1);
         assert.equal(await page.evaluate(() => window.__rlPerf().governor.capture), transmission === "half" ? .5 : 1);
       }
       await page.reload();
@@ -122,7 +122,8 @@ describe("home", () => {
       await page.locator('[data-rl-action="settings"]').click();
       assert.equal(await select.inputValue(), "half");
       await select.selectOption("auto");
-      assert.match(await select.locator('option[value="auto"]').textContent(), /自动 · 完整|AUTO · FULL/);
+      await page.waitForFunction(() => window.__rlPerf().state.capture === .75);
+      assert.match(await select.locator('option[value="auto"]').textContent(), /自动 · 75%|AUTO · 75%/);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
@@ -240,10 +241,12 @@ describe("reader", () => {
     try {
       await page.goto(rootSrv.origin + "/posts/docker-rootless/");
       const swap = await page.locator("#rl-swap").elementHandle();
-      await page.locator(".rl-toc summary").click();
-      const link = page.locator('.rl-toc a[href^="#"]').last();
+      const link = page.locator('.rl-toc-strip a[href^="#"]').last();
       const href = await link.evaluate(node => node.href);
       await page.evaluate(() => window.addEventListener("hashchange", () => { window.hashChanged = true; }, { once: true }));
+      await link.click();
+      assert.equal(await link.getAttribute("data-active"), "");
+      assert.equal(await page.evaluate(() => location.hash), "");
       await link.click();
       await page.waitForFunction(() => window.hashChanged && scrollY > 0);
       assert.equal(page.url(), href);
@@ -252,20 +255,27 @@ describe("reader", () => {
     } finally { await context.close(); }
   });
 
-  test("direct landing on a post renders article, TOC and copy buttons without loading WebGL", async () => {
+  test("direct landing on a post renders article, TOC and copy buttons before WebGL is ready", async () => {
     const post = (await archive(rootSite)).records.find(r => r.url.startsWith("/posts/"));
     const { context, page, errors } = await openPage(browser);
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route(/\/scene\.[^/?]+\.js$/, async route => { await pending; await route.continue(); });
     const sceneRequests = [];
     page.on("request", r => { if (/scene\.[^/]*js$|\.glb$/.test(r.url())) sceneRequests.push(r.url()); });
     await page.goto(rootSrv.origin + post.url);
     await page.locator("article.rl-reader .rl-prose").waitFor();
-    await page.waitForLoadState("networkidle");
-    assert.deepEqual(sceneRequests, [], "liveBackground=home keeps WebGL off on direct post landings");
+    assert.equal(await page.locator("html.rl-live").count(), 0);
+    assert.ok(await page.locator(".rl-toc").isVisible());
     assert.ok(await page.locator("#rl-poster").isVisible());
     const code = page.locator("figure.rl-code").first();
     if (await code.count()) {
       await code.locator("button").first().waitFor();
     }
+    release();
+    await page.locator("html.rl-live #rl-scene canvas").waitFor({ timeout: 90000 });
+    assert.equal(sceneRequests.filter(url => url.endsWith(".js")).length, 1);
+    assert.equal(sceneRequests.filter(url => url.endsWith(".glb")).length, 1);
     assert.deepEqual(errors, []);
     await context.close();
   });

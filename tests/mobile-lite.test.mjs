@@ -296,6 +296,8 @@ test("logo-only holds the last pure-logo frame at the entry gate, then fades wit
     assert.equal(await page.locator("#rl-boot").getAttribute("data-boot-frame"), String(heldFrame));
     assert.ok(await page.locator(".rl-boot-brand > *").evaluateAll(lines => lines.every(line => Number(line.style.opacity) === 0)));
     await page.clock.runFor(5000);
+    assert.equal(await page.locator(".rl-boot-auth-line").count(), 1);
+    assert.equal(await page.locator(".rl-boot-auth-line").evaluate(line => line.checkVisibility({ opacityProperty: true })), false);
     assert.equal(await page.evaluate(() => window.bootState.prepares), 0);
     assert.equal(await page.locator("#rl-boot").getAttribute("data-boot-frame"), String(heldFrame));
     await page.evaluate(() => window.bootState.release());

@@ -126,6 +126,8 @@ antialias4x:
   other: "4× MSAA"
 antialias2x:
   other: "2× MSAA"
+smaa:
+  other: "SMAA"
 searchDisabled:
   other: "Search is disabled on this site."
 documentCode:
@@ -159,3 +161,31 @@ translations:
   other: "Translations"
 social:
   other: "Social links"
+metaProject:
+  other: ""
+metaCategory:
+  other: ""
+metaUpdated:
+  other: ""
+metaCreated:
+  other: ""
+metaReading:
+  other: ""
+metaTags:
+  other: ""
+shareArticle:
+  other: ""
+saveSubtitle:
+  other: ""
+topSubtitle:
+  other: ""
+shareSubtitle:
+  other: ""
+backTop:
+  other: "Back to top"
+manualShare:
+  other: "Select and copy the article link"
+archiveSaved:
+  other: "Archive saved"
+archiveRemoved:
+  other: "Archive removed from saved"

@@ -74,13 +74,14 @@ if (configNode?.textContent) {
     scene.onActivate = open;
     scene.onQuality = () => modals.updateSettings();
     modals.onReplay = () => { if (kind() === "home") void scene.start(true); };
-    settings.onChange = () => { scene.updateSettings(); modals.updateSettings(); archive.render(); };
+    settings.onTheme = immediate => scene.updateTheme(immediate);
+    settings.onChange = () => { archive.resetHover(); scene.updateSettings(); modals.updateSettings(); archive.render(); };
     const arrived = () => {
       settings.applyView(); archive.render();
       void scene.start();
     };
     document.addEventListener("rl:navigate", arrived);
-    document.addEventListener("rl:beforeswap", () => { settings.applyView(); scene.cancelBoot(); void modals.close(false); });
+    document.addEventListener("rl:beforeswap", () => { archive.resetHover(); settings.applyView(); scene.cancelBoot(); void modals.close(false); });
     // Capture prevents the generic PJAX listener from stealing archive activation.
     document.addEventListener("click", event => {
       const target = (event.target as Element).closest<HTMLElement>("[data-rl-action], [data-rl-row]");

@@ -100,30 +100,35 @@ describe("post canvas remains visible after its reveal and pause", { skip: hardw
           window.postVisibilityTest.scene.introStart === null &&
           !document.documentElement.classList.contains("rl-booting"));
         await page.addStyleTag({ content: "#rl-perf { display: none !important; }" });
-        await page.waitForFunction(() => window.postVisibilityTest.scene.governor.samplingEligible);
+        await page.waitForFunction(() => window.postVisibilityTest.scene.cameraSettled);
         const fallback = await page.evaluate(() => {
           const { scene } = window.postVisibilityTest;
-          scene.setQuality("auto");
-          scene.setTransmission("full");
-          scene.governor.setSamplingEligible(false);
-          scene.governor.setSamplingEligible(true);
-          const end = performance.now();
-          const start = end - 5000;
-          const budget = scene.governor.state().budget;
+          const governor = scene.governor;
+          const original = scene.getQuality();
+          // Drive the last lever in isolation. Keep the actual high/medium
+          // shader path and 4x AA intact for the paused resize regression.
+          governor.setPreference("auto");
+          governor.setTransmission("full");
+          governor.setAntialias("4x");
+          governor.lockQuality({ level: "medium", scale: 1, capture: 1,
+            effects: { depthOfField: 0, aoSamples: 0, shadows: 0, msaa: 4 } });
+          governor.input();
+          const start = performance.now();
+          const budget = governor.state().budget;
           const changes = [];
-          // Supply a continuous severe settled window, not the obsolete
-          // detail-time ordinary-overload proposal used by the old policy.
-          for (let elapsed = 0; elapsed <= 5000; elapsed += 250) {
+          for (let elapsed = 0; elapsed <= 2000; elapsed += 50) {
             const now = start + elapsed;
-            for (let i = 0; i < 4; i++) scene.governor.sample(budget * 2, now);
-            if (scene.governor.update(now, true)) changes.push(elapsed);
+            governor.setSamplingEligible(true);
+            governor.sample(budget * 2, now);
+            if (governor.update(now, true)) changes.push(elapsed);
           }
+          governor.lockQuality({ ...original, scale: governor.state().scale });
           const { level, scale, capture } = scene.governor.state();
           window.postVisibilityTest.fallback = { level, scale, capture };
           scene.governor.setSamplingEligible(false);
           return { changes, quality: { level, scale, capture }, appliedScale: scene.qualityScale };
         });
-        assert.deepEqual(fallback.changes, [5000], "only five seconds of settled severe overload qualifies");
+        assert.deepEqual(fallback.changes, [2000], "two full active overload windows are required");
         assert.deepEqual(fallback.quality, { level: quality, scale: .92, capture: 1 });
         assert.equal(fallback.appliedScale, 1, "test holds render application until the paused boundary");
         const canvas = await page.locator("#rl-scene canvas").elementHandle();

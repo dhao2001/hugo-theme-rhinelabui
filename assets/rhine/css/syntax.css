@@ -161,4 +161,12 @@
 [data-rl-theme] .chroma :is(.k,.kd,.kn,.nt) { color: var(--rl-accent); }
 .rl-code .rl-copy { position: absolute; top: 0; right: 0; height: 35px; padding: 0 15px; font: inherit; font-size: 10px; text-transform: uppercase; letter-spacing: .12em; color: var(--rl-muted); }
 .rl-code .rl-copy:is(:hover,:focus-visible) { color: var(--rl-accent); }
-.rl-toc a.rl-active { color: var(--rl-accent); }
+.rl-toc a.rl-active:not(.rl-toc-strip a) { color: var(--rl-accent); }
+
+/* Inherited and token-backed colors already follow the shell on each frame. */
+[data-rl-theme-motion] .highlight .bg,
+[data-rl-theme-motion] .highlight .chroma span[class]:not(.line,.cl,.ln,.lnt,.hl,.k,.kd,.kn,.nt,.lnlinks) {
+  transition-property: color, background-color;
+  transition-duration: 850ms;
+  transition-timing-function: cubic-bezier(.3333,0,.6667,1);
+}

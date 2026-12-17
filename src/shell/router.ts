@@ -1,3 +1,5 @@
+import { prepareToc } from "./reader";
+import { HudMorph } from "./hud-morph";
 import { announce } from "./settings";
 import type { Settings } from "./settings";
 import { currentScrollElement } from "./scrollbar";
@@ -10,15 +12,52 @@ function sameDocument(url: URL | HTMLAnchorElement) {
   return url.pathname === location.pathname && url.search === location.search;
 }
 
+// Keep a landing fragment aligned through late math, images and HUD measurement.
+// Explicit history restoration and subsequent reader input always take priority.
+function followFragment(swap: HTMLElement, hash: string) {
+  let id = hash.slice(1);
+  try { id = decodeURIComponent(id); } catch { /* Preserve literal malformed hashes. */ }
+  const target = document.getElementById(id);
+  if (!target) return false;
+  const controller = new AbortController();
+  const stop = () => { controller.abort(); observer.disconnect(); };
+  const align = () => {
+    if (hash !== location.hash || !target.isConnected) return stop();
+    const transform = getComputedStyle(swap).transform;
+    const shift = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+    const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+    const top = target.getBoundingClientRect().top + scrollY - shift - padding;
+    currentScrollElement().scrollTo({ left: 0, top, behavior: "instant" });
+  };
+  const observer = new ResizeObserver(align);
+  observer.observe(swap);
+  const header = document.getElementById("rl-hud-top");
+  if (header) observer.observe(header);
+  const { signal } = controller;
+  for (const type of ["wheel", "pointerdown", "keydown", "touchstart", "popstate", "hashchange"]) {
+    addEventListener(type, stop, { signal, passive: true });
+  }
+  document.addEventListener("rl:beforeswap", stop, { signal });
+  align();
+  return true;
+}
+
 export class Router {
   private cache = new Map<string, Promise<string>>();
   private controller?: AbortController;
+  private hud: HudMorph;
   private revision = 0;
   private entry: Entry;
   private currentURL = location.href;
   private scriptURL = document.querySelector<HTMLScriptElement>('script#rl-shell[src]')?.src;
   private requestedURL?: string;
   constructor(private settings: Settings) {
+    this.hud = new HudMorph(settings);
+    const initial = document.querySelector<HTMLElement>("#rl-swap");
+    if (initial && location.hash && !history.state?.rl) {
+      prepareToc(initial);
+      followFragment(initial, location.hash);
+    }
     this.entry = history.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: scrollX, y: scrollY } };
     history.replaceState({ ...history.state, rl: this.entry }, "");
     history.scrollRestoration = "manual";
@@ -122,8 +161,9 @@ export class Router {
       if (page.documentElement.lang !== document.documentElement.lang) throw new Error("Language changed");
       if (!next || !current || !script || new URL(script.getAttribute("src")!, href).href !== this.scriptURL) throw new Error("Shell changed");
       document.documentElement.classList.add("rl-swapping");
-      if (!this.settings.reduced) await document.documentElement.animate([], { duration: 180 }).finished;
+      if (!this.settings.reduced && document.documentElement.animate) await document.documentElement.animate([], { duration: 180 }).finished;
       if (revision !== this.revision) return;
+      const morph = this.hud.capture(revision);
       document.dispatchEvent(new CustomEvent("rl:beforeswap", { detail: { url: href } }));
       if (!restore) {
         this.entry = { id: crypto.randomUUID(), scroll: { x: 0, y: 0 } };
@@ -152,18 +192,17 @@ export class Router {
         fresh.textContent = old.textContent;
         old.replaceWith(fresh);
       }
-      // Let the browser commit the outgoing state naturally. The second RAF is
-      // after that layout/paint, so focus and scroll do not flush the DOM swap.
+      prepareToc(swapped);
+      morph?.();
+      // Keep focus and scroll restoration independent of HUD animation timing.
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       if (revision !== this.revision) return;
       document.querySelector<HTMLElement>("#rl-main")?.focus({ preventScroll: true });
       // Page changes jump; html's `scroll-behavior: smooth` is meant for in-page anchors only.
       if (restore) currentScrollElement().scrollTo({ left: restore.scroll.x, top: restore.scroll.y, behavior: "instant" });
-      else if (new URL(href).hash) {
-        let id = new URL(href).hash.slice(1);
-        try { id = decodeURIComponent(id); } catch { /* Preserve literal malformed hashes. */ }
-        document.getElementById(id)?.scrollIntoView({ behavior: "instant" });
-      } else currentScrollElement().scrollTo({ left: 0, top: 0, behavior: "instant" });
+      else if (!location.hash || !followFragment(swapped, location.hash)) {
+        currentScrollElement().scrollTo({ left: 0, top: 0, behavior: "instant" });
+      }
       document.documentElement.classList.remove("rl-swapping");
       announce(document.title);
       document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: swapped.dataset.rlKind } }));

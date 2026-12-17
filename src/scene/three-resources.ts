@@ -9,7 +9,8 @@ export function disposeThreeTree(root: THREE.Object3D) {
   root.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     if (object instanceof THREE.InstancedMesh) object.dispose();
-    geometries.add(object.geometry);
+    // Visit owns the two shared rotor geometries.
+    if (object.userData.surface !== "Visit_Rotor") geometries.add(object.geometry);
     for (const material of [object.material, object.customDepthMaterial, object.userData.fullMaterial, object.userData.fastMaterial].flat())
       if (material instanceof THREE.Material) materials.add(material);
   });

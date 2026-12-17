@@ -1,1 +1,8 @@
-<h{{ .Level }} id="{{ .Anchor }}"{{ with .Attributes.class }} class="{{ . }}"{{ end }}>{{ .Text | safeHTML }}{{ if partial "rhine/article-option.html" (dict "page" .Page "key" "headinganchor") }} <a class="rl-anchor" href="#{{ .Anchor }}" aria-label="{{ i18n "headingLink" }}: {{ .PlainText }}"></a>{{ end }}</h{{ .Level }}>
+{{- $id := .Anchor -}}
+{{- if and (not $id) .Text }}{{ $id = printf "rl-heading-%s" (md5 .Text) }}{{ end -}}
+<h{{ .Level }} id="{{ $id }}"{{ with .Attributes.class }} class="{{ . }}"{{ end }}>{{- if eq hugo.Context.MarkupScope "rl-numbered" -}}
+  {{- with index (.Page.Store.Get "rl-heading-numbers") $id -}}
+    <span class="rl-heading-number" aria-hidden="true">{{ . }}</span>{{ " " }}
+  {{- end -}}
+{{- end -}}
+{{ .Text | safeHTML }}{{ if partial "rhine/article-option.html" (dict "page" .Page "key" "headinganchor") }} <a class="rl-anchor" href="#{{ $id }}" aria-label="{{ i18n "headingLink" }}: {{ .PlainText }}"></a>{{ end }}</h{{ .Level }}>

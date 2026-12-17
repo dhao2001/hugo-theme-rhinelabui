@@ -50,6 +50,6 @@ export class MSAAScenePass extends RenderPass {
   }
 
   override dispose() {
-    this.target?.dispose();
+    this.setSamples(0);
   }
 }

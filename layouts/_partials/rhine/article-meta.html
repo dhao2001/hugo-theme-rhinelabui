@@ -1,0 +1,32 @@
+{{- $section := .CurrentSection -}}
+{{- $categories := slice -}}
+{{- range .GetTerms "categories" -}}
+  {{- if and (ne .RelPermalink $section.RelPermalink) (ne (lower (strings.TrimSpace .LinkTitle)) (lower (strings.TrimSpace $section.LinkTitle))) -}}
+    {{- $categories = $categories | append . -}}
+  {{- end -}}
+{{- end -}}
+{{- $reading := slice -}}
+{{- if partial "rhine/article-option.html" (dict "page" . "key" "readingtime") -}}
+  {{- $reading = $reading | append (printf "%d %s" .ReadingTime (i18n "minutes")) -}}
+{{- end -}}
+{{- if partial "rhine/article-option.html" (dict "page" . "key" "wordcount") -}}
+  {{- $reading = $reading | append (printf "%d %s" .WordCount (i18n "words")) -}}
+{{- end -}}
+<dl class="rl-meta">
+  {{ if not $section.IsHome }}
+    <div><dt>PROJECT {{ i18n "metaProject" }}</dt><dd><a href="{{ $section.RelPermalink }}">{{ $section.LinkTitle }}</a></dd></div>
+  {{ end }}
+  {{ if $categories }}
+    <div><dt>CATEGORY {{ i18n "metaCategory" }}</dt><dd class="rl-categories">{{ range $i, $term := $categories }}{{ if $i }}<span aria-hidden="true"> · </span>{{ end }}<a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>{{ end }}</dd></div>
+  {{ else if and (not .Lastmod.IsZero) (.Lastmod.After .Date) }}
+    <div><dt>UPDATED {{ i18n "metaUpdated" }}</dt><dd><time datetime="{{ .Lastmod.Format "2006-01-02T15:04:05Z07:00" }}">{{ partial "rhine/format-date.html" (dict "key" "updated" "date" .Lastmod) }}</time></dd></div>
+  {{ end }}
+  {{ if not .Date.IsZero }}
+    <div><dt>CREATED {{ i18n "metaCreated" }}</dt><dd><time datetime="{{ .Date.Format "2006-01-02T15:04:05Z07:00" }}">{{ partial "rhine/format-date.html" (dict "key" "published" "date" .Date) }}</time></dd></div>
+  {{ end }}
+  {{ with $reading }}<div><dt>READING {{ i18n "metaReading" }}</dt><dd>{{ range $i, $value := . }}{{ if $i }} · {{ end }}<span>{{ . }}</span>{{ end }}</dd></div>{{ end }}
+  {{ with .GetTerms "tags" }}
+    <div class="rl-tags"><dt>TAGS {{ i18n "metaTags" }}</dt><dd>{{ range $i, $term := . }}{{ if $i }}<span aria-hidden="true">·</span>{{ end }}<a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a>{{ end }}</dd></div>
+  {{ end }}
+</dl>
+{{ with .Translations }}<div class="rl-translations">{{ i18n "translations" }}{{ range . }} <a href="{{ .RelPermalink }}" hreflang="{{ .Language.Locale | default .Language.Lang }}" data-rl-no-pjax>{{ .Language.LanguageName | default .Language.Lang }}</a>{{ end }}</div>{{ end }}

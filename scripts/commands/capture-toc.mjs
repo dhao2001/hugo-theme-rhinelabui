@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { buildTocSites } from "../runtime/toc.mjs";
 
 export const viewport = {
-  sidebar: { width: 1920, height: 1080 }, desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 },
+  wide: { width: 1920, height: 1080 }, desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 },
 };
 
 export async function run({ browser, work, directory, output }) {
@@ -23,7 +23,7 @@ export async function run({ browser, work, directory, output }) {
         await shot.locator(`html.js[data-rl-theme="${theme}"]`).waitFor();
         await shot.locator("html.rl-lite").waitFor();
         await shot.locator("#rl-poster").evaluate(img => img.decode());
-        if (device === "sidebar") await shot.locator(".rl-toc summary").click();
+        await shot.locator(".rl-toc-panel:not([hidden])").waitFor();
         const file = `${theme}-${device}-${enabled ? "on" : "off"}.png`;
         await shot.screenshot({ path: join(directory, file) });
         files.push(file);

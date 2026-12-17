@@ -58,10 +58,10 @@ const movingCut = [
   [486, 0.9365],
 ] as const;
 
-export function bootLogoTrack(frame: number) {
-  const cut = track(movingCut, frame);
-  const start = frame < 420 ? track(drawStart, frame) : cut + 0.0275;
-  const end = frame < 420 ? track(drawEnd, frame) : cut + 1;
+export function bootLogoTrack(frame: number, contourFrame: number) {
+  const cut = track(movingCut, contourFrame);
+  const start = contourFrame < movingCut[0][0] ? track(drawStart, frame) : cut + 0.0275;
+  const end = contourFrame < movingCut[0][0] ? track(drawEnd, frame) : cut + 1;
   return {
     offsetX: BOOT_LAYOUT.logoTravel * splitRemaining(
       frame - BOOT_TIMING.referenceLogoStart - BOOT_TIMING.logoFrames,

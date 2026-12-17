@@ -41,6 +41,7 @@ export function resizeQuality(
   quality: RenderQuality,
   superPerformance = false,
   resolutionScale = 1,
+  dynamicLow = false,
 ) {
   const dimensions = renderDimensions(
     resolutionScale === 1 ? quality : { ...quality, scale: quality.scale * resolutionScale },
@@ -49,16 +50,17 @@ export function resizeQuality(
     1, // The shell's fixed viewport host is not a transformed reference stage.
     devicePixelRatio,
     renderer.capabilities.maxTextureSize,
-    superPerformance ? 921_600 : 8_294_400,
+    superPerformance && !dynamicLow ? 921_600 : 8_294_400,
   );
   renderer.getSize(rendererSize);
   const ratioChanged = renderer.getPixelRatio() !== dimensions.ratio;
   const sizeChanged = rendererSize.x !== width || rendererSize.y !== height;
-  if (ratioChanged) renderer.setPixelRatio(dimensions.ratio);
-  if (sizeChanged) renderer.setSize(width, height);
   if (ratioChanged || sizeChanged) {
-    composer.setPixelRatio(dimensions.ratio);
-    composer.setSize(width, height);
+    // setPixelRatio internally calls setSize, clearing the canvas at the old
+    // dimensions first. Commit both values together and retain the CSS box.
+    renderer.setDrawingBufferSize(width, height, dimensions.ratio);
+    if (ratioChanged) composer.setPixelRatio(dimensions.ratio);
+    if (sizeChanged) composer.setSize(width, height);
   }
   renderer.transmissionResolutionScale = quality.transmission;
   host.dataset.renderQuality = JSON.stringify({

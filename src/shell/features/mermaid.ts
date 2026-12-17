@@ -26,6 +26,7 @@ export const mermaid: PageFeature = {
     const diagrams = root.querySelectorAll<HTMLElement>(selector);
     const options = JSON.parse(diagrams[0].dataset.rlOptions!);
     const visible = new Set<HTMLElement>();
+    let themeRevision = 0;
     let close: (() => void) | undefined;
 
     function zoom(button: HTMLButtonElement) {
@@ -49,7 +50,9 @@ export const mermaid: PageFeature = {
 
     function draw(figure: HTMLElement) {
       const theme = ctx.theme;
-      const stale = () => signal.aborted || !figure.isConnected || ctx.theme !== theme;
+      // A rapid reversal can restore the same theme before this render finishes.
+      const revision = themeRevision;
+      const stale = () => signal.aborted || !figure.isConnected || revision !== themeRevision;
       queue = queue.then(async () => {
         if (stale()) return;
         await resources.loadScript(options.script, { integrity: options.integrity, crossOrigin: "anonymous" });
@@ -82,7 +85,7 @@ export const mermaid: PageFeature = {
       }
     }, { rootMargin: "200px" });
     diagrams.forEach(figure => observer.observe(figure));
-    redraw = () => { close?.(); visible.forEach(draw); };
+    redraw = () => { themeRevision++; close?.(); visible.forEach(draw); };
     return () => {
       observer.disconnect();
       close?.();

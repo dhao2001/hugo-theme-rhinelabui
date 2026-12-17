@@ -126,6 +126,8 @@ antialias4x:
   other: "4× MSAA"
 antialias2x:
   other: "2× MSAA"
+smaa:
+  other: "SMAA"
 searchDisabled:
   other: "本站未启用检索。"
 documentCode:
@@ -158,3 +160,34 @@ translations:
   other: "译文"
 social:
   other: "社交链接"
+metaProject:
+  other: "所属栏目"
+metaCategory:
+  other: "档案分类"
+metaUpdated:
+  other: "最近修订"
+metaCreated:
+  other: "发布日期"
+metaReading:
+  other: "阅读预计"
+metaTags:
+  other: "检索标签"
+shareArticle:
+  other: "分享"
+saveSubtitle:
+  other: "收藏档案"
+topSubtitle:
+  other: "返回顶部"
+shareSubtitle:
+  other: "分享档案"
+backTop:
+  other: "返回顶部"
+manualShare:
+  other: "请选择并复制文章链接"
+archiveSaved:
+  other: "已收藏档案"
+archiveRemoved:
+  other: "已取消收藏"
+
+archived:
+  other: "已收藏"

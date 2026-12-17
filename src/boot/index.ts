@@ -19,7 +19,7 @@ const runBoot: RunBoot = (options) => {
     <div class="rl-boot-corner-brand" aria-hidden="true"><header class="rl-boot-brand">${brandHeading(options.brand)}</header></div>
     <div class="rl-boot-stage" aria-hidden="true">
       <div class="rl-boot-boot-logo">${mark}</div>
-      <div class="rl-boot-auth-status">${[0, 1, 2].map(() => '<div class="rl-boot-auth-line"><span class="rl-boot-auth-bullet">▪</span><span class="rl-boot-auth-message"></span></div>').join("")}</div>
+      <div class="rl-boot-auth-status"><div class="rl-boot-auth-line"><span class="rl-boot-auth-bullet">▪</span><span class="rl-boot-auth-message"></span></div></div>
       <div class="rl-boot-scan"><svg viewBox="0 0 1920 1080"><g fill="none" stroke="var(--rl-ink)" stroke-width="2" stroke-linecap="round"><path/><path stroke="#fff"/><path/><path/><path/><path/><circle class="rl-boot-orbit-dot" fill="var(--rl-accent)" stroke="none"/><circle class="rl-boot-orbit-dot" fill="var(--rl-accent)" stroke="none"/><circle class="rl-boot-scan-core" fill="var(--rl-ink)" stroke="none"/></g></svg><span></span></div>
       <div class="rl-boot-welcome"><div class="rl-boot-welcome-panel"></div><div class="rl-boot-welcome-heading"></div><div class="rl-boot-welcome-company"><strong>${escapeHTML(options.brand.name)}</strong><strong class="rl-boot-welcome-highlight">${escapeHTML(options.brand.name)}</strong></div><div class="rl-boot-welcome-database"></div><div class="rl-boot-welcome-logo">${mark}</div></div>
     </div>
@@ -32,6 +32,10 @@ const runBoot: RunBoot = (options) => {
   host.setAttribute("role", "region");
   host.setAttribute("aria-label", "Archive terminal opening");
   const sequence = new BootSequence(host, options);
+  if (!options.logoOnly && !options.reducedMotion) {
+    sequence.fitAuth();
+    window.addEventListener("resize", sequence.fitAuth);
+  }
   const button = host.querySelector<HTMLButtonElement>(".rl-boot-skip")!;
   const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   let resolveDone!: () => void;
@@ -68,6 +72,7 @@ const runBoot: RunBoot = (options) => {
     if (finished) return;
     finished = true;
     cancelAnimationFrame(raf);
+    window.removeEventListener("resize", sequence.fitAuth);
     window.removeEventListener("keydown", onKey, true);
     button.removeEventListener("click", skip);
     const restoreFocus = host.contains(document.activeElement);
@@ -84,7 +89,9 @@ const runBoot: RunBoot = (options) => {
   }
 
   function skip() {
-    if (finished || skipRequestedAt !== undefined || fadeStarted !== undefined) return;
+    if (finished || skipRequestedAt !== undefined) return;
+    options.onSkip?.();
+    if (fadeStarted !== undefined) return;
     skipRequestedAt = performance.now();
     prepare("context");
     prepare("warm");

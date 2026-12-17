@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { QualityGovernor, RefreshClock, cadenceDivisor, idleCadenceDivisor, parseRememberedQuality, QUALITY_MEMORY_VERSION, CALIBRATION_BUDGET } from "../src/scene/quality-governor.ts";
+import { QualityGovernor, RefreshClock, cadenceDivisor, idleCadenceDivisor, parseRememberedQuality, qualityMemoryKey, QUALITY_MEMORY_VERSION, CALIBRATION_BUDGET } from "../src/scene/quality-governor.ts";
 import { GPUFrameTiming } from "../src/scene/gpu-frame-timing.ts";
 
 function measure(governor, ms, now, settled = true) {
@@ -9,94 +9,205 @@ function measure(governor, ms, now, settled = true) {
   return governor.update(now, settled);
 }
 
-test("sustained severe settled load reduces only resolution after five wall-clock seconds", () => {
-  const governor = new QualityGovernor();
-  for (let now = 1000; now < 6000; now += 250) {
-    assert.equal(measure(governor, 40, now), false);
+function windowLoad(governor, start, load, { active = true, waits = 0, frames = 40 } = {}) {
+  assert.equal(governor.update(start, active), false);
+  for (let i = 0; i < waits; i++) governor.gpuWait();
+  for (let i = 0; i < frames; i++)
+    governor.sample(typeof load === "function" ? load(i) : load, start + i * 1000 / frames);
+  return governor.update(start + 1000, active);
+}
+
+test("auto starts at medium and measures once against a fixed 60fps budget", () => {
+  assert.equal(CALIBRATION_BUDGET, 1000 / 60 * .85);
+  for (const [ms, level, capture] of [[0, "medium", .75], [7, "high", 1], [12, "medium", .75], [15, "medium", .5]]) {
+    const governor = new QualityGovernor();
+    assert.equal(governor.state().level, "medium");
+    assert.equal(governor.state().capture, .75);
+    governor.setRefresh(1000 / 240);
+    assert.notEqual(governor.state().budget, CALIBRATION_BUDGET);
+    assert.equal(governor.calibrate(1000, ms), ms === 7 || ms === 15);
+    assert.equal(governor.state().level, level);
+    assert.equal(governor.state().capture, capture);
+    assert.equal(governor.state().scale, 1);
+    assert.equal(governor.calibrate(2000, 100), false);
+  }
+});
+
+test("consecutive overload via p75 or p95 lowers one control, followed by cooldown", () => {
+  for (const load of [15, i => i < 4 ? 20 : 5]) {
+    const governor = new QualityGovernor();
+    assert.equal(windowLoad(governor, 0, load), false);
+    assert.equal(governor.state().overloadWindows, 1);
+    assert.equal(windowLoad(governor, 1000, load), true);
+    assert.equal(governor.state().capture, .5);
+    assert.equal(governor.state().decision, "down");
+    assert.equal(governor.state().cooldownUntil, 4000);
+    assert.equal(windowLoad(governor, 2000, load), false);
+    assert.equal(windowLoad(governor, 3000, load), false);
+    assert.equal(governor.state().overloadWindows, 0);
+    assert.equal(windowLoad(governor, 4000, load), false);
+    assert.equal(windowLoad(governor, 5000, load), true);
+    assert.equal(governor.state().quality.aoSamples, 0);
     assert.equal(governor.state().scale, 1);
   }
-  assert.equal(measure(governor, 40, 5999), false);
-  assert.equal(measure(governor, 40, 6000), true);
-  assert.equal(governor.state().scale, .92);
-  assert.equal(governor.state().level, "high");
-  assert.equal(governor.state().capture, 1);
-  assert.equal(governor.state().decision, "severe scale down");
-  assert.ok(governor.state().k > 1, "GPU-fit backpressure remains independent");
 });
 
-test("fallback cools down and requires a fresh five-second severe interval", () => {
-  const governor = new QualityGovernor("auto", "max", { level: "medium", scale: .76, capture: .5 });
-  measure(governor, 40, 1000);
-  assert.equal(measure(governor, 40, 6000), true);
-  assert.equal(governor.state().scale, .68);
-  assert.equal(measure(governor, 40, 6500), false);
-  assert.equal(measure(governor, 40, 6999), false);
-  assert.equal(measure(governor, 40, 7000), false);
-  for (let now = 7250; now < 12000; now += 250)
-    assert.equal(measure(governor, 40, now), false);
-  assert.equal(measure(governor, 40, 12000), true);
-  assert.equal(governor.state().scale, .6);
-  for (let now = 13000; now <= 22000; now += 250)
-    assert.equal(measure(governor, 100, now), false);
-  assert.equal(governor.state().level, "medium", "the resolution floor never lowers a tier");
-  assert.equal(governor.state().capture, .5);
-});
-
-test("ordinary overload, threshold equality and headroom preserve the locked auto state", () => {
-  for (const load of [.1, 1.1, 1.5]) {
-    const governor = new QualityGovernor("auto", "max", { level: "medium", scale: .76, capture: .5 });
-    for (let now = 1000; now <= 20000; now += 250)
-      assert.equal(measure(governor, governor.state().budget * load, now), false);
-    assert.equal(governor.state().level, "medium");
-    assert.equal(governor.state().scale, .76);
-    assert.equal(governor.state().capture, .5);
+test("coarse fences need missed refreshes or corroborating GPU waits to indicate pressure", () => {
+  for (const [ms, waits] of [[1000 / 60, 4], [1000 / 30, 0]]) {
+    const governor = new QualityGovernor("auto", "max", undefined, "auto", "auto", true);
+    assert.equal(governor.state().timing, "fence");
+    assert.equal(governor.calibrate(0, 8), false);
+    for (let t = 0; t < 4000; t += 1000)
+      assert.equal(windowLoad(governor, t, 1000 / 60), false);
+    assert.equal(windowLoad(governor, 4000, ms, { waits }), false);
+    assert.equal(windowLoad(governor, 5000, ms, { waits }), true);
+    for (let t = 6000; t < 8000; t += 1000)
+      assert.equal(windowLoad(governor, t, ms, { waits: 10 }), false);
+    assert.equal(windowLoad(governor, 8000, 1000 / 60), false);
+    assert.equal(governor.state().gpuWaitRatio, 0);
   }
 });
 
-test("ineligible observations cannot accumulate a decision or survive settled entry", () => {
+test("quality falls in single steps, with no half-size AO while bokeh is active", () => {
   const governor = new QualityGovernor();
-  for (let now = 1000; now <= 10000; now += 250)
-    assert.equal(measure(governor, 100, now, false), false);
-  assert.equal(governor.update(20000, true), false);
-  assert.equal(governor.state().scale, 1, "entering settled does not apply earlier observations");
-  measure(governor, 40, 20000);
-  assert.equal(measure(governor, 40, 24000), false);
-  assert.equal(governor.update(24999, false), false);
-  assert.equal(governor.update(25000, true), false);
-  measure(governor, 40, 25000);
-  for (let now = 25250; now < 30000; now += 250)
-    assert.equal(measure(governor, 40, now), false);
-  assert.equal(measure(governor, 40, 30000), true);
-  assert.equal(governor.state().scale, .92);
+  governor.calibrate(0, 6);
+  const changes = [
+    ["capture", .75], ["capture", .5], ["depthOfField", 0], ["aoSamples", 16], ["aoSamples", 0],
+    ["shadows", 1024], ["shadows", 0], ["msaa", 2], ["msaa", 0],
+    ...[.92, .84, .76, .68, .60].map(scale => ["scale", scale]), ["low", true],
+  ];
+  const read = ({ level, capture, scale, quality: { depthOfField, aoSamples, shadows, msaa } }) =>
+    ({ low: level === "low", capture, scale, depthOfField, aoSamples, shadows, msaa });
+  let time = 0;
+  for (const [key, value] of changes) {
+    const previous = read(governor.state());
+    assert.equal(windowLoad(governor, time, 40), false);
+    assert.equal(windowLoad(governor, time + 1000, 40), true);
+    const state = governor.state();
+    assert.deepEqual(read(state), { ...previous, [key]: value });
+    assert.ok(state.k > 1, "GPU fit stays independent of quality");
+    assert.ok(!state.quality.depthOfField || state.quality.aoResolution === 1);
+    assert.equal(state.quality.transmission, state.capture);
+    const parsed = parseRememberedQuality(JSON.stringify(governor.memory()));
+    assert.ok(parsed);
+    assert.deepEqual(new QualityGovernor("auto", "max", parsed).state().quality, state.quality);
+    time += 4000;
+  }
+  for (let i = 0; i < 5; i++) assert.equal(windowLoad(governor, time + 1000 * i, 100), false);
+  assert.equal(governor.state().scale, .6);
 });
 
-test("the settled sample window expires by wall time rather than drawn-frame count", () => {
-  const governor = new QualityGovernor();
-  measure(governor, 40, 1000);
-  assert.equal(governor.update(7000, true), false, "stale severe samples cannot complete the interval");
-  measure(governor, 40, 7000);
-  for (let now = 7250; now < 12000; now += 250)
-    assert.equal(measure(governor, 40, now), false);
-  assert.equal(measure(governor, 40, 12000), true);
+test("stale, interrupted, sparse and neutral windows break overload streaks", () => {
+  for (const interrupt of [
+    g => windowLoad(g, 1000, 60, { frames: 7 }),
+    g => windowLoad(g, 1000, 60, { active: false }),
+    g => windowLoad(g, 1000, g.state().budget),
+    g => g.update(5000, true),
+  ]) {
+    const governor = new QualityGovernor();
+    assert.equal(windowLoad(governor, 0, 60), false);
+    assert.equal(interrupt(governor), false);
+    assert.equal(governor.state().overloadWindows, 0);
+    governor.setSamplingEligible(false);
+    assert.equal(windowLoad(governor, 6000, 60), false);
+    assert.equal(windowLoad(governor, 7000, 60), true);
+  }
 });
 
-test("falling below severe p75 resets the continuous overload interval", () => {
+test("ten spare active windows start a trial, persisted after three observed windows", () => {
   const governor = new QualityGovernor();
-  for (let now = 1000; now <= 2000; now += 250)
-    assert.equal(measure(governor, 40, now), false);
-  // At 5750 the window has 120 cheap and 40 severe samples: p75 is index
-  // floor(159 * .75) = 119, so it falls to 2ms before the original 6000 deadline.
-  for (let now = 2250; now <= 6000; now += 250)
-    assert.equal(measure(governor, 2, now), false);
-  assert.equal(governor.state().scale, 1);
-  // The full five-second window first becomes severe again at 7500:
-  // six of its 21 eight-sample batches are severe, versus only five at 7250.
-  for (let now = 6250; now < 12500; now += 250)
-    assert.equal(measure(governor, 40, now), false, "old severe interval was discarded");
-  assert.equal(measure(governor, 40, 12499), false, "the fresh severe interval needs five full seconds");
-  assert.equal(governor.state().scale, 1);
-  assert.equal(measure(governor, 40, 12500), true);
-  assert.equal(governor.state().scale, .92);
+  const saved = governor.memory();
+  for (let i = 0; i < 9; i++) assert.equal(windowLoad(governor, 1000 * i, 5), false);
+  assert.equal(windowLoad(governor, 9000, 5), true);
+  assert.equal(governor.state().decision, "trial");
+  assert.equal(governor.state().quality.shadows, 2048);
+  assert.deepEqual(governor.memory(), saved);
+  assert.equal(windowLoad(governor, 10000, 10), false);
+  assert.equal(windowLoad(governor, 11000, 10, { active: false }), false);
+  assert.equal(governor.state().observationRemaining, 2);
+  assert.equal(windowLoad(governor, 12000, 10), false);
+  assert.deepEqual(governor.memory(), saved);
+  assert.equal(windowLoad(governor, 13000, 10), false);
+  assert.equal(governor.state().decision, "stable");
+  assert.equal(governor.consumeMemoryChange(), true);
+  assert.equal(governor.consumeMemoryChange(), false);
+  assert.equal(governor.memory().effects.shadows, 2048);
+});
+
+test("one overloaded observation rolls back exactly and freezes upgrades for 30s", () => {
+  const governor = new QualityGovernor();
+  const before = governor.memory();
+  for (let i = 0; i < 10; i++) windowLoad(governor, i * 1000, 5);
+  assert.equal(windowLoad(governor, 10000, 10), false);
+  assert.equal(windowLoad(governor, 11000, 10), false);
+  assert.equal(windowLoad(governor, 12000, 30), true);
+  assert.equal(governor.state().decision, "rollback");
+  assert.equal(governor.state().freezeUntil, 43000);
+  assert.deepEqual(governor.memory(), before);
+  for (let t = 13000; t < 43000; t += 1000) assert.equal(windowLoad(governor, t, 5), false);
+  assert.equal(governor.state().headroomWindows, 0);
+  for (let t = 43000; t < 52000; t += 1000) assert.equal(windowLoad(governor, t, 5), false);
+  assert.equal(windowLoad(governor, 52000, 5), true);
+});
+
+test("GPU waits, marginal headroom and idle never trigger promotion", () => {
+  for (const [load, waits] of [[5, 3], [10, 0], [i => i < 4 ? 13 : 5, 0]]) {
+    const governor = new QualityGovernor();
+    for (let i = 0; i < 12; i++) assert.equal(windowLoad(governor, 1000 * i, load, { waits }), false);
+    assert.equal(governor.state().headroomWindows, 0);
+  }
+  const governor = new QualityGovernor();
+  governor.updateCadence(0, true, true);
+  governor.updateCadence(2000, true, true);
+  for (let t = 2000; t < 24000; t += 1000) assert.equal(windowLoad(governor, t, t < 15000 ? 5 : 100), false);
+  assert.equal(governor.state().cadence, "idle");
+  assert.equal(governor.state().eligible, false);
+  governor.input();
+  assert.equal(windowLoad(governor, 24000, 100), false);
+  assert.equal(windowLoad(governor, 25000, 100), true);
+});
+
+test("manual overrides stay isolated, and returning to auto starts a fresh load assessment", () => {
+  for (const transmission of ["full", "half"]) {
+    for (const aa of ["off", "smaa", "4x", "2x"]) {
+      const governor = new QualityGovernor("auto", "max", undefined, transmission, aa);
+      governor.calibrate(0, 40);
+      assert.equal(governor.state().quality.aoSamples, 0);
+      for (let t = 2000; t < 14000; t += 4000) {
+        windowLoad(governor, t, 40);
+        assert.equal(windowLoad(governor, t + 1000, 40), true);
+        assert.equal(governor.state().capture, transmission === "full" ? 1 : .5);
+        assert.equal(governor.state().quality.msaa, 4, "the automatic AA control is untouched");
+      }
+      assert.equal(governor.state().scale, .84);
+      assert.equal(governor.memory().capture, .75, "automatic memory excludes forced capture");
+      governor.setPreference("medium");
+      assert.equal(governor.state().scale, 1);
+      assert.equal(governor.state().capture, transmission === "full" ? 1 : .5);
+      governor.setPreference("auto");
+      governor.setAntialias("auto");
+      governor.setTransmission("auto");
+      assert.equal(governor.state().capture, .75);
+      assert.equal(windowLoad(governor, 15000, 40), false);
+      assert.equal(windowLoad(governor, 16000, 40), true);
+      assert.equal(governor.state().capture, .5);
+    }
+  }
+});
+
+test("memory schema v5 separates renderer, pixel bucket and DPR, rejecting invalid controls", () => {
+  assert.equal(QUALITY_MEMORY_VERSION, 5);
+  const key = qualityMemoryKey("GPU", 1920 * 1080, 1);
+  assert.equal(key, qualityMemoryKey("GPU", 1920 * 1079, 1));
+  assert.notEqual(key, qualityMemoryKey("GPU", 3840 * 2160, 1));
+  assert.notEqual(key, qualityMemoryKey("GPU", 1920 * 1080, 2));
+  assert.notEqual(key, qualityMemoryKey("other", 1920 * 1080, 1));
+  const saved = new QualityGovernor().memory();
+  for (const patch of [{ version: 4 }, { version: 6 }, { level: "ultra" }, { scale: "1" }, { scale: .59 },
+    { scale: 1.01 }, { capture: .375 }, { effects: null }, { effects: { ...saved.effects, msaa: 8 } },
+    { effects: { ...saved.effects, depthOfField: 100 } }])
+    assert.equal(parseRememberedQuality(JSON.stringify({ ...saved, ...patch })), null);
+  for (const raw of [null, "{", "null", "[]", "1", "{}"]) assert.equal(parseRememberedQuality(raw), null);
 });
 
 test("locked tiers ignore resolution decisions but retain measured pacing", () => {
@@ -118,7 +229,7 @@ test("returning from a manual tier to auto retains its state without recalibrati
   assert.equal(governor.state().level, "medium");
   assert.equal(governor.state().scale, 1);
   assert.equal(governor.state().capture, .5);
-  assert.equal(governor.calibrate(1000, 100, 80), false);
+  assert.equal(governor.calibrate(1000, 100), false);
   for (let now = 1000; now <= 10000; now += 250) measure(governor, 2, now);
   assert.equal(governor.state().level, "medium");
   assert.equal(governor.state().capture, .5);
@@ -132,7 +243,7 @@ test("cap and refresh choose integer divisors with GPU headroom", () => {
   }
   const governor = new QualityGovernor();
   assert.equal(governor.state().auto, true);
-  assert.equal(governor.state().level, "high");
+  assert.equal(governor.state().level, "medium");
   assert.equal(governor.state().scale, 1);
   governor.setRefresh(1000 / 170);
   assert.equal(governor.state().k, 1);
@@ -214,39 +325,6 @@ test("runtime budget follows target cap and idle cadence without GPU-fit feedbac
   }
 });
 
-test("idle's wider target budget ignores ordinary overload but catches sustained severe load", () => {
-  const governor = new QualityGovernor();
-  governor.updateCadence(0, true, true);
-  governor.updateCadence(2000, true, true);
-  assert.equal(governor.state().budget, 1000 / 30 * .85);
-  for (let now = 2000; now <= 10000; now += 250)
-    assert.equal(measure(governor, 35, now), false, "35ms is not severe at idle cadence");
-  const severe = new QualityGovernor();
-  severe.updateCadence(0, true, true);
-  severe.updateCadence(2000, true, true);
-  for (let now = 2000; now < 7000; now += 250)
-    assert.equal(measure(severe, 60, now), false);
-  assert.equal(measure(severe, 60, 7000), true);
-  assert.equal(severe.state().scale, .92);
-});
-
-test("calibration always uses the fixed 60fps budget instead of the runtime target budget", () => {
-  assert.equal(CALIBRATION_BUDGET, 1000 / 60 * .85);
-  for (const idle of [false, true]) {
-    const governor = new QualityGovernor();
-    governor.setRefresh(1000 / 240);
-    if (idle) {
-      governor.updateCadence(0, true, true);
-      governor.updateCadence(2000, true, true);
-    }
-    assert.notEqual(governor.state().budget, CALIBRATION_BUDGET);
-    assert.equal(governor.calibrate(3000, 15, 13), true);
-    assert.equal(governor.state().level, "high");
-    assert.equal(governor.state().scale, 1);
-    assert.equal(governor.state().capture, .5);
-  }
-});
-
 test("refresh median ignores isolated long frames and maintains even integer cadence", () => {
   const clock = new RefreshClock();
   const draws = [];
@@ -271,49 +349,11 @@ test("resume preserves the last submitted frame deadline instead of forcing a du
   assert.equal(clock.tick(2016.667, 60), false);
 });
 
-test("prepare picks high plus half before reducing resolution", () => {
-  const governor = new QualityGovernor();
-  assert.equal(governor.calibrate(1000, 15, 13), true);
-  assert.equal(governor.state().level, "high");
-  assert.equal(governor.state().scale, 1);
-  assert.equal(governor.state().capture, .5);
-  assert.equal(governor.calibrate(2000, 100, 100), false, "measure only once");
-});
-
-test("prepare keeps full when it fits and uses measured half cost for resolution", () => {
-  const full = new QualityGovernor();
-  assert.equal(full.calibrate(1000, 7, 5), false);
-  assert.equal(full.state().capture, 1);
-  const half = new QualityGovernor();
-  assert.equal(half.calibrate(1000, 30, 20), true);
-  assert.equal(half.state().capture, .5);
-  assert.equal(half.state().scale, .84);
-  const slow = new QualityGovernor();
-  slow.calibrate(1000, 100, 80);
-  assert.equal(slow.state().level, "medium");
-  assert.equal(slow.state().scale, .6);
-});
-
-test("prepare respects transmission overrides and an incomplete deadline", () => {
-  for (const transmission of ["full", "half"]) {
-    const governor = new QualityGovernor("auto", "max", undefined, transmission);
-    governor.calibrate(1000, 20, 7);
-    assert.equal(governor.state().capture, transmission === "full" ? 1 : .5);
-    assert.equal(governor.state().scale, .84);
-  }
-  const incomplete = new QualityGovernor();
-  assert.equal(incomplete.calibrate(1000, 30), false);
-  assert.equal(incomplete.state().capture, 1);
-  assert.equal(incomplete.state().scale, 1);
-  const locked = new QualityGovernor("high");
-  assert.equal(locked.calibrate(1000, 30, 7), false);
-});
-
 test("remembered quality and deadline rollback are adopted as calibrated locks", () => {
   const baseline = { level: "medium", scale: .84, capture: .5 };
   const remembered = new QualityGovernor("auto", "max", baseline);
   remembered.lockQuality(baseline);
-  assert.equal(remembered.calibrate(1000, 100, 80), false);
+  assert.equal(remembered.calibrate(1000, 100), false);
   assert.equal(remembered.state().level, baseline.level);
   assert.equal(remembered.state().scale, baseline.scale);
   assert.equal(remembered.state().capture, baseline.capture);
@@ -348,49 +388,6 @@ test("explicitly excluded runtime samples never affect pacing or quality", () =>
   assert.equal(governor.state().gpuP75, 7);
   assert.equal(governor.state().k, 1);
   assert.equal(governor.update(1000, true), false);
-  assert.equal(governor.state().scale, 1);
-});
-
-test("full and half overrides remain fixed during runtime fallback", () => {
-  for (const transmission of ["full", "half"]) {
-    const governor = new QualityGovernor("auto", "max", undefined, transmission);
-    measure(governor, 40, 1000);
-    assert.equal(measure(governor, 40, 6000), true);
-    assert.equal(governor.state().capture, transmission === "full" ? 1 : .5);
-    assert.equal(governor.state().scale, .92);
-    governor.setPreference("medium");
-    assert.equal(governor.state().scale, 1);
-    assert.equal(governor.state().capture, transmission === "full" ? 1 : .5);
-    governor.setTransmission("auto");
-    assert.equal(governor.state().capture, 1, "explicit tier defaults auto capture to full");
-  }
-  const governor = new QualityGovernor();
-  governor.setTransmission("half");
-  governor.setTransmission("auto");
-  assert.equal(governor.state().capture, .5, "returning capture to auto retains the current lock");
-});
-
-test("remembered quality accepts schema four and rejects schema three and malformed states", () => {
-  assert.equal(QUALITY_MEMORY_VERSION, 4, "memory now supplies a locked value without recalibration");
-  const quality = { level: "low", scale: .76, capture: .5 };
-  assert.deepEqual(parseRememberedQuality(JSON.stringify({ version: QUALITY_MEMORY_VERSION, ...quality })), quality);
-  for (const saved of [
-    quality,
-    { version: 3, ...quality },
-    { version: QUALITY_MEMORY_VERSION + 1, ...quality },
-    { version: QUALITY_MEMORY_VERSION, level: "ultra", scale: 1 },
-    { version: QUALITY_MEMORY_VERSION, level: "high", scale: "1" },
-    { version: QUALITY_MEMORY_VERSION, level: "high", scale: .59 },
-    { version: QUALITY_MEMORY_VERSION, level: "high", scale: 1.01 },
-    { version: QUALITY_MEMORY_VERSION, level: "high", scale: 1 },
-    { version: QUALITY_MEMORY_VERSION, level: "high", scale: 1, capture: .75 },
-    null, [], 1,
-  ]) assert.equal(parseRememberedQuality(JSON.stringify(saved)), null);
-  assert.equal(parseRememberedQuality(null), null);
-  assert.equal(parseRememberedQuality("{"), null);
-  const stale = parseRememberedQuality(JSON.stringify(quality));
-  const governor = new QualityGovernor("auto", "max", stale ?? undefined);
-  assert.equal(governor.state().level, "high");
   assert.equal(governor.state().scale, 1);
 });
 
@@ -484,7 +481,7 @@ test("compile-frame exclusion survives GPU queries and the fence fallback", () =
     assert.equal(samples[0].excluded, true);
     assert.ok(samples[0].ms >= 2000);
     assert.equal(governor.state().gpuP75, 0);
-    assert.equal(governor.state().level, "high");
+    assert.equal(governor.state().level, "medium");
     timing.dispose();
   }
 });

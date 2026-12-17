@@ -1,1 +1,17 @@
-<img id="rl-poster" src="{{ if eq site.Params.rhine.theme "light" }}{{ "rhine/poster-light.webp" | relURL }}{{ else }}{{ "rhine/poster-dark.webp" | relURL }}{{ end }}" alt="" aria-hidden="true" decoding="async">
+{{/* Let the head's resolved theme choose the first request, even when it overrides the site default. */}}
+<img id="rl-poster" class="rl-poster" alt="" aria-hidden="true" decoding="async">
+<script>
+(() => {
+  const { rlKind, rlTheme } = document.documentElement.dataset;
+  const urls = JSON.parse(document.getElementById("rl-config").textContent).posterURL;
+  const framing = rlKind === "post" && document.documentElement.classList.contains("rl-scene-pending")
+    ? (matchMedia("(orientation: portrait)").matches ? "portrait" : "landscape") : "home";
+  const image = document.getElementById("rl-poster");
+  const source = (framing === "home" ? urls.home : urls.post[framing])[rlTheme];
+  image.dataset.framing = framing;
+  image.sizes = "100vw";
+  image.srcset = source.srcset;
+  image.src = source.src;
+})();
+</script>
+<noscript><img class="rl-poster" src="{{ if eq site.Params.rhine.theme "light" }}{{ "rhine/poster-light.webp" | relURL }}{{ else }}{{ "rhine/poster-dark.webp" | relURL }}{{ end }}" alt="" aria-hidden="true" decoding="async"></noscript>

@@ -11,11 +11,9 @@ export async function run({ browser, work, directory, output }) {
   for (const [name, time] of Object.entries(captureMoments)) {
     measurements[name] = await page.evaluate(time => {
       const state = window.bootState.seek(time);
-      return { time, step: state.step, lines: state.auth,
-        boxes: [...document.querySelectorAll(".rl-boot-auth-line")].map(line => {
-          const box = line.getBoundingClientRect();
-          return { x: box.x, y: box.y, width: box.width, height: box.height };
-        }) };
+      const line = document.querySelector(".rl-boot-auth-line");
+      return { time, step: state.step, auth: state.auth, authVisible: state.authVisible,
+        box: state.authVisible ? line.getBoundingClientRect().toJSON() : null };
     }, time);
     await page.screenshot({ path: join(directory, `${name}.png`) });
   }
@@ -41,8 +39,8 @@ export async function run({ browser, work, directory, output }) {
   }));
   await sheet.setContent(`<style>body{margin:0;padding:12px;background:#202420;color:white;font:14px sans-serif;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}figure{margin:0}img{width:100%;display:block}figcaption{padding:7px 0}</style>${cells.join("")}`);
   await sheet.screenshot({ path: join(directory, "contact-sheet.png"), fullPage: true });
-  const authCells = cells.filter((_, i) => /blink|three-dots/.test(Object.keys(captureMoments)[i]));
+  const authCells = cells.filter((_, i) => Object.values(measurements)[i].step === "auth");
   await sheet.setContent(`<style>body{margin:0;padding:12px;background:#202420;color:white;font:18px sans-serif;display:grid;grid-template-columns:repeat(2,1fr);gap:12px}figure{margin:0}img{width:100%;display:block}figcaption{padding:7px 0}</style>${authCells.join("")}`);
-  await sheet.screenshot({ path: join(directory, "auth-blink-contact-sheet.png"), fullPage: true });
+  await sheet.screenshot({ path: join(directory, "auth-contact-sheet.png"), fullPage: true });
   await sheet.close();
 }

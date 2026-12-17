@@ -13,7 +13,6 @@ export function currentScrollElement(): Element {
 export class Scrollbar {
   private root = document.createElement("div");
   private thumb = document.createElement("div");
-  private fineQuery = matchMedia("(hover: hover) and (pointer: fine)");
   private target: Element = document.documentElement;
   private resizeObserver = new ResizeObserver(() => this.scheduleMeasure());
   private measureFrame = 0;
@@ -33,12 +32,8 @@ export class Scrollbar {
     track.className = "rl-scrollbar-track";
     this.thumb.className = "rl-scrollbar-thumb";
     track.append(this.thumb); this.root.append(track); document.body.append(this.root);
-    const applyPointer = () => {
-      document.documentElement.classList.toggle("rl-scrollbar", this.fineQuery.matches);
-      this.scheduleMeasure();
-    };
-    applyPointer();
-    this.fineQuery.addEventListener("change", applyPointer);
+    document.documentElement.classList.add("rl-scrollbar");
+    this.scheduleMeasure();
     phoneQuery.addEventListener("change", () => this.scheduleMeasure());
     addEventListener("resize", () => this.scheduleMeasure(), { passive: true });
     document.addEventListener("rl:navigate", () => this.scheduleMeasure());
@@ -51,7 +46,8 @@ export class Scrollbar {
       if (!this.scrollFrame) this.scrollFrame = requestAnimationFrame(() => { this.scrollFrame = 0; this.paint(); });
     }, { capture: true, passive: true });
     this.root.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || !this.maximum) return;
+      if (event.button !== 0 || !event.isPrimary || !this.maximum) return;
+      if (event.pointerType === "touch" && event.target !== this.thumb) return;
       event.preventDefault();
       if (event.target !== this.thumb) {
         this.target.scrollBy({ top: (event.clientY < this.top + this.thumbPosition ? -1 : 1) * this.target.clientHeight, behavior: "instant" });
@@ -64,11 +60,15 @@ export class Scrollbar {
       if (!this.drag || event.pointerId !== this.drag.pointer || !this.travel) return;
       this.target.scrollTo({ top: Math.max(0, Math.min(this.travel, event.clientY - this.top - this.drag.offset)) / this.travel * this.maximum, behavior: "instant" });
     });
-    const finishDrag = () => { this.drag = undefined; this.root.classList.remove("rl-dragging"); };
+    const finishDrag = (event: PointerEvent) => {
+      if (this.drag?.pointer !== event.pointerId) return;
+      this.drag = undefined;
+      this.root.classList.remove("rl-dragging");
+    };
     this.root.addEventListener("lostpointercapture", finishDrag);
     this.root.addEventListener("pointerup", event => {
       if (this.root.hasPointerCapture(event.pointerId)) this.root.releasePointerCapture(event.pointerId);
-      finishDrag();
+      finishDrag(event);
     });
     this.root.addEventListener("pointercancel", finishDrag);
     document.addEventListener("wheel", event => {
@@ -100,7 +100,9 @@ export class Scrollbar {
   }
 
   private measure() {
-    this.target = currentScrollElement();
+    const target = currentScrollElement();
+    if (target !== this.target && this.drag) this.root.releasePointerCapture(this.drag.pointer);
+    this.target = target;
     const observed = new Set<Element>([this.target, ...(this.target === document.scrollingElement ? [document.body] : this.target.children)]);
     const header = document.querySelector("#rl-hud-top");
     const footer = document.querySelector("#rl-hud-bottom");
@@ -117,7 +119,7 @@ export class Scrollbar {
     this.maximum = Math.max(0, this.target.scrollHeight - this.target.clientHeight);
     const thumbHeight = Math.min(height, Math.max(32, height * this.target.clientHeight / Math.max(1, this.target.scrollHeight)));
     this.travel = height - thumbHeight;
-    this.root.hidden = !this.fineQuery.matches || this.maximum <= 1 || height <= 0;
+    this.root.hidden = this.maximum <= 1 || height <= 0;
     this.root.style.top = `${this.top}px`; this.root.style.height = `${height}px`;
     this.thumb.style.height = `${thumbHeight}px`;
     this.paint();
