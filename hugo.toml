@@ -61,7 +61,11 @@
   showPoweredBy = true
   since = 0
   copyright = ""
+  # Inline Markdown. Raw HTML requires markup.goldmark.renderer.unsafe = true.
   customText = ""
+  # Very short inline Markdown status only. Check visual balance on small phones yourself.
+  hudText = ""
+  # Optional icon from assets/ (fingerprinted), static/ or an external URL.
   links = []
 
 [params.rhine.article]

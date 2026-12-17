@@ -7,5 +7,6 @@
   {{ $pager := .Paginate .RegularPagesRecursive.ByDate.Reverse }}
   {{ partial "rhine/page-list.html" (dict "pages" $pager.Pages "byPage" $data.byPage) }}
   {{ partial "rhine/pagination.html" $pager }}
+  {{ partial "rhine/site-footer.html" . }}
 </section>
 {{ end }}

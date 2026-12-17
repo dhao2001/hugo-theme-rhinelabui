@@ -8,7 +8,7 @@ const landscape = { width: 844, height: 390 };
 
 async function readingSite(t, { live = "home", ...options } = {}) {
   const site = await featureSite(t);
-  await site.put("hugo.toml", site.config + `\n[params.rhine]\nliveBackground = "${live}"\n`);
+  await site.put("hugo.toml", site.config + `\n[params.rhine]\nliveBackground = "${live}"\n[params.rhine.footer]\ncopyright = "Reading fixture"\n`);
   const paragraphs = "A paragraph of article text to exercise line wrapping and document scrolling.\n\n".repeat(12);
   for (const [slug, layout] of [["default", ""], ["unknown", "rhineLayout: unexpected"]]) {
     await site.put(`content/posts/${slug}.md`, `---
@@ -81,13 +81,15 @@ async function assertComposition(page, theme, stacked) {
     return {
       theme: document.documentElement.dataset.rlTheme, veil: style("#rl-veil").opacity,
       paper: style(stacked ? ".rl-flow" : "#rl-veil").backgroundColor, slot: box(".rl-stage-slot"), overflow: document.documentElement.scrollWidth > innerWidth, ink: style(".rl-prose p").color,
-      reader: box(".rl-reader"), title: box(".rl-reader h1"), toc: box(".rl-toc"),
+      reader: box(".rl-reader"), footer: box(".rl-site-footer"), title: box(".rl-reader h1"), toc: box(".rl-toc"),
       top: box("#rl-hud-top").bottom, bottom: box("#rl-hud-bottom").top,
       width: innerWidth, height: innerHeight, card: scene.selectedCardRect().toJSON(),
     };
   }, stacked);
   const { width, height, reader, card, top, bottom, paper, ink, toc } = geometry;
   const label = `${width}×${height} ${theme}: ${JSON.stringify(geometry)}`;
+  assert.equal(geometry.footer.left, reader.left, label);
+  assert.equal(geometry.footer.width, reader.width, label);
   assert.equal(await page.locator(".rl-caption").isVisible(), !stacked, label);
   assert.equal(await page.locator(".rl-actions-share").isVisible(), true, label);
   assert.equal(await page.locator('[data-rl-action="share"]:visible').count(), stacked ? 1 : 2, label);

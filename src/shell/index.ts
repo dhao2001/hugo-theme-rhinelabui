@@ -42,7 +42,7 @@ declare global {
 
 const configNode = document.querySelector("#rl-config");
 if (configNode?.textContent) {
-  let headerObserver: ResizeObserver | undefined;
+  let hudObserver: ResizeObserver | undefined;
   try {
     const config = JSON.parse(configNode.textContent) as Config;
     const settings = new Settings(config);
@@ -52,14 +52,18 @@ if (configNode?.textContent) {
     const modals = new Modals(settings, archive, scene);
     window.Rhine = extensions(settings, router, archive, modals);
     const html = document.documentElement;
-    const header = document.querySelector<HTMLElement>("#rl-hud-top");
-    if (header) {
-      html.style.setProperty("--rl-header-height", `${header.getBoundingClientRect().height}px`);
-      headerObserver = new ResizeObserver(entries => {
-        const size = entries[0]?.borderBoxSize[0];
-        if (size) html.style.setProperty("--rl-header-height", `${size.blockSize}px`);
-      });
-      headerObserver.observe(header, { box: "border-box" });
+    const heights = new Map<Element, string>();
+    hudObserver = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        html.style.setProperty(heights.get(entry.target)!, `${entry.borderBoxSize[0].blockSize}px`);
+      }
+    });
+    for (const [selector, property] of [["#rl-hud-top", "--rl-header-height"], ["#rl-hud-bottom", "--rl-hud-bottom-height"]]) {
+      const bar = document.querySelector(selector);
+      if (!bar) continue;
+      heights.set(bar, property);
+      html.style.setProperty(property, `${bar.getBoundingClientRect().height}px`);
+      hudObserver.observe(bar, { box: "border-box" });
     }
     html.classList.replace("no-js", "js"); html.classList.add("js");
     new Scrollbar();
@@ -136,18 +140,35 @@ if (configNode?.textContent) {
       clock.setAttribute("role", "timer");
       clock.replaceChildren();
       const parts = [0, 1, 2].map((_, index) => { const part = document.createElement("span"); part.setAttribute("aria-hidden", "true"); if (index) clock.append(":"); clock.append(part); return part; });
-      const tick = () => {
+      const tick = (instant = false) => {
         const date = new Date(); const values = [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad);
         clock.setAttribute("aria-label", values.join(":"));
         if (clock instanceof HTMLTimeElement) clock.dateTime = values.join(":");
-        values.forEach((value, index) => roll(parts[index], value, settings.reduced, 460));
+        values.forEach((value, index) => roll(parts[index], value, instant || settings.reduced, 460));
       };
-      tick(); setInterval(tick, 1000);
+      let timer: number | undefined;
+      const visible = () => !document.hidden && clock.getClientRects().length > 0 && getComputedStyle(clock).visibility === "visible";
+      const syncClock = () => {
+        if (!visible()) {
+          window.clearInterval(timer);
+          timer = undefined;
+        } else if (timer === undefined) {
+          tick(true);
+          timer = window.setInterval(() => {
+            if (!visible()) syncClock();
+            else tick();
+          }, 1000);
+        }
+      };
+      document.addEventListener("visibilitychange", syncClock);
+      window.addEventListener("resize", syncClock);
+      new ResizeObserver(syncClock).observe(clock);
+      syncClock();
     }
     void archive.load().catch(() => {});
     document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: kind() } }));
   } catch (error) {
-    headerObserver?.disconnect();
+    hudObserver?.disconnect();
     // Keep server-rendered navigation and archive links usable if initialization fails.
     document.documentElement.classList.remove("js", "rl-scrollbar", "rl-booting", "rl-boot-pending", "rl-scene-pending", "rl-modal-open");
     document.documentElement.classList.add("no-js");

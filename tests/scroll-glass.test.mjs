@@ -477,7 +477,11 @@ test("PJAX back restores the active desktop list scroll position and scrollbar b
     await settled(page);
     await page.locator("#rl-scrollbar").waitFor();
     await page.evaluate(() => { window.scrollGlassShell = document.querySelector("#rl-scrollbar"); });
-    await page.locator(".rl-fallback").evaluate(list => { list.scrollTop = (list.scrollHeight - list.clientHeight) * .5; });
+    // The site footer changes the midpoint of the scroll range. Center a complete record.
+    await page.locator(".rl-fallback").evaluate(list => {
+      const records = list.querySelectorAll("a.rl-record");
+      records[Math.floor(records.length / 2)].scrollIntoView({ block: "center", behavior: "instant" });
+    });
     const link = await page.locator(".rl-fallback").evaluate(list => {
       const bounds = list.getBoundingClientRect();
       return [...list.querySelectorAll("a.rl-record")].find(record => {
