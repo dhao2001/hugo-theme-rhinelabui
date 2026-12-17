@@ -139,7 +139,7 @@ async function listGeometry(page) {
     };
     const list = document.querySelector(".rl-fallback");
     const clip = box(list);
-    const obstacles = [...document.querySelectorAll(".rl-brand,.rl-nav,.rl-tools,.rl-list-toggle,#rl-hud-bottom > *")]
+    const obstacles = [...document.querySelectorAll(".rl-brand,.rl-nav,.rl-tools,.rl-list-toggle,#rl-hud-bottom > * > *")]
       .map(element => ({ name: element.className, ...box(element) })).filter(rect => rect.width && rect.height);
     const visibleText = [...list.querySelectorAll(".rl-record-body,.rl-record-number,.rl-record-meta,.rl-group-head")]
       .map(element => box(element)).map(rect => ({

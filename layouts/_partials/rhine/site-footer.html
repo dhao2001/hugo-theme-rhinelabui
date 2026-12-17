@@ -3,6 +3,6 @@
 {{- if or $info (strings.TrimSpace $extra) -}}
 <footer class="rl-site-footer">
   {{ $info }}
-  {{ $extra }}
+  {{ if strings.TrimSpace $extra }}<div class="rl-site-footer-extra">{{ $extra }}</div>{{ end }}
 </footer>
 {{- end -}}

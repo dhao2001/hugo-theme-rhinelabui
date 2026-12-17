@@ -157,7 +157,7 @@ test("site footer extensions, inline Markdown and badge URLs work under a subpat
   assert.doesNotMatch(await read("index.html"), /rl-(site-footer|footer-info|hud-text|powered|session)/);
   await put("layouts/_partials/rhine/extend/site-footer.html", "<b>Visible slot</b>");
   build(base);
-  assert.match(await read("index.html"), /rl-fallback.*rl-site-footer">\s*<b>Visible slot/s);
+  assert.match(await read("index.html"), /rl-fallback.*rl-site-footer">\s*<div class="rl-site-footer-extra"><b>Visible slot/s);
   await put("assets/badge.svg", "<svg/>");
   await put("static/static.svg", "<svg/>");
   await put("hugo.toml", config + `

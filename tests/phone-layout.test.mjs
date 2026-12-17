@@ -48,7 +48,7 @@ async function cardGeometry(page) {
       });
     const text = [...document.querySelectorAll(".rl-callout-body .rl-eyebrow,.rl-file-summary h1,.rl-file-subtitle,.rl-file-abstract,.rl-clearance,.rl-file-meta time,.rl-file-meta > span")]
       .flatMap(element => { const box = rectangle(element); return box ? [{ name: element.className || element.tagName, ...box }] : []; });
-    const footer = [...document.querySelectorAll("#rl-hud-bottom > *")]
+    const footer = [...document.querySelectorAll("#rl-hud-bottom > * > *")]
       .flatMap(element => { const box = rectangle(element); return box ? [{ name: describe(element), ...box }] : []; });
     return { controls, text, footer, header: rectangle(document.querySelector("#rl-hud-top")),
       viewport: { width: innerWidth, height: innerHeight }, scrollbar: getComputedStyle(document.querySelector(".rl-file-ticks")).scrollbarWidth };
@@ -75,6 +75,12 @@ function assertCardGeometry(geometry) {
 
 async function assertListEnd(page, js = true) {
   await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  // A multi-row footer can fill the remaining viewport after the last record.
+  await page.evaluate(() => {
+    const record = [...document.querySelectorAll(".rl-fallback a.rl-record")].at(-1);
+    const hud = document.querySelector("#rl-hud-bottom").getBoundingClientRect();
+    scrollBy({ top: record.getBoundingClientRect().bottom - hud.top + 4, behavior: "instant" });
+  });
   const bounds = await page.evaluate(() => {
     const box = element => {
       const rectangle = element.getBoundingClientRect();
@@ -201,7 +207,7 @@ test("clock pauses when hidden and refreshes immediately on resize and tab retur
     });
     await page.waitForTimeout(1150);
     assert.equal(await page.evaluate(() => window.clockWrites), 0);
-    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.setViewportSize({ width: 1920, height: 1080 });
     await page.waitForFunction(() => window.clockWrites > 0, null, { timeout: 800 });
     await clock.evaluate(() => {
       Object.defineProperty(document, "hidden", { configurable: true, value: true });

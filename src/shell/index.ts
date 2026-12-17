@@ -5,6 +5,7 @@ import { math } from "./features/math";
 import { gallery } from "./features/gallery";
 import { Settings, kind, roll, pad } from "./settings";
 import type { Config } from "./settings";
+import { mountHudFit } from "./hud-fit";
 import { Router } from "./router";
 import { Archive } from "./archive";
 import { SceneManager } from "./scene";
@@ -52,6 +53,7 @@ if (configNode?.textContent) {
     const modals = new Modals(settings, archive, scene);
     window.Rhine = extensions(settings, router, archive, modals);
     const html = document.documentElement;
+    mountHudFit(document.getElementById("rl-hud-bottom")!);
     const heights = new Map<Element, string>();
     hudObserver = new ResizeObserver(entries => {
       for (const entry of entries) {

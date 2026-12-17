@@ -8,26 +8,30 @@
 <div class="rl-footer-info">
   {{ if $footer.showSocial }}{{ partial "rhine/social.html" . }}{{ end }}
   {{ if or $showYear $copyright }}
-    <span><span class="rl-sr-only">{{ i18n "copyright" }}</span>© {{ if $showYear }}{{ if lt $since $year }}{{ $since }}–{{ end }}{{ $year }} {{ end }}{{ $copyright }}</span>
+    <span class="rl-footer-copy"><span class="rl-sr-only">{{ i18n "copyright" }}</span>© {{ if $showYear }}{{ if lt $since $year }}{{ $since }}–{{ end }}{{ $year }} {{ end }}{{ $copyright }}</span>
   {{ end }}
-  {{ range $footer.links }}
-    {{ $external := or (urls.Parse .url).IsAbs (hasPrefix .url "//") }}
-    <a href="{{ if $external }}{{ .url }}{{ else }}{{ strings.TrimPrefix "/" .url | relURL }}{{ end }}"{{ if $external }} target="_blank" rel="noopener"{{ end }}>
-      {{- with strings.TrimSpace (.icon | default "") -}}
-        {{- $src := . -}}
-        {{- if not (findRE `(?i)^(https?:)?//` .) -}}
-          {{- $path := strings.TrimPrefix "/" . -}}
-          {{- with resources.Get $path -}}
-            {{- $src = (. | fingerprint).RelPermalink -}}
-          {{- else -}}
-            {{- $src = $path | relURL -}}
+  {{ with $footer.links }}
+  <div class="rl-footer-links">
+    {{ range . }}
+      {{ $external := or (urls.Parse .url).IsAbs (hasPrefix .url "//") }}
+      <a href="{{ if $external }}{{ .url }}{{ else }}{{ strings.TrimPrefix "/" .url | relURL }}{{ end }}"{{ if $external }} target="_blank" rel="noopener"{{ end }}>
+        {{- with strings.TrimSpace (.icon | default "") -}}
+          {{- $src := . -}}
+          {{- if not (findRE `(?i)^(https?:)?//` .) -}}
+            {{- $path := strings.TrimPrefix "/" . -}}
+            {{- with resources.Get $path -}}
+              {{- $src = (. | fingerprint).RelPermalink -}}
+            {{- else -}}
+              {{- $src = $path | relURL -}}
+            {{- end -}}
           {{- end -}}
+          <img class="rl-footer-link-icon" src="{{ $src }}" alt="" aria-hidden="true" loading="lazy" decoding="async">
         {{- end -}}
-        <img class="rl-footer-link-icon" src="{{ $src }}" alt="" aria-hidden="true" loading="lazy" decoding="async">
-      {{- end -}}
-      {{- .name -}}
-    </a>
+        <span>{{ .name }}</span>
+      </a>
+    {{ end }}
+  </div>
   {{ end }}
-  {{ if $custom }}<span>{{ .RenderString (dict "display" "inline") $custom }}</span>{{ end }}
+  {{ if $custom }}<span class="rl-footer-custom">{{ .RenderString (dict "display" "inline") $custom }}</span>{{ end }}
 </div>
 {{- end -}}
