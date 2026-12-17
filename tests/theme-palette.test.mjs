@@ -105,6 +105,7 @@ test("live home starts scene and list palette before feature listeners without f
     ["scene", false, false], ["event", "light", true],
     ["motion", true], ["scene", true, true], ["event", "dark", false],
   ]);
+  assert.equal(await page.locator("#rl-poster").getAttribute("srcset"), "/blog/rhine/poster-dark.webp 1920w, /blog/rhine/poster-dark-4k.webp 3840w");
   assert.deepEqual(posters, [base + "rhine/poster-dark.webp"]);
   assert.deepEqual(errors, []);
 });

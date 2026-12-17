@@ -7,7 +7,10 @@ import type { Pass } from "three/addons/postprocessing/Pass.js";
 import type { GovernorState } from "./quality-governor";
 declare global {
   interface Window {
-    __rlScene?: { capture(options?: { dark?: boolean; hover?: boolean; time?: number; distant?: boolean }): Promise<unknown> };
+    __rlScene?: {
+      rotorsReady(): boolean;
+      showcase(): import("../shared/contract").SceneRect | null;
+      capture(options?: { dark?: boolean; hover?: boolean; time?: number; distant?: boolean; blankLabel?: boolean; layout?: import("../shared/contract").SceneLayoutInput }): Promise<unknown> };
   }
 }
 

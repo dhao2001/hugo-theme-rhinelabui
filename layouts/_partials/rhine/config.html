@@ -22,5 +22,18 @@
 {{- with resources.Get "rhine/visit/visit-rotors.bin" -}}
   {{- $visit = merge $visit (dict "rotors" (. | fingerprint).RelPermalink) -}}
 {{- end -}}
-{{- $config := dict "visitURL" $visit "archiveURL" $archiveURL "searchClientURL" $searchClientURL "sceneURL" $sceneURL "bootURL" $bootURL "modelURL" ("rhine/models/archive-cassette.glb" | relURL) "posterURL" (dict "dark" ("rhine/poster-dark.webp" | relURL) "light" ("rhine/poster-light.webp" | relURL)) "homeURL" site.Home.RelPermalink "theme" ($rhine.theme | default "dark") "liveBackground" ($rhine.liveBackground | default "home") "boot" ($rhine.boot | default "session") "quality" ($rhine.quality | default "auto") "fps" ($rhine.fps | default "max" | string) "transmission" ($rhine.transmission | default "auto") "antialias" ($rhine.antialias | default "auto") "fullEffects" ($rhine.fullEffects | default "auto") "brand" $brand "operator" ($rhine.operator | default "JOYCE MOORE") "i18n" $strings -}}
+{{- $sets := dict -}}
+{{- range $name, $prefix := dict "home" "poster" "landscape" "poster-post" "portrait" "poster-post-portrait" -}}
+  {{- $width := cond (eq $name "portrait") 1080 1920 -}}
+  {{- $pair := dict -}}
+  {{- range $theme := slice "dark" "light" -}}
+    {{- $stem := printf "rhine/%s-%s" $prefix $theme -}}
+    {{- $src := printf "%s.webp" $stem | relURL -}}
+    {{- $large := printf "%s-4k.webp" $stem | relURL -}}
+    {{- $pair = merge $pair (dict $theme (dict "src" $src "srcset" (printf "%s %dw, %s %dw" $src $width $large (mul 2 $width)))) -}}
+  {{- end -}}
+  {{- $sets = merge $sets (dict $name $pair) -}}
+{{- end -}}
+{{- $posters := dict "dark" $sets.home.dark.src "light" $sets.home.light.src "home" $sets.home "post" (dict "landscape" $sets.landscape "portrait" $sets.portrait) -}}
+{{- $config := dict "visitURL" $visit "archiveURL" $archiveURL "searchClientURL" $searchClientURL "sceneURL" $sceneURL "bootURL" $bootURL "modelURL" ("rhine/models/archive-cassette.glb" | relURL) "posterURL" $posters "homeURL" site.Home.RelPermalink "theme" ($rhine.theme | default "dark") "liveBackground" ($rhine.liveBackground | default "home") "boot" ($rhine.boot | default "session") "quality" ($rhine.quality | default "auto") "fps" ($rhine.fps | default "max" | string) "transmission" ($rhine.transmission | default "auto") "antialias" ($rhine.antialias | default "auto") "fullEffects" ($rhine.fullEffects | default "auto") "brand" $brand "operator" ($rhine.operator | default "JOYCE MOORE") "i18n" $strings -}}
 <script type="application/json" id="rl-config">{{ $config | jsonify | safeJS }}</script>

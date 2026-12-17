@@ -1,17 +1,17 @@
-import type { VisitAssets, PageKind, AntialiasPreference, FrameRateCap, QualityPreference, TransmissionPreference } from "../shared/contract";
+import type { PosterURLs, VisitAssets, PageKind, AntialiasPreference, FrameRateCap, QualityPreference, TransmissionPreference } from "../shared/contract";
 import { reducedMotion } from "../shared/boot-policy";
 import { ViewTransition } from "./view-transition";
 import { ThemeTween } from "./theme-tween";
 import { Palette } from "./palette";
 import { Poster } from "./poster";
-import { compactScreen } from "./device";
+import { compactScreen, liteEffects } from "./device";
 
 export const antialiasChoices: AntialiasPreference[] = ["auto", "4x", "2x", "smaa", "off"];
 
 export interface Config {
   archiveURL: string; searchClientURL: string; sceneURL: string; bootURL: string; modelURL: string;
   visitURL: VisitAssets<string>;
-  posterURL: { dark: string; light: string }; homeURL: string;
+  posterURL: PosterURLs; homeURL: string;
   theme: "dark" | "light" | "auto"; liveBackground: "home" | "all" | "off";
   boot: "session" | "always" | "off"; quality: QualityPreference; fps: FrameRateCap;
   transmission: TransmissionPreference;
@@ -58,7 +58,7 @@ export class Settings {
   get reduced() { return reducedMotion(this.values.motion, this.motionQuery.matches); }
   get lite() {
     const fullEffects = this.values.fullEffects ?? this.config.fullEffects ?? "auto";
-    return fullEffects === "off" || (fullEffects === "auto" && this.compact);
+    return liteEffects(fullEffects, this.compact);
   }
   get listView() { return this.values.listView ?? this.compact; }
   get dark() {

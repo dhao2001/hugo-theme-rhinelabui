@@ -196,3 +196,11 @@ export interface ShellEventMap {
   /** Before #rl-swap is replaced; listeners should release page-scoped resources. */
   "rl:beforeswap": CustomEvent<{ url: string }>;
 }
+
+export type PosterPair = Record<"dark" | "light", { src: string; srcset: string }>;
+export interface PosterURLs {
+  dark: string;
+  light: string;
+  home: PosterPair;
+  post: Record<"landscape" | "portrait", PosterPair>;
+}

@@ -1,46 +1,85 @@
 import type { Config } from "./settings";
 
-// Keep both URLs fixed. Reversals, including those during decode, only change the blend.
+type Framing = "home" | "landscape" | "portrait";
+
 export class Poster {
   private amount = 0;
-  private readonly baseDark: boolean;
+  private baseDark = false;
   private overlay?: HTMLImageElement;
-  private revision = 0;
 
   constructor(config: Config) {
-    const base = document.querySelector<HTMLImageElement>("#rl-poster");
-    this.baseDark = base?.getAttribute("src") === config.posterURL.dark;
+    let base = document.querySelector<HTMLImageElement>("#rl-poster");
     if (!base) return;
-
     const html = document.documentElement;
-    let active = false;
-    const refresh = () => {
-      // Pending also stays set on a cold non-home route with home-only 3D.
-      const visible = !html.classList.contains("rl-live") &&
-        (!html.classList.contains("rl-scene-pending") ||
-          config.liveBackground === "home" && html.dataset.rlKind !== "home");
-      if (visible === active) return;
-      active = visible;
-      const revision = ++this.revision;
-      if (!visible) return;
+    const portrait = matchMedia("(orientation: portrait)");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const urls = config.posterURL;
+    const sources = (key: Framing) => key === "home" ? urls.home : urls.post[key];
+    this.baseDark = base.getAttribute("src") === sources(base.dataset.framing as Framing).dark.src;
+
+    const load = async (key: Framing, dark: boolean) => {
+      const source = sources(key)[dark ? "dark" : "light"];
       const image = new Image();
-      image.className = "rl-poster rl-poster-overlay";
+      image.className = "rl-poster";
+      image.dataset.framing = key;
       image.alt = "";
       image.setAttribute("aria-hidden", "true");
-      image.src = config.posterURL[this.baseDark ? "light" : "dark"];
-      image.decode().then(() => {
-        if (revision !== this.revision) return;
-        observer.disconnect();
-        this.overlay = image;
-        this.render(this.amount);
-        base.after(image);
-      }, () => { /* Leave the original poster intact. */ });
+      image.sizes = "100vw";
+      image.srcset = source.srcset;
+      image.src = source.src;
+      await image.decode();
+      return image;
+    };
+
+    let requested = "";
+    let fade: Animation | undefined;
+    const refresh = async () => {
+      if (!base) return;
+      const instant = reduced.matches || html.dataset.rlMotion === "reduced";
+      if (instant) fade?.finish();
+      const key = html.dataset.rlKind !== "post" ? "home" : portrait.matches ? "portrait" : "landscape";
+      const live = html.classList.contains("rl-live");
+      const pending = html.classList.contains("rl-scene-pending") &&
+        (config.liveBackground !== "home" || ["home", "post"].includes(html.dataset.rlKind!));
+      const target = live ? "hidden" : key + (pending ? "-pending" : "");
+      if (requested === target) return;
+      requested = target;
+      if (live) return;
+
+      if (base.dataset.framing !== key) {
+        const dark = html.dataset.rlTheme === "dark";
+        const next = await load(key, dark).catch(() => null);
+        if (!next || requested !== target) return;
+        const old = base;
+        const alternate = this.overlay;
+        this.overlay = undefined;
+        old.removeAttribute("id");
+        next.id = "rl-poster";
+        (alternate ?? old).after(next);
+        base = next;
+        this.baseDark = dark;
+        if (!instant) {
+          fade = next.animate({ opacity: [0, 1] }, { duration: 420, easing: "ease-in-out" });
+          await fade.finished;
+        }
+        old.remove();
+        alternate?.remove();
+      }
+      // Keep both theme URLs fixed through reversals. Avoid a second download
+      // when the canvas is about to replace the initial poster.
+      if (pending || requested !== target || this.overlay) return;
+      const image = await load(key, !this.baseDark).catch(() => null);
+      if (!image || requested !== target || this.overlay) return;
+      image.classList.add("rl-poster-overlay");
+      this.overlay = image;
+      this.render(this.amount);
+      base.after(image);
     };
     const observer = new MutationObserver(refresh);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      observer.observe(html, { attributes: true, attributeFilter: ["class", "data-rl-kind"] });
-      refresh();
-    }));
+    observer.observe(html, { attributes: true, attributeFilter: ["class", "data-rl-kind", "data-rl-motion"] });
+    portrait.addEventListener("change", refresh);
+    reduced.addEventListener("change", refresh);
+    requestAnimationFrame(() => requestAnimationFrame(refresh));
   }
 
   render(amount: number) {

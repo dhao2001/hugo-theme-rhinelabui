@@ -989,8 +989,15 @@ class ArchiveScene implements SceneController {
           antialias: this.antialias, capture: this.captureScale, renderQuality: this.container.dataset.renderQuality, fast: this.superPerformance, msaa: this.scenePass.samples, captureScale: this.renderer.transmissionResolutionScale, governor: this.governor.state() }),
         this.measureGPUFrame);
       window.__rlScene = {
-        capture: async ({ dark = this.options.dark, hover = false, time = 60, distant = false } = {}) => {
+        rotorsReady: () => !!this.visit?.rotors,
+        showcase: () => this.showcase && { ...this.showcase },
+        capture: async ({ blankLabel = false, layout, dark = this.options.dark, hover = false, time = 60, distant = false } = {}) => {
           await this.ready;
+          if (blankLabel) {
+            if (this.mode !== "detail" || !this.visit?.rotors) throw Error("Detail rotors unavailable");
+            this.drawLabel(-1); // Missing record leaves only the stock brand strip.
+          }
+          if (layout) this.setLayout(layout);
           this.themePending = false;
           this.pause();
           this.cancelDrawRetry();

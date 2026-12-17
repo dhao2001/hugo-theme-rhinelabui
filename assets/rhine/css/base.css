@@ -17,6 +17,19 @@ img,svg,video { max-width: 100%; }
 #rl-scene { z-index: var(--rl-z-scene); }
 #rl-scene canvas { display: block; width: 100%; height: 100%; }
 .rl-poster { z-index: var(--rl-z-poster); object-fit: cover; pointer-events: none; }
+/* Match the capture's 16:10 and 760:1024 reference crops. Keep the disk
+   anchored at the stage centre as the viewport changes aspect ratio. */
+.rl-poster[data-framing="landscape"] {
+  object-position: 22% 45%;
+  width: 111.111vw; max-width: none; left: -2.444vw;
+}
+.rl-poster[data-framing="portrait"] {
+  object-position: 50% 29.6%;
+  height: 131.944svh; top: -9.455svh;
+}
+@media (max-aspect-ratio: 9/16) {
+  .rl-poster[data-framing="portrait"] { top: calc(108px - 20.05svh); }
+}
 .rl-live .rl-poster { opacity: 0 !important; }
 /* Only the live reveal fades. Static theme blends drive overlay opacity directly. */
 .rl-live.rl-poster-fade:not(.rl-booting) .rl-poster { transition: opacity 520ms cubic-bezier(.22, 1, .36, 1); }
