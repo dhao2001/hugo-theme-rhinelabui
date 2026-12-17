@@ -91,7 +91,7 @@ export class SceneManager {
     this.failed = true;
     this.controller?.dispose();
     this.controller = undefined;
-    document.documentElement.classList.remove("rl-live", "rl-scene-pending");
+    document.documentElement.classList.remove("rl-live", "rl-scene-pending", "rl-poster-fade");
     document.querySelector("#rl-scene")?.replaceChildren();
   }
   private async waitUntilReady(controller: SceneController) {
@@ -131,6 +131,7 @@ export class SceneManager {
     if (cold) {
       const reader = scrollY && kind() === "post" && document.querySelector(".rl-reader");
       const before = reader && reader.getBoundingClientRect().top;
+      document.documentElement.classList.add("rl-poster-fade");
       this.reveal();
       if (reader && typeof before === "number") scrollBy({ top: reader.getBoundingClientRect().top - before, behavior: "instant" });
       controller.setLayout(measureLayout());

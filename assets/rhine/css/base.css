@@ -18,6 +18,12 @@ img,svg,video { max-width: 100%; }
 #rl-scene canvas { display: block; width: 100%; height: 100%; }
 .rl-poster { z-index: var(--rl-z-poster); object-fit: cover; pointer-events: none; }
 .rl-live .rl-poster { opacity: 0 !important; }
+/* Only the live reveal fades. Static theme blends drive overlay opacity directly. */
+.rl-live.rl-poster-fade:not(.rl-booting) .rl-poster { transition: opacity 520ms cubic-bezier(.22, 1, .36, 1); }
+html[data-rl-motion="reduced"] .rl-poster { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .rl-poster { transition: none !important; }
+}
 @media print { .rl-poster { display: none !important; } }
 #rl-veil { z-index: var(--rl-z-veil); background: var(--rl-paper); opacity: .9; pointer-events: none; transition: opacity .6s var(--rl-ease); }
 [data-rl-kind="home"] #rl-veil,[data-rl-kind="post"] #rl-veil { opacity: 0; }

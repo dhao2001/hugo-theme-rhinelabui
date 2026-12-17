@@ -417,6 +417,45 @@ test("hidden and reduced-motion changes settle paused cards even through a block
   await expectQuietEndpoint(page);
 });
 
+test("cold post poster fades over a paused scene and restores immediately", async t => {
+  const page = await open(t);
+  await page.addInitScript(() => {
+    window.reveal = new Promise(resolve => {
+      document.addEventListener("transitionrun", async event => {
+        if (event.target.id !== "rl-poster" || event.propertyName !== "opacity") return;
+        const poster = event.target;
+        const opacity = () => Number(getComputedStyle(poster).opacity);
+        const clock = scene.clock;
+        let intermediate = false, paused = true;
+        do {
+          paused &&= scene.paused && !scene.raf && scene.clock === clock;
+          intermediate ||= opacity() > 0 && opacity() < 1;
+          await new Promise(requestAnimationFrame);
+        } while (opacity() > 0);
+        resolve({ intermediate, paused, opacity: opacity() });
+      });
+    });
+  });
+  await page.goto(fixture.server.origin + urls["X-010"]);
+  await waitLive(page);
+  const result = await page.waitForFunction(() => window.reveal, null, { timeout: 5000 });
+  assert.deepEqual(await result.jsonValue(), { intermediate: true, paused: true, opacity: 0 });
+  assert.equal(await page.locator("#rl-poster").evaluate(poster => {
+    document.documentElement.classList.remove("rl-live");
+    return getComputedStyle(poster).opacity;
+  }), "1");
+});
+
+test("reduced motion reveals the cold post immediately", async t => {
+  const page = await open(t, true);
+  await page.goto(fixture.server.origin + urls["X-010"]);
+  await waitLive(page);
+  assert.deepEqual(await page.locator("#rl-poster").evaluate(poster => {
+    const style = getComputedStyle(poster);
+    return [style.opacity, style.transitionDuration, poster.getAnimations().length];
+  }), ["0", "0s", 0]);
+});
+
 test("cold tags defer WebGL, direct posts settle and pause unless liveBackground=all", async t => {
   const page = await open(t);
   await page.goto(fixture.server.origin + "/tags/");
