@@ -51,7 +51,7 @@
 
 ## 渲染管线
 
-composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → [SMAAPass] → OutputPass`（`SMAAPass` 仅在手动选择 `smaa` 时启用且与场景 MSAA 互斥）。`low` 档走 `superPerformance` 直接渲染到 canvas（context `antialias: true`，像素上限 0.92 MP）；其余档位像素上限 8.3 MP。阵列主体采用轻量化 Film 光学模型（`assets/rhine/visit/` 三份资产合计 348 KB gzip，单卡 433 面、单次实例化绘制），抽出卡内部双环沿用轻量 GLB 资产，缺失或加载失败时自动回退标准 PBR 材质。
+composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → [SMAAPass] → OutputPass`（`SMAAPass` 仅在手动选择 `smaa` 时启用且与场景 MSAA 互斥）。`low` 档走 `superPerformance` 直接渲染到 canvas（context `antialias: true`，像素上限 0.92 MP）；其余档位像素上限 8.3 MP。阵列主体采用轻量化 Film 光学模型（`visit-lighting.bin`、`visit-stock.json`、`visit-hero.json` 三份核心资产合计 348 KB gzip，单卡 433 面、单次实例化绘制）；抽出卡内部双环采用由 `scripts/extract-rotors.py` 从 `Visit-Full.blend` 精简导出的 RLR2 轻量双环资产（`visit-rotors.bin`，343 KB 原始 / 114 KB gzip，22,740 面、`Drums` 与 `Lenses` 两批次，含大环左侧三组 12 个夹具碎块），配合 38 行无光照 LUT 查找表着色器与异步预编译在全部三档画质下运行，缺失或加载失败时平滑回退旧版 GLB 内构。全站光照比例、暗色衰减、外壳透射与左上标签暗色曲线同步对齐 `RhineLabUI`，呈现柔和通透的乳白磨砂玻璃质感。
 
 | 档位 | pixelRatio 上限 | 阴影 | SSAO | 景深 | transmission 基准 | 场景 MSAA |
 |---|---|---|---|---|---|---|
@@ -120,7 +120,7 @@ composer：`MSAAScenePass → SharedDepthAO → SharedDepthBokeh → [SMAAPass] 
 | 方案 | 原因 |
 |---|---|
 | 廉价不透明玻璃 | 外观割裂；选中卡仍需 capture，省不掉透射 |
-| 重型 25 万面双环模型（`visit-rotors.bin`） | 原片建筑展开与 360° 查看专用，加载体积大（5.29 MB）且抽卡帧耗时陡增，博客场景无此需求 |
+| 未精简的 25 万面重型双环与 55 分支巨型着色器 | 原片建筑展开与 360° 查看专用（5.28 MB 原始 / 257,488 面 + 15 KB 片元分支），下载重且首次抽卡编译卡顿；改为离线精简至 22,740 面（114 KB gzip）配 38 行 LUT 着色器替代 |
 | SSAO lite / half | 整帧收益 ≤2%，half 还让景深多一次全分辨率深度 |
 | SSAO / 顶点 AO 烘焙 | 模型无 UV2、大三角形难以承载接触阴影；波浪中的卡间遮蔽无法静态烘焙 |
 | 默认启用 SMAA | 细棱抗锯齿与边缘观感不如几何 MSAA，且额外增加后处理耗时；保留为手动可选项 |

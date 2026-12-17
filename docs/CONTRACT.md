@@ -20,7 +20,7 @@
 - **esbuild 入口**：`src/shell/index.ts → shell.js`、`src/scene/index.ts → scene.js`、`src/boot/index.ts → boot.js`。三者打包为独立 ESM 以支持懒加载，跨 bundle 仅从 `src/shared/contract.ts` 导入类型；首屏 preflight 与 shell 共享 `src/shared/boot-policy.ts`，shell 与 scene 共享 `src/shared/theme-motion.ts` 的主题过渡时间基。
 - **加载方式**：模板经 `<script type="module">` 加载 `shell.js`；`scene.js` 与 `boot.js` 由 shell 通过 `import(url)` 懒加载，默认导出分别符合 `MountScene`、`RunBoot`。
 - **首屏 preflight**：`src/shell/preflight.ts` 与 shell 共用 `src/shared/boot-policy.ts` 的开场判定与 storage key，打包为极小 IIFE `preflight.js` 内联在 head 的 `rl-config` 之后执行。将播放开场的主页在首帧添加 `.rl-boot-pending`，由 boot DOM 接管或取消/失败时清理；`Settings.reduced` 复用同一动态效果判定。
-- **静态资源与 URL**：所有 JS / CSS 与 `assets/rhine/visit/{visit-lighting.bin,visit-stock.json,visit-hero.json}` 均经 `resources.Get | fingerprint`（JS/CSS 生产环境追加 `minify`），站内 URL 经 `relURL` / `.RelPermalink` 生成以支持子路径部署。3D 基础模型为 `static/rhine/models/archive-cassette.glb`，Film 轻量阵列与外壳数据为上述三份 `assets/rhine/visit/` 文件（不引入重双环 `visit-rotors.bin`）；默认使用系统字体，不内置 webfont、音频或 Service Worker。
+- **静态资源与 URL**：所有 JS / CSS 与 `assets/rhine/visit/{visit-lighting.bin,visit-stock.json,visit-hero.json,visit-rotors.bin}` 均经 `resources.Get | fingerprint`（JS/CSS 生产环境追加 `minify`），站内 URL 经 `relURL` / `.RelPermalink` 生成以支持子路径部署。3D 基础模型为 `static/rhine/models/archive-cassette.glb`，Film 阵列、外壳与轻量双环数据来自上述 `assets/rhine/visit/` 资产（其中 `visit-rotors.bin` 为离线精简后的 RLR2 轻量双环，独立异步拉取并在缺失或失败时回退 GLB 内构）；默认使用系统字体，不内置 webfont、音频或 Service Worker。
 
 ## 3. 数据：Hugo 输出与原生搜索
 
@@ -61,7 +61,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 `rl-config`（由 `rhine/config.html` 输出）：
 
 ```json
-{ "visitURL": {"lighting": "/rhine/visit/visit-lighting.<hash>.bin", "stock": "…", "hero": "…"},
+{ "visitURL": {"lighting": "/rhine/visit/visit-lighting.<hash>.bin", "stock": "…", "hero": "…", "rotors": "…"},
   "archiveURL": "/archive.json", "searchClientURL": "/_search/client.<hash>.js",
   "sceneURL": "/rhine/js/scene.<hash>.js", "bootURL": "/rhine/js/boot.<hash>.js",
   "modelURL": "/rhine/models/archive-cassette.glb",
