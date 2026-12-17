@@ -2,15 +2,25 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { featurePage, featureSite } from "./feature-site.mjs";
 
-async function open(t, mode) {
+async function open(t, mode, { post = false, failDecode = false, gate } = {}) {
   const site = await featureSite(t);
-  if (["off", "cold", "failure"].includes(mode)) await site.put("hugo.toml", site.config + '\n[params.rhine]\nliveBackground = "off"\n');
+  if (mode === "off") await site.put("hugo.toml", site.config + '\n[params.rhine]\nliveBackground = "off"\n');
   await site.put("content/posts/example.md", "---\ntitle: Poster\ndate: 2025-01-01\n---\nText");
   const { page, base, errors } = await featurePage(t, site);
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.addInitScript(mode => {
+  const posters = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes("/rhine/poster-")) posters.push(path);
+  });
+  if (gate) await page.route(/\/scene\.[^/?]+\.js$/, async route => {
+    await gate.promise;
+    if (mode === "script") return route.fulfill({ contentType: "text/javascript", body: "throw Error('scene unavailable');" });
+    await route.continue();
+  });
+  await page.addInitScript(({ mode, failDecode }) => {
     localStorage.setItem("rl-settings", JSON.stringify({
-      theme: "light", fullEffects: mode === "lite" ? "off" : "on", listView: mode === "lite",
+      theme: "light", quality: "low", fullEffects: mode === "lite" ? "off" : "on", listView: mode === "lite",
     }));
     window.changeTheme = theme => {
       localStorage.setItem("rl-settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("rl-settings")), theme }));
@@ -23,29 +33,29 @@ async function open(t, mode) {
         return getContext.call(this, type, ...args);
       };
     }
-    if (mode === "failure") {
+    if (failDecode) {
       const decode = HTMLImageElement.prototype.decode;
       HTMLImageElement.prototype.decode = function() {
-        if (!this.src.endsWith("poster-post-dark.webp")) return decode.call(this);
+        if (!this.src.endsWith("poster-dark.webp")) return decode.call(this);
         window.decodeFailed = true;
         return Promise.reject(new Error("test decode failure"));
       };
     }
-  }, mode);
-  await page.goto(base + (["cold", "failure"].includes(mode) ? "posts/example/" : ""));
+  }, { mode, failDecode });
+  await page.goto(base + (post ? "posts/example/" : ""), { waitUntil: "domcontentloaded" });
   await page.locator("html.js").waitFor();
   t.after(() => assert.deepEqual(errors, []));
-  return page;
+  return { page, posters };
 }
 
-for (const mode of ["cold", "off", "lite", "webgl"]) test(`${mode} poster blends one alternate and reverses in place`, async t => {
-  const page = await open(t, mode);
+for (const mode of ["off", "lite", "webgl"]) test(`${mode} poster blends one alternate and reverses in place`, async t => {
+  const { page } = await open(t, mode);
   const overlay = page.locator(".rl-poster-overlay");
   await overlay.waitFor();
   if (mode === "lite") assert.equal(await page.locator("html.rl-lite.rl-listview").count(), 1);
   if (mode === "webgl") assert.ok(await page.evaluate(() => window.webglAttempted));
   assert.equal(await overlay.getAttribute("aria-hidden"), "true");
-  const stem = mode === "cold" ? "/blog/rhine/poster-post" : "/blog/rhine/poster";
+  const stem = "/blog/rhine/poster";
   assert.equal(await overlay.getAttribute("src"), stem + "-dark.webp");
   assert.equal(await overlay.getAttribute("sizes"), "100vw");
   assert.equal(await overlay.getAttribute("srcset"), stem + "-dark.webp 1920w, " + stem + "-dark-4k.webp 3840w");
@@ -69,14 +79,14 @@ for (const mode of ["cold", "off", "lite", "webgl"]) test(`${mode} poster blends
   }), ["0", "0"]);
 });
 
-test("failed alternate decode keeps the last good poster", async t => {
-  const page = await open(t, "failure");
+for (const mode of ["off", "lite"]) test(mode + " failed alternate decode keeps the last good poster", async t => {
+  const { page } = await open(t, mode, { failDecode: true });
   await page.waitForFunction(() => window.decodeFailed);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => window.changeTheme("dark"));
   await page.locator('html[data-rl-theme="dark"]:not([data-rl-theme-motion])').waitFor();
   assert.equal(await page.locator(".rl-poster-overlay").count(), 0);
-  assert.equal(await page.locator("#rl-poster").getAttribute("src"), "/blog/rhine/poster-post-light.webp");
+  assert.equal(await page.locator("#rl-poster").getAttribute("src"), "/blog/rhine/poster-light.webp");
   assert.ok(await page.locator("#rl-poster").evaluate(el => el.naturalWidth && getComputedStyle(el).opacity === "1"));
 });
 
@@ -111,19 +121,90 @@ for (const [width, height, framing] of [[1280, 800, "landscape"], [760, 1024, "p
   });
 }
 
-for (const mode of ["lite", "off"]) test(mode + " PJAX swaps responsive posters behind centered paper", async t => {
-  const page = await open(t, mode);
-  await page.locator(".rl-poster-overlay").waitFor();
-  await page.evaluate(() => document.querySelector('a[href$="/posts/example/"]').click());
-  await page.locator('#rl-poster[data-framing="landscape"]').waitFor();
-  await page.waitForFunction(() => document.querySelector("#rl-poster").getAnimations().length > 0);
+async function assertPaper(page) {
+  await page.locator('html[data-rl-kind="post"]:not(.rl-live,.rl-scene-pending)').waitFor();
   assert.equal(await page.locator(".rl-stage-slot").isVisible(), false);
-  assert.match(await page.locator("#rl-main").evaluate(el => getComputedStyle(el, "::before").backgroundImage), /linear-gradient/);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.setViewportSize({ width: 760, height: 1024 });
-  const portrait = page.locator('#rl-poster[data-framing="portrait"]');
-  await portrait.waitFor();
-  assert.equal(await portrait.evaluate(el => el.getAnimations().length), 0);
-  await page.goBack();
+  const sheet = await page.locator("#rl-main").evaluate(el => {
+    const style = getComputedStyle(el, "::before");
+    return [style.content, style.backgroundImage];
+  });
+  assert.equal(sheet[0], '""');
+  assert.match(sheet[1], /linear-gradient/);
+}
+
+async function assertHomePoster(page) {
+  assert.deepEqual(await page.locator(".rl-poster").evaluateAll(images =>
+    images.map(el => el.dataset.framing)), ["home", "home"]);
+  assert.equal(await page.locator("#rl-poster").getAttribute("src"), "/blog/rhine/poster-light.webp");
+}
+
+for (const mode of ["lite", "off"]) {
+  test(mode + " direct post loads only home posters behind paper", async t => {
+    const { page, posters } = await open(t, mode, { post: true });
+    await assertPaper(page);
+    await page.locator(".rl-poster-overlay").waitFor();
+    await assertHomePoster(page);
+    assert.ok(posters.every(path => !path.includes("poster-post-")));
+  });
+
+  test(mode + " preserves the same home poster through PJAX post and back", async t => {
+    const { page, posters } = await open(t, mode);
+    await page.locator(".rl-poster-overlay").waitFor();
+    const home = await page.locator("#rl-poster").elementHandle();
+    await page.evaluate(() => document.querySelector('a[href$="/posts/example/"]').click());
+    await assertPaper(page);
+    await page.setViewportSize({ width: 760, height: 1024 });
+    await assertHomePoster(page);
+    await page.goBack();
+    await page.locator('html[data-rl-kind="home"]').waitFor();
+    await assertHomePoster(page);
+    assert.ok(await home.evaluate(el => el === document.querySelector("#rl-poster")));
+    assert.ok(posters.every(path => !path.includes("poster-post-")));
+  });
+}
+
+test("pending post rotates both ways and keeps its disk throughout the live fade", async t => {
+  const gate = Promise.withResolvers();
+  const { page, posters } = await open(t, "live", { post: true, gate });
+  await page.locator('html.rl-scene-pending #rl-poster[data-framing="landscape"]').waitFor();
+  for (const [width, height, framing] of [[760, 1024, "portrait"], [1024, 760, "landscape"]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator(`html.rl-scene-pending #rl-poster[data-framing="${framing}"]`).waitFor();
+    await page.waitForFunction(() => document.querySelectorAll(".rl-poster").length === 1);
+  }
+  await page.evaluate(() => {
+    const disk = document.querySelector("#rl-poster");
+    document.addEventListener("transitionend", event => {
+      if (event.target === disk && event.propertyName === "opacity") window.fadeDuration = event.elapsedTime;
+    });
+    function sample() {
+      const opacity = Number(getComputedStyle(disk).opacity);
+      if (disk !== document.querySelector("#rl-poster")) window.replaced = true;
+      if (opacity > 0 && opacity < 1) window.blended = true;
+      if (opacity > 0) requestAnimationFrame(sample);
+    }
+    sample();
+  });
+  gate.resolve();
+  await page.locator("html.rl-live.rl-poster-fade:not(.rl-scene-pending) #rl-scene canvas").waitFor({ timeout: 120000 });
+  await page.waitForFunction(() => window.fadeDuration);
+  assert.deepEqual(await page.evaluate(() => [window.fadeDuration, !!window.blended, !!window.replaced,
+    getComputedStyle(document.querySelector("#rl-poster")).opacity]), [.52, true, false, "0"]);
+  assert.ok(posters.every(path => path.includes("poster-post-")));
+});
+
+for (const mode of ["webgl", "script"]) test(mode + " failure restores the home poster behind post paper", async t => {
+  const gate = Promise.withResolvers();
+  const { page } = await open(t, mode, { post: true, gate });
+  await page.locator('html.rl-scene-pending #rl-poster[data-framing="landscape"]').waitFor();
+  gate.resolve();
+  await assertPaper(page);
+  if (mode === "webgl") assert.ok(await page.evaluate(() => window.webglAttempted));
   await page.locator('#rl-poster[data-framing="home"]').waitFor();
+  assert.equal(await page.locator('.rl-poster:not([data-framing="home"])').count(), 0);
+  await page.locator(".rl-poster-overlay").waitFor();
+  await assertHomePoster(page);
+  await page.locator(".rl-brand").click();
+  await page.locator('html[data-rl-kind="home"]').waitFor();
+  await assertHomePoster(page);
 });

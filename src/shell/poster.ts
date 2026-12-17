@@ -37,9 +37,11 @@ export class Poster {
       if (!base) return;
       const instant = reduced.matches || html.dataset.rlMotion === "reduced";
       if (instant) fade?.finish();
-      const key = html.dataset.rlKind !== "post" ? "home" : portrait.matches ? "portrait" : "landscape";
       const live = html.classList.contains("rl-live");
-      const pending = html.classList.contains("rl-scene-pending") &&
+      const scenePending = html.classList.contains("rl-scene-pending");
+      const key = html.dataset.rlKind === "post" && scenePending
+        ? (portrait.matches ? "portrait" : "landscape") : "home";
+      const pending = scenePending &&
         (config.liveBackground !== "home" || ["home", "post"].includes(html.dataset.rlKind!));
       const target = live ? "hidden" : key + (pending ? "-pending" : "");
       if (requested === target) return;
@@ -47,6 +49,13 @@ export class Poster {
       if (live) return;
 
       if (base.dataset.framing !== key) {
+        // After scene failure the paper hides the stage. Retire the disk
+        // before a quick return home can expose it during decode or fade.
+        const fallback = html.dataset.rlKind === "post" && !scenePending;
+        if (fallback) {
+          fade?.finish();
+          base.hidden = true;
+        }
         const dark = html.dataset.rlTheme === "dark";
         const next = await load(key, dark).catch(() => null);
         if (!next || requested !== target) return;
@@ -58,7 +67,7 @@ export class Poster {
         (alternate ?? old).after(next);
         base = next;
         this.baseDark = dark;
-        if (!instant) {
+        if (!instant && !fallback) {
           fade = next.animate({ opacity: [0, 1] }, { duration: 420, easing: "ease-in-out" });
           await fade.finished;
         }
