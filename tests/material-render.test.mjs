@@ -33,9 +33,10 @@ for (const [quality, filtering] of [["low", 4], ["medium", 8], ["high", 16]]) {
         glError: scene.renderer.getContext().getError(),
       };
     });
-    for (const label of result.labels) {
-      assert.deepEqual(label, [Math.min(filtering, result.maximum), true, 1536]);
-    }
+    const [activeLabel, outgoingLabel] = result.labels;
+    const anisotropy = Math.min(filtering, result.maximum);
+    assert.deepEqual(activeLabel, [anisotropy, true, 1536]);
+    assert.deepEqual(outgoingLabel, [anisotropy, true, 512]);
     assert.equal(new Set(result.programs).size, 1);
     assert.equal(result.glError, 0);
     assert.equal(requests.filter(path => path.endsWith(".glb")).length, 1);
