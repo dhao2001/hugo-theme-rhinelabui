@@ -25,7 +25,7 @@ test("the persistent HUD and frameless reading surfaces follow each route and th
       }
       const label = [width, route].join(" ");
       assert.equal(await page.locator(".rl-brand-text > :visible").count(), 3, label);
-      assert.equal(await page.locator(".rl-brand-arrow").isVisible(), route === "/posts/docker-rootless/", label);
+      assert.equal(await page.locator(".rl-brand-arrow").isVisible(), route !== "/", label);
       assert.equal(await page.locator(".rl-reader-eyebrow a").count(), 0, label);
       const state = await page.evaluate(() => {
         const top = document.querySelector("#rl-hud-top");

@@ -4,8 +4,8 @@
   background: linear-gradient(rgba(var(--rl-paper-rgb),.98) calc(100% - 32px),transparent);
 }
 .rl-brand { display: flex; align-items: center; gap: 12px; line-height: 1; min-width: 0; overflow-wrap: anywhere; user-select: none; }
-.rl-brand-arrow { display: none; font-size: 1.5em; }
-html[data-rl-kind="post"] .rl-brand-arrow { display: block; }
+.rl-brand-arrow { font-size: 1.5em; }
+html[data-rl-kind="home"] .rl-brand-arrow { display: none; }
 .rl-brand-text { display: block; min-width: 0; }
 .rl-brand-name { display: block; font-size: 23px; line-height: 1.1; font-weight: 750; letter-spacing: .053em; }
 .rl-brand-tagline { display: block; font-size: 10px; line-height: 1.25; font-weight: 600; letter-spacing: .03em; }
