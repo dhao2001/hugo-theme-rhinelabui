@@ -102,13 +102,14 @@ async function detail(t, reduced = false) {
           id: scene.options.index.records[o.slot].id, lift: o.lift.value, clarity: o.clarity,
         })),
         camera: scene.camera.position.distanceTo(scene.cameraAim), pulse: scene.pulseGain,
+        phase: scene.swap?.phase, age: scene.swap?.age, yaw: scene.rotation,
         swapping: !!scene.swap, scanTime: scene.decryption.frame.time, overlay: Number(marks.style.opacity),
         diagonal: marks.querySelector(".rl-inspection-lines").getAttribute("d"),
         corners: squares.filter(rect => marks.contains(rect) && rect.width.baseVal.value > 0).length,
         distance: Math.hypot(position.x - scene.columnCamera.value, position.z + 2.17 + scene.rail.value),
       };
     };
-    // Advance by a fixed step per GPU-admitted frame, independent of renderer speed.
+    // Simulate slow GPU admission. Swaps must cap even a 160 ms gap.
     // Hold a chosen pose during PJAX fetch/swap without changing the real paused flag.
     scene.update = function (time, ...args) {
       this.last = time - .16;
@@ -142,14 +143,24 @@ function assertDetail(frame, id) {
     JSON.stringify(frame));
 }
 
-test("detail swaps pan, return and extract in parallel across and within columns", async t => {
+test("detail swaps seal before cloning, then stagger return and extraction across and within columns", async t => {
   const page = await detail(t);
   for (const [from, to] of [["X-010", "X-016"], ["X-016", "X-011"]]) {
     await navigate(page, to);
     await settled(page);
     const frames = await page.evaluate(() => probe.frames.splice(0));
     assert.ok(frames.every(f => f.label === f.id && f.detail > .5));
+    const seal = frames.filter(f => f.phase === "seal");
+    assert.ok(seal.length >= 9);
+    assert.ok(seal[0].age <= 1 / 60 && seal[0].clarity > .8);
+    assert.ok(seal.every(f => f.id === from && !f.outgoing && f.lift > 4 && f.distance < .01));
+    assert.ok(seal.at(-1).clarity < .05 && seal.at(-1).yaw < .005 && seal.at(-1).camera > 68);
     const after = frames.slice(frames.findIndex(f => f.id === to));
+    assert.equal(after[0].phase, "handoff");
+    assert.ok(after[0].copies[0].clarity < .05);
+    const rising = after.find(f => f.lift > .001);
+    assert.ok(rising.age >= .4 && rising.age < .46 && rising.copies[0].lift < 1);
+    assert.ok(after.find(f => f.phase === "decrypt").age >= 1.38);
     assert.equal(after[0].copies[0].id, from);
     assert.ok(after[0].lift < .01 && after[0].distance > .1);
     assert.ok(after.some(f => f.lift > 0 && f.lift < 3.5 && f.distance > .06 && f.pulse > .1));
@@ -160,7 +171,7 @@ test("detail swaps pan, return and extract in parallel across and within columns
     assert.deepEqual([...new Set(after.map(f => f.scan))],
       ["waiting", "joining", "connected", "retracting", "revealing", "clear"]);
     const joining = after.filter(f => f.scan === "joining");
-    assert.ok(Math.abs(joining[1].scanTime - joining[0].scanTime - .16 * 2) < .001);
+    assert.ok(Math.abs(joining[1].scanTime - joining[0].scanTime - .05 * 2.5) < .001);
     assert.ok(after.some(f => f.scan === "connected" && f.clarity === 0 &&
       f.overlay === 1 && f.diagonal && f.corners === 4));
     assert.ok(after.at(-1).pulse < .001);
@@ -193,6 +204,67 @@ async function interrupt(page, id, target) {
     return probe.read();
   });
 }
+
+async function interruptSeal(page) {
+  await page.evaluate(() => { probe.stop = f => f.phase === "seal" && f.age > .18; });
+  await navigate(page, "X-016");
+  await page.waitForFunction(() => probe.held);
+  return page.evaluate(() => {
+    probe.stop = null;
+    probe.frames = [];
+    return probe.read();
+  });
+}
+
+test("seal retargets A → B → C in place and reverses A → B → A without a clone", async t => {
+  const page = await detail(t);
+  for (const target of ["X-010", "X-008"]) {
+    const held = await interruptSeal(page);
+    await navigate(page, target);
+    await page.evaluate(() => { probe.held = false; });
+    await settled(page);
+    const frames = await page.evaluate(() => probe.frames);
+    assert.ok(frames.every(f => f.id !== "X-016" && f.label === f.id));
+    if (target === "X-010") {
+      assert.ok(frames.every(f => !f.swapping && !f.outgoing));
+      assert.ok(frames[0].yaw > held.yaw && frames[0].clarity > 0);
+    } else {
+      assert.ok(frames[0].age > held.age);
+      assert.equal(frames.find(f => f.outgoing).copies[0].id, "X-010");
+    }
+    assertDetail(frames.at(-1), target);
+  }
+});
+
+test("immediate and reduced motion inherit the deferred post during seal", async t => {
+  const page = await detail(t);
+  for (const id of ["X-016", "X-008"]) {
+    const frame = await page.evaluate(async id => {
+      scene.resume();
+      const previous = scene.setMode("detail", false, scene.options.index.records.find(r => r.id === id));
+      if (scene.swap.phase !== "seal") throw Error("expected deferred selection");
+      if (id === "X-016") {
+        if (!await scene.setMode("detail", true) || await previous) throw Error("cut failed");
+      } else {
+        scene.setReducedMotion(true);
+        if (!await previous) throw Error("motion change cancelled selection");
+      }
+      scene.pause();
+      return probe.read();
+    }, id);
+    assertDetail(frame, id);
+  }
+});
+
+test("Home during seal cancels the deferred post and restores the preview", async t => {
+  const page = await detail(t);
+  await interruptSeal(page);
+  await navigate(page, "/");
+  await page.evaluate(() => { probe.held = false; });
+  await page.waitForFunction(() => scene.mode === "archive" && !scene.resolveMode);
+  assert.ok(await page.evaluate(() => !scene.swap && scene.returnY === null && !scene.outgoing.length &&
+    Math.abs(scene.lift.value - .4) < .01));
+});
 
 test("rapid A → B → C returns both disks, and Home during extraction returns to preview", async t => {
   const page = await detail(t);

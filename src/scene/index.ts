@@ -149,7 +149,14 @@ class ArchiveScene implements SceneController {
   private projectDetail!: ReturnType<typeof detailProjection>;
   private fit: ReturnType<ArchiveScene["projectDetail"]> | null = null;
   private resolveMode?: (settled: boolean) => void;
-  private swap: { age: number; peak: number; initial: number } | null = null;
+  private swap: {
+    phase: "seal" | "handoff" | "decrypt";
+    targetSlot: number;
+    targetCell: ArchiveCell;
+    age: number;
+    peak: number;
+    initial: number;
+  } | null = null;
   // Other routes keep the physical selection until the old label returns.
   private pendingSlot: number | null = null;
   private seeking = false;
@@ -214,12 +221,15 @@ class ArchiveScene implements SceneController {
     this.pointer.set(0, 0);
     this.renderer.domElement.style.cursor = mode === "archive" ? "grab" : "default";
 
-    const index = selection ? this.data.find(selection) : this.pendingSlot ?? this.selectedSlot;
+    // The physical selection (including its label and projected rect) stays
+    // on the source until handoff. Only detail inherits a deferred destination.
+    const index = selection ? this.data.find(selection) :
+      (mode === "detail" ? this.swap?.targetSlot : null) ?? this.pendingSlot ?? this.selectedSlot;
     const change = index >= 0 && index !== this.selectedSlot;
     const snap = immediate || this.paused || !this.motion.detailTransition || this.calibrating;
     const direct = previous === "detail" && mode === "detail" && change && !snap &&
       !this.data.empty && !!this.targetDetail;
-    if (snap || mode !== "detail") this.swap = null;
+    if (snap || mode !== "detail" || (this.swap?.phase === "seal" && !change)) this.swap = null;
     const withdraw = change && !snap && !direct && (this.pendingSlot !== null || this.targetDetail ||
       this.returnY !== null || this.detail > .001 || this.lift.value > .401);
     this.pendingSlot = withdraw ? index : null;
@@ -230,13 +240,24 @@ class ArchiveScene implements SceneController {
         // of the destination in both axes of the looping rack.
         const cell = this.data.selectionCell(index, this.selectedCell);
         const travel = this.trackDistance(this.cellPosition(cell));
-        const initial = this.swap ? this.camera.position.distanceTo(this.cameraAim) / detailDistance - 1 : 0;
-        this.swap = { age: 0, initial, peak: .11 + .09 * ease((travel - ROW_SPACING) / 2.5) };
-        this.selectIndex(index, { cell });
+        const peak = .12 + .06 * ease((travel - ROW_SPACING) / 2.5);
+        if (this.swap?.phase === "seal") {
+          Object.assign(this.swap, { targetSlot: index, targetCell: cell, peak });
+        } else {
+          const gliding = this.swap?.phase === "handoff";
+          const initial = this.swap ? this.camera.position.distanceTo(this.cameraAim) / detailDistance - 1 : 0;
+          this.swap = { phase: gliding ? "handoff" : "seal", targetSlot: index, targetCell: cell,
+            age: 0, initial, peak };
+          if (gliding) this.selectIndex(index, { cell });
+          else {
+            this.returnY = this.model.position.y;
+            this.decryption.leave();
+          }
+        }
       } else if (snap) this.replaceSelection(index);
       else this.selectIndex(index);
     }
-    this.setExtraction(mode === "detail" && !withdraw && !this.seeking);
+    if (this.swap?.phase !== "seal") this.setExtraction(mode === "detail" && !withdraw && !this.seeking);
     if (snap) this.drawImmediately();
     return result;
   }
@@ -322,7 +343,7 @@ class ArchiveScene implements SceneController {
     this.paused = false;
     this.renderState.invalidate();
     this.wakeCadence();
-    this.last = performance.now() / 1000;
+    this.waking = true;
     this.refresh.reset(this.lastSubmittedFrame);
     this.raf = requestAnimationFrame(this.frame);
   }
@@ -605,7 +626,8 @@ class ArchiveScene implements SceneController {
     }
     if (this.snapPending) {
       this.snapPending = false;
-      if (this.pendingSlot !== null) this.replaceSelection(this.pendingSlot);
+      const destination = this.swap?.targetSlot ?? this.pendingSlot;
+      if (destination != null && destination !== this.selectedSlot) this.replaceSelection(destination);
       this.pendingSlot = null;
       this.seeking = false;
       this.resetCopies();
@@ -625,7 +647,7 @@ class ArchiveScene implements SceneController {
       this.settleMode();
       return;
     }
-    if (!this.resolveMode || cinematic || this.pendingSlot !== null || this.seeking) return;
+    if (!this.resolveMode || this.swap || cinematic || this.pendingSlot !== null || this.seeking) return;
     const targetLift = this.targetDetail ? INSPECTION_LIFT : this.mode === "ambient" || this.data.empty ? 0 : .4;
     if ((this.cameraSettled && this.tracksAligned(.002) &&
         Math.abs(this.columnCamera.velocity) < .002 && Math.abs(this.rail.velocity) < .002 &&
@@ -793,6 +815,7 @@ class ArchiveScene implements SceneController {
   private targetDetail = 0;
   private reveal = 0;
   private targetReveal = 0;
+  private waking = false;
   private last = 0;
   private pointer = new THREE.Vector2();
   private hoverCell: ArchiveCell | null = null;
@@ -1709,9 +1732,9 @@ class ArchiveScene implements SceneController {
       const group = this.model.clone(true);
       const label = group.children[group.children.length - 1] as THREE.Mesh;
       const canvas = document.createElement("canvas");
-      canvas.width = this.labelCanvas.width;
-      canvas.height = this.labelCanvas.height;
-      canvas.getContext("2d", { alpha: !!this.visit })!.drawImage(this.labelCanvas, 0, 0);
+      canvas.width = this.labelCanvas.width / 3;
+      canvas.height = this.labelCanvas.height / 3;
+      canvas.getContext("2d", { alpha: !!this.visit })!.drawImage(this.labelCanvas, 0, 0, canvas.width, canvas.height);
       label.material = this.labelMaterial(canvas);
       // Clone carries the selected label material by reference. Replace it
       // before installing appearance shaders, so theme hooks are not appended
@@ -1754,7 +1777,7 @@ class ArchiveScene implements SceneController {
     if (this.motion.selectionWave) this.emitPulse(cell);
     this.targetRotation = this.targetDetail ? detailRotation : 0;
     this.drawLabel(index);
-    if (this.swap) this.decryption.enter(false, 2);
+    if (this.swap) this.decryption.enter(false, 2.5, true);
     else if (this.targetDetail) this.decryption.enter();
   }
   private emitPulse(cell: ArchiveCell) {
@@ -2232,9 +2255,11 @@ class ArchiveScene implements SceneController {
     frozen = false,
   ) {
     const elapsed = Math.max(0, time - this.last || 0.016);
-    // Springs and damping are analytic, so GPU-paced gaps can advance in one
-    // step without slowing an otherwise real-time transition to a crawl.
-    const dt = frozen ? 0 : this.snap ? 10 : elapsed;
+    // Consume wake-up only on an admitted frame. Keep the wall clock for
+    // cinematic playback and ordinary analytic springs on slow renderers.
+    const dt = frozen ? 0 : this.snap ? 10 : this.waking ? Math.min(elapsed, 1 / 60)
+      : this.swap ? Math.min(elapsed, .05) : elapsed;
+    if (!frozen) this.waking = false;
     this.last = time;
     this.clock = time;
     if (!this.loaded) return;
@@ -2246,15 +2271,26 @@ class ArchiveScene implements SceneController {
     const opening = 1 - ease((frame - 756) / (previewFrame - 756));
     const blend = this.snap ? 1 : 1 - Math.exp(-dt * (this.motion.selectionTransition ? 2.8 : 35));
     const swap = this.swap;
-    if (swap) swap.age += dt;
+    if (swap && !frozen) {
+      swap.age += dt;
+      if (swap.phase === "seal" && swap.age >= .46) {
+        // Finish the sub-degree tail of returnStep at a bounded deadline.
+        this.rotation = 0;
+        swap.phase = "handoff";
+        swap.age -= .46;
+        swap.initial = swap.peak;
+        this.selectIndex(swap.targetSlot, { cell: swap.targetCell });
+      }
+    }
+    const sealing = swap?.phase === "seal";
     // Integrate only the part of a GPU-paced frame after the stagger.
-    const riseDt = swap ? THREE.MathUtils.clamp(swap.age - .18, 0, dt) : dt;
+    const riseDt = sealing ? 0 : swap ? THREE.MathUtils.clamp(swap.age - .4, 0, dt) : dt;
     const detailBlend = this.snap ? 1 : 1 - Math.exp(-dt * (this.motion.detailTransition ? 2.8 : 35));
     this.reveal = cinematic
       ? 1
       : THREE.MathUtils.lerp(this.reveal, this.targetReveal, blend);
-    if (!frozen) this.rotation = this.targetDetail
-      ? THREE.MathUtils.lerp(this.rotation, this.targetRotation, swap ? 1 - Math.exp(-riseDt * 8) : detailBlend)
+    if (!frozen) this.rotation = this.targetDetail && !sealing
+      ? THREE.MathUtils.lerp(this.rotation, this.targetRotation, swap ? 1 - Math.exp(-riseDt * 5) : detailBlend)
       : returnStep(this.rotation, dt, !this.motion.detailTransition);
     if (!this.canBrowse()) {
       this.setHover(null);
@@ -2284,7 +2320,7 @@ class ArchiveScene implements SceneController {
     // Even a zero-duration spring step can round a position when it
     // subtracts and re-adds a distant target.
     if (!frozen) {
-      const panRate = swap ? 6 : this.motion.selectionTransition ? 3.7 : 35;
+      const panRate = swap ? 4.2 : this.motion.selectionTransition ? 3.7 : 35;
       damp(this.shoulder, selectedRow, swap ? panRate : this.motion.selectionTransition ? 5 : 35, dt);
       damp(this.laneFocus, selectedLane, swap ? panRate : this.motion.selectionTransition ? 4 : 35, dt);
       // A held or freely coasting plane owns both tracks; selection cannot pull it.
@@ -2339,7 +2375,7 @@ class ArchiveScene implements SceneController {
         );
     this.pulseGain = THREE.MathUtils.lerp(
       this.pulseGain,
-      swap ? .7 * (1 - ease((swap.age - .35) / .5)) :
+      sealing ? 0 : swap ? .68 * (1 - ease((swap.age - .55) / .65)) :
         this.targetDetail || this.returnY !== null || aligningCopy ? 0 : 1,
       1 - Math.exp(-dt * 8),
     );
@@ -2387,7 +2423,7 @@ class ArchiveScene implements SceneController {
     };
     const selectedBase = chosen.y + field(selectedRow, selectedLane);
     if (!cinematic && !frozen) {
-      if (this.returnY !== null && this.rotation !== 0) {
+      if (this.returnY !== null && (sealing || this.rotation !== 0)) {
         this.lift.value = this.returnY - selectedBase;
         this.lift.velocity = 0;
       } else {
@@ -2404,7 +2440,7 @@ class ArchiveScene implements SceneController {
                 )
               ? 0
               : this.pendingSlot !== null || this.seeking || this.mode === "ambient" || this.data.empty ? 0 : 0.4 * this.targetReveal,
-          swap ? 9 : this.motion.detailTransition ? 4.2 : 35,
+          swap ? 5.3 : this.motion.detailTransition ? 4.2 : 35,
           riseDt,
         );
       }
@@ -2420,9 +2456,11 @@ class ArchiveScene implements SceneController {
     const detail = this.detail;
     if (!cinematic) this.visit?.update(null, detail, dark);
     // Clear the frosted shell only after the cassette clears its neighbors.
-    const ready = detail > .78 && this.lift.value > 3.3 && (!swap || this.trackDistance(chosen) < .35);
+    if (swap?.phase === "handoff" && swap.age >= 1.38 && this.trackDistance(chosen) < .35)
+      swap.phase = "decrypt";
+    const ready = detail > .78 && this.lift.value > 3.3 && (!swap || swap.phase === "decrypt");
     this.decryption.update(dt, ready, this.snap || !this.motion.modelDecryption);
-    if (swap && swap.age >= 1.2 && this.decryption.frame.phase === "clear") this.swap = null;
+    if (swap?.phase === "decrypt" && this.decryption.frame.phase === "clear") this.swap = null;
     this.appearance.apply(this.model, ease(this.lift.value / 0.4));
     this.appearance.setClarity(this.model, this.modelClarity());
     const entryZ = -28 * (1 - this.reveal);
@@ -2430,12 +2468,12 @@ class ArchiveScene implements SceneController {
       const o = this.outgoing[i];
       const p = this.cellPosition(o.cell);
       const baseY = p.y + field(o.cell.row, o.cell.lane);
-      if (!frozen) o.yaw = returnStep(o.yaw, o.handoff ? dt * 3 : dt, !this.motion.detailTransition);
+      if (!frozen) o.yaw = returnStep(o.yaw, dt, !this.motion.detailTransition);
       if (o.returnY !== null) {
         o.lift.value = o.returnY - baseY;
         o.lift.velocity = 0;
         if (o.yaw === 0) o.returnY = null;
-      } else if (!frozen) damp(o.lift, 0, o.handoff ? 13 : this.motion.detailTransition ? 4.5 : 35, dt);
+      } else if (!frozen) damp(o.lift, 0, o.handoff ? 7 : this.motion.detailTransition ? 4.5 : 35, dt);
       o.group.position.set(
         p.x - trackX,
         baseY + o.lift.value + hoverLift(o.cell),
@@ -2444,7 +2482,7 @@ class ArchiveScene implements SceneController {
       const quality = ease(o.lift.value / 0.4);
       this.appearance.apply(o.group, quality);
       this.appearance.setTheme(o.group, this.theme.sample(o.cell, themeTime), 0);
-      o.clarity = this.motion.modelDecryption ? o.clarity * Math.exp(-dt * (o.handoff ? 11 : 9)) : 0;
+      o.clarity = this.motion.modelDecryption ? o.clarity * Math.exp(-dt * 9) : 0;
       this.appearance.setClarity(o.group, o.clarity);
       const { row, lane } = o.cell;
       poseCard(o.group,
@@ -2508,8 +2546,8 @@ class ArchiveScene implements SceneController {
       // The rack already moves with the tracks. Aim at the extraction slot
       // until arrival so a distant new model cannot drag the lens across it.
       const detailAim = this.model.position.clone();
-      if (swap) detailAim.set(0, chosen.y + settledHeight(0) + INSPECTION_LIFT, -2.17)
-        .lerp(this.model.position, ease((swap.age - .65) / .55));
+      if (swap && !sealing) detailAim.set(0, chosen.y + settledHeight(0) + INSPECTION_LIFT, -2.17)
+        .lerp(this.model.position, ease((swap.age - .75) / .65));
       if (this.showcase && detail > 0) {
         const fit = this.fit ??= this.projectDetail(width, height, this.showcase);
         framing.span = THREE.MathUtils.lerp(framing.span, fit.span, detail);
@@ -2546,9 +2584,8 @@ class ArchiveScene implements SceneController {
     }
     if (swap) {
       // Scale both together to keep the lens angle fixed during pullback.
-      const progress = Math.min(1, swap.age / .94);
-      const start = progress < .5 ? swap.initial : 0;
-      const scale = 1 + THREE.MathUtils.lerp(start, swap.peak, Math.sin(Math.PI * progress) ** 2);
+      const pullback = THREE.MathUtils.lerp(swap.initial, swap.peak, ease(swap.age / .46));
+      const scale = 1 + pullback * (sealing ? 1 : 1 - ease((swap.age - .38) / .94));
       distance *= scale;
       framing.span *= scale;
     }
@@ -2567,7 +2604,7 @@ class ArchiveScene implements SceneController {
     const frozenDetail = this.paused && this.mode === "detail" && !this.resolveMode;
     const cameraBlend = frozen && !refit && !this.replacingFrame ? 0
       : cinematic || this.snap || frozenDetail || !cameraTransition ? 1
-      : 1 - Math.exp(-dt * (swap ? 14 : 5));
+      : 1 - Math.exp(-dt * (swap ? 7 : 5));
     this.camera.position.lerp(cameraPosition, cameraBlend);
     this.cameraAim.lerp(cameraAim, cameraBlend);
     this.cameraSettled = this.camera.position.distanceToSquared(cameraPosition) < .000004 &&

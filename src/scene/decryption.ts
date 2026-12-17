@@ -4,6 +4,10 @@
 export const DECRYPTION_START = 34.12;
 export const DECRYPTION_END = 39.56;
 const INTERACTIVE_RATE = 1.5;
+// Skip only the flat middle of connected, after labelValue settles at
+// 36.20 and before label starts fading at 37.68.
+const CUT_START = 36.25;
+const CUT_LENGTH = 1.26;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const smooth = (value: number) => {
   const x = clamp(value);
@@ -113,13 +117,15 @@ export class DecryptionController {
   clarity = 0;
   private active = false;
   private rate = INTERACTIVE_RATE;
+  private trim = 0;
   private elapsed: number | null = null;
   frame: DecryptionFrame = decryptionFrame(-1);
 
-  enter(alreadyClear = false, rate = INTERACTIVE_RATE) {
+  enter(alreadyClear = false, rate = INTERACTIVE_RATE, compact = false) {
     if (this.active) return;
     this.active = true;
     this.rate = rate;
+    this.trim = compact ? CUT_LENGTH : 0;
     this.elapsed = null;
     if (alreadyClear) this.finish();
   }
@@ -133,7 +139,7 @@ export class DecryptionController {
     this.clarity = clarity;
   }
   finish() {
-    this.elapsed = (DECRYPTION_END - DECRYPTION_START) / this.rate;
+    this.elapsed = (DECRYPTION_END - DECRYPTION_START - this.trim) / this.rate;
     this.clarity = 1;
     this.frame = decryptionFrame(DECRYPTION_END);
   }
@@ -159,12 +165,11 @@ export class DecryptionController {
     else if (this.elapsed !== null)
       this.elapsed = Math.min(
         this.elapsed + Math.max(0, dt),
-        (DECRYPTION_END - DECRYPTION_START) / this.rate,
+        (DECRYPTION_END - DECRYPTION_START - this.trim) / this.rate,
       );
     if (this.elapsed !== null) {
-      this.frame = decryptionFrame(
-        DECRYPTION_START + this.elapsed * this.rate,
-      );
+      const time = DECRYPTION_START + this.elapsed * this.rate;
+      this.frame = decryptionFrame(time >= CUT_START ? time + this.trim : time);
       // Re-entry during refrosting starts from the displayed material state.
       this.clarity =
         this.frame.clarity > this.clarity
