@@ -19,17 +19,43 @@ function windowLoad(governor, start, load, { active = true, waits = 0, frames = 
 
 test("auto starts at medium and measures once against a fixed 60fps budget", () => {
   assert.equal(CALIBRATION_BUDGET, 1000 / 60 * .85);
-  for (const [ms, level, capture] of [[0, "medium", .75], [7, "high", 1], [12, "medium", .75], [15, "medium", .5]]) {
+  for (const [ms, level, capture] of [[0, "medium", .75], [7, "medium", .75], [12, "medium", .75], [15, "medium", .75]]) {
     const governor = new QualityGovernor();
     assert.equal(governor.state().level, "medium");
     assert.equal(governor.state().capture, .75);
     governor.setRefresh(1000 / 240);
     assert.notEqual(governor.state().budget, CALIBRATION_BUDGET);
-    assert.equal(governor.calibrate(1000, ms), ms === 7 || ms === 15);
+    assert.equal(governor.calibrate(1000, ms), ms === 15);
     assert.equal(governor.state().level, level);
+    assert.equal(governor.state().quality.aoSamples, ms === 15 ? 0 : 16);
     assert.equal(governor.state().capture, capture);
     assert.equal(governor.state().scale, 1);
     assert.equal(governor.calibrate(2000, 100), false);
+  }
+});
+
+test("only a clean high verification can commit a promotion", () => {
+  const threshold = .55 * CALIBRATION_BUDGET, limit = .85 * CALIBRATION_BUDGET;
+  for (const [medium, high, coarse, candidate, promoted] of [
+    [threshold - .01, limit, false, true, true],
+    [threshold, 5, false, false, false],
+    [9, 5, false, false, false],
+    [5, limit + .01, false, true, false],
+    [5, 5, true, false, false],
+    ...[undefined, 0, -1, NaN, Infinity].map(ms => [5, ms, false, true, false]),
+  ]) {
+    const governor = new QualityGovernor("auto", "max", undefined, "auto", "auto", coarse);
+    const baseline = governor.memory();
+    const preview = governor.upgradeCandidate(medium);
+    assert.equal(preview?.level ?? null, candidate ? "high" : null);
+    assert.deepEqual(governor.memory(), baseline);
+    assert.equal(governor.state().level, "medium");
+    assert.equal(governor.calibrate(0, medium, high), promoted);
+    assert.equal(governor.upgradeCandidate(5), null);
+    if (promoted) {
+      assert.equal(governor.memory().level, "high");
+      assert.deepEqual(governor.state().quality, preview.quality);
+    } else assert.deepEqual(governor.memory(), baseline);
   }
 });
 
@@ -39,7 +65,8 @@ test("consecutive overload via p75 or p95 lowers one control, followed by cooldo
     assert.equal(windowLoad(governor, 0, load), false);
     assert.equal(governor.state().overloadWindows, 1);
     assert.equal(windowLoad(governor, 1000, load), true);
-    assert.equal(governor.state().capture, .5);
+    assert.equal(governor.state().capture, .75);
+    assert.equal(governor.state().quality.aoSamples, 0);
     assert.equal(governor.state().decision, "down");
     assert.equal(governor.state().cooldownUntil, 4000);
     assert.equal(windowLoad(governor, 2000, load), false);
@@ -47,7 +74,7 @@ test("consecutive overload via p75 or p95 lowers one control, followed by cooldo
     assert.equal(governor.state().overloadWindows, 0);
     assert.equal(windowLoad(governor, 4000, load), false);
     assert.equal(windowLoad(governor, 5000, load), true);
-    assert.equal(governor.state().quality.aoSamples, 0);
+    assert.equal(governor.state().capture, .5);
     assert.equal(governor.state().scale, 1);
   }
 });
@@ -70,10 +97,11 @@ test("coarse fences need missed refreshes or corroborating GPU waits to indicate
 
 test("quality falls in single steps, with no half-size AO while bokeh is active", () => {
   const governor = new QualityGovernor();
-  governor.calibrate(0, 6);
+  governor.calibrate(0, 6, 10);
+  const ladder = [governor.memory()];
   const changes = [
-    ["capture", .75], ["capture", .5], ["depthOfField", 0], ["aoSamples", 16], ["aoSamples", 0],
-    ["shadows", 1024], ["shadows", 0], ["msaa", 2], ["msaa", 0],
+    ["depthOfField", 0], ["aoSamples", 16], ["capture", .75], ["shadows", 1024],
+    ["aoSamples", 0], ["capture", .5], ["shadows", 0], ["msaa", 2], ["msaa", 0],
     ...[.92, .84, .76, .68, .60].map(scale => ["scale", scale]), ["low", true],
   ];
   const read = ({ level, capture, scale, quality: { depthOfField, aoSamples, shadows, msaa } }) =>
@@ -91,10 +119,19 @@ test("quality falls in single steps, with no half-size AO while bokeh is active"
     const parsed = parseRememberedQuality(JSON.stringify(governor.memory()));
     assert.ok(parsed);
     assert.deepEqual(new QualityGovernor("auto", "max", parsed).state().quality, state.quality);
+    ladder.push(governor.memory());
     time += 4000;
   }
   for (let i = 0; i < 5; i++) assert.equal(windowLoad(governor, time + 1000 * i, 100), false);
   assert.equal(governor.state().scale, .6);
+  time += 5000;
+  for (const expected of ladder.reverse().slice(1)) {
+    for (let i = 0; i < 13; i++, time += 1000)
+      assert.equal(windowLoad(governor, time, 5), i === 9);
+    assert.deepEqual(governor.memory(), expected);
+    const { version, ...profile } = expected;
+    assert.deepEqual(parseRememberedQuality(JSON.stringify(governor.memory())), profile);
+  }
 });
 
 test("stale, interrupted, sparse and neutral windows break overload streaks", () => {
@@ -195,15 +232,15 @@ test("manual overrides stay isolated, and returning to auto starts a fresh load 
   }
 });
 
-test("memory schema v5 separates renderer, pixel bucket and DPR, rejecting invalid controls", () => {
-  assert.equal(QUALITY_MEMORY_VERSION, 5);
+test("memory schema v6 separates renderer, pixel bucket and DPR, rejecting invalid controls", () => {
+  assert.equal(QUALITY_MEMORY_VERSION, 6);
   const key = qualityMemoryKey("GPU", 1920 * 1080, 1);
   assert.equal(key, qualityMemoryKey("GPU", 1920 * 1079, 1));
   assert.notEqual(key, qualityMemoryKey("GPU", 3840 * 2160, 1));
   assert.notEqual(key, qualityMemoryKey("GPU", 1920 * 1080, 2));
   assert.notEqual(key, qualityMemoryKey("other", 1920 * 1080, 1));
   const saved = new QualityGovernor().memory();
-  for (const patch of [{ version: 4 }, { version: 6 }, { level: "ultra" }, { scale: "1" }, { scale: .59 },
+  for (const patch of [{ version: 5 }, { version: 7 }, { level: "ultra" }, { scale: "1" }, { scale: .59 },
     { scale: 1.01 }, { capture: .375 }, { effects: null }, { effects: { ...saved.effects, msaa: 8 } },
     { effects: { ...saved.effects, depthOfField: 100 } }])
     assert.equal(parseRememberedQuality(JSON.stringify({ ...saved, ...patch })), null);

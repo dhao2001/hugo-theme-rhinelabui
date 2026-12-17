@@ -24,7 +24,7 @@ import { CardAppearance } from "./appearance";
 import { configureInternalOptics } from "./internal-optics";
 import { PerfProbe, perfEnabled } from "./perf-probe";
 import { GPUFrameTiming } from "./gpu-frame-timing";
-import { QualityGovernor, RefreshClock, CALIBRATION_BUDGET, qualityMemoryKey, parseRememberedQuality, percentile, type QualityResult, type CaptureScale } from "./quality-governor";
+import { QualityGovernor, RefreshClock, CALIBRATION_BUDGET, qualityMemoryKey, parseRememberedQuality, percentile, type GovernorState, type QualityResult, type CaptureScale } from "./quality-governor";
 import { InspectionOverlay } from "./inspection-overlay";
 import { DecryptionController } from "./decryption";
 import {
@@ -60,14 +60,22 @@ const firstFrame = 673, hudFrame = 762, previewFrame = 792, filmFPS = 25;
 function poseCard(card: THREE.Group, pitch: number, yaw: number) {
   card.rotation.set(pitch, yaw, 0);
 }
-const calibrationShots = [730, 750, 784] as const;
+const calibrationShots = ["seek", "detail"] as const;
 
 /** Resume in a fresh task after a paint; hidden tabs must not wait for a suspended RAF. */
 function yieldPreparation() {
   // The supported ES2022 library has no Promise.withResolvers().
   return new Promise<void>(resolve => {
     if (document.hidden) setTimeout(resolve, 0);
-    else requestAnimationFrame(() => setTimeout(resolve, 0));
+    else {
+      const resume = () => {
+        cancelAnimationFrame(frame);
+        document.removeEventListener("visibilitychange", resume);
+        setTimeout(resolve, 0);
+      };
+      const frame = requestAnimationFrame(resume);
+      document.addEventListener("visibilitychange", resume);
+    }
   });
 }
 
@@ -107,7 +115,7 @@ class ArchiveScene implements SceneController {
   private aoVariants = new Map<number, SharedDepthAO>();
   private compileMaterials: THREE.Material[] = [];
   private warmFrame: Promise<void> | null = null;
-  private targetWarm: Promise<void> | null = null;
+  private targetWarm: Promise<number | undefined> | null = null;
   private preparing = true;
   private measuring = false;
   private liveSamples = 0;
@@ -428,26 +436,24 @@ class ArchiveScene implements SceneController {
       if (this.qualityPreference === "auto" && !this.rememberedQuality && !this.prepareReleased) {
         const baseline = this.governor.memory();
         const baselineMs = await this.measureCapture();
-        const changed = !this.prepareReleased && !document.hidden && !this.pendingQuality &&
-          this.governor.calibrate(performance.now(), baselineMs);
-        const measured = this.governor.state();
-        this.perf?.mark("prepare measured", { level: measured.level, scale: measured.scale, capture: measured.capture,
-          baselineMs, budget: CALIBRATION_BUDGET, shots: calibrationShots });
-        if (changed) {
-          await this.compileTier(measured.level, measured.quality);
-          if (!this.prepareReleased) await this.options.preparation?.("settle");
-          // The reveal deadline can release the baseline during optional compilation.
-          if (this.prepareReleased || this.pendingQuality) this.governor.lockQuality(baseline);
+        const candidate = this.governor.upgradeCandidate(baselineMs);
+        let highMs: number | undefined;
+        if (this.calibrationInterrupted()) this.governor.lockQuality(baseline);
+        else if (candidate || this.governor.calibrate(performance.now(), baselineMs)) {
+          const target = candidate ?? this.governor.state();
+          await this.compileTier(target.level, target.quality);
+          if (!this.calibrationInterrupted()) await this.options.preparation?.("settle");
+          if (this.calibrationInterrupted()) this.governor.lockQuality(baseline);
           else {
-            this.qualityScale = measured.scale;
-            this.captureScale = measured.capture;
-            this.activeLevel = measured.level;
-            this.applyQuality(measured.level, measured.quality);
-            this.targetWarm = this.warmTier();
-            await this.targetWarm;
+            // The reveal gate must also wait for verification and any restoration.
+            this.targetWarm = this.prepareTarget(target, baseline, baselineMs);
+            highMs = await this.targetWarm;
             this.targetWarm = null;
           }
         }
+        const measured = this.governor.state();
+        this.perf?.mark("prepare measured", { level: measured.level, scale: measured.scale, capture: measured.capture,
+          baselineMs, highMs, budget: CALIBRATION_BUDGET, shots: calibrationShots });
       } else if (this.qualityPreference === "auto") this.perf?.mark("prepare measured", {
         skipped: this.rememberedQuality ? "remembered locked quality" : "reveal deadline; using compiled warm baseline" });
       this.measuring = false;
@@ -464,29 +470,50 @@ class ArchiveScene implements SceneController {
       this.dispose();
     }
   }
+  private calibrationInterrupted() {
+    return this.prepareReleased || document.hidden || !!this.pendingQuality || performance.now() >= this.gateDeadline;
+  }
+  private applyPreparedQuality(state: GovernorState) {
+    this.qualityScale = state.scale;
+    this.captureScale = state.capture;
+    this.activeLevel = state.level;
+    this.applyQuality(state.level, state.quality);
+  }
+  private async prepareTarget(target: GovernorState, baseline: QualityResult, baselineMs: number) {
+    const previous = this.governor.state();
+    this.applyPreparedQuality(target);
+    await this.warmTier();
+    if (target.level !== "high") return;
+    const highMs = this.calibrationInterrupted() ? 0 : await this.measureCapture();
+    if (this.calibrationInterrupted() || !this.governor.calibrate(performance.now(), baselineMs, highMs)) {
+      this.governor.lockQuality(baseline);
+      this.applyPreparedQuality(previous);
+    }
+    return highMs;
+  }
   private async measureCapture() {
     this.measuring = true;
     const samples: number[] = [];
     try {
-      // Each measured shot is the same state as the authored intro, not a static seek approximation.
+      // Live archive and inspection both use SSAO. Force shadow updates as during interaction.
       for (const shot of calibrationShots) {
-        if (this.prepareReleased) break;
-        for (let frame = 0; frame < 3 && !this.prepareReleased; frame++) {
+        for (let frame = 0; frame < 3; frame++) {
+          if (this.calibrationInterrupted()) return 0;
           await yieldPreparation();
-          if (this.prepareReleased) break;
+          if (this.calibrationInterrupted()) return 0;
           const programs = this.renderer.info.programs?.length ?? 0;
           this.lastGPUFrameTime = null;
-          this.warmFrame = this.hiddenFrame(shot, false);
+          this.warmFrame = this.hiddenFrame(shot);
           await this.warmFrame;
           this.warmFrame = null;
           const ms = this.lastGPUFrameTime;
           // Discard each shot's first frame, including target allocation and newly visible geometry.
-          if (frame > 0 && ms !== null && (this.renderer.info.programs?.length ?? 0) === programs)
+          if (frame > 0 && ms !== null && ms > 0 && Number.isFinite(ms) && (this.renderer.info.programs?.length ?? 0) === programs)
             samples.push(ms);
         }
       }
     } finally { this.measuring = false; }
-    return percentile(samples, .75);
+    return samples.length === calibrationShots.length * 2 ? percentile(samples, .75) : 0;
   }
   private async drainGPU() {
     do {
@@ -495,8 +522,8 @@ class ArchiveScene implements SceneController {
       this.gpu.poll(); this.perf?.poll();
     } while (!this.gpu.idle || this.gpu.hasPendingQueries || this.perf?.hasPendingQueries);
   }
-  private async hiddenFrame(view: "entry" | "seek" | "lift" | "detail" | number, dark?: boolean) {
-    const phase = typeof view === "number" ? "prepare measure" : "prepare warm";
+  private async hiddenFrame(view: "entry" | "seek" | "lift" | "detail" | "rack", dark?: boolean) {
+    const phase = this.measuring ? "prepare measure" : "prepare warm";
     const markDetail = { level: this.activeLevel, view, dark: dark ?? this.options.dark };
     performance.mark(`rl:${phase} draw start`, { detail: markDetail });
     const time = performance.now() / 1000;
@@ -505,12 +532,20 @@ class ArchiveScene implements SceneController {
     this.snap = true;
     this.renderState.invalidate();
     if (dark !== undefined) this.theme.set(dark, time, this.selectedCell, true);
-    if (view === "detail") { this.targetDetail = 1; this.mode = "detail"; }
+    const live = view === "seek" || view === "detail";
+    const rotation = this.targetRotation;
+    if (live) {
+      this.mode = view === "detail" ? "detail" : "archive";
+      this.targetDetail = Number(view === "detail");
+      this.targetRotation = this.targetDetail ? detailRotation : 0;
+      if (this.measuring) this.shadowState.invalidate();
+    }
     this.perf?.beginTick(true);
-    this.update(time, view === "detail" ? undefined :
-      { frame: typeof view === "number" ? view : view === "entry" ? 695 : view === "lift" ? 778 : 730 });
+    this.update(time, live ? undefined :
+      { frame: view === "entry" ? 695 : view === "lift" ? 778 : 730 });
     this.perf?.endTick();
     this.snap = false;
+    this.targetRotation = rotation;
     this.targetDetail = detail;
     this.mode = mode;
     performance.mark(`rl:${phase} draw end`, { detail: markDetail });
@@ -521,7 +556,7 @@ class ArchiveScene implements SceneController {
   private async warmTier() {
     const start = performance.now();
     try {
-      for (const [view, dark] of [["entry", true], ["seek", false], ["lift", !this.options.dark], ["detail", this.options.dark]] as const) {
+      for (const [view, dark] of [["entry", true], ["rack", false], ["lift", !this.options.dark], ["detail", this.options.dark]] as const) {
         await yieldPreparation();
         this.warmFrame = this.hiddenFrame(view, dark);
         await this.warmFrame;
@@ -880,7 +915,8 @@ class ArchiveScene implements SceneController {
       const saved = parseRememberedQuality(localStorage.getItem(this.qualityStorageKey));
       if (saved) { start = saved; this.rememberedQuality = true; }
     } catch { /* GPU memory is optional when storage is unavailable. */ }
-    this.governor = new QualityGovernor(options.quality, options.fps, start, options.transmission, options.antialias);
+    this.governor = new QualityGovernor(options.quality, options.fps, start, options.transmission, options.antialias,
+      !context.getExtension("EXT_disjoint_timer_query_webgl2"));
     const probe = perfEnabled();
     this.gpu = new GPUFrameTiming(context, this.measureGPUFrame, probe);
     performance.mark("rl:setup quality end");
@@ -917,6 +953,7 @@ class ArchiveScene implements SceneController {
       if (this.paused) this.drawFrame(performance.now() / 1000);
     }, { signal: this.inputEvents.signal });
     document.addEventListener("visibilitychange", () => {
+      if (document.hidden && this.baselinePrepared && this.preparing) this.prepareReleased = true;
       this.renderState.invalidate();
       this.governor.setSamplingEligible(false);
       this.refresh.reset();
@@ -1435,10 +1472,7 @@ class ArchiveScene implements SceneController {
   private applyGovernorQuality(redraw = true) {
     const state = this.governor.state();
     if (!this.initialized) {
-      this.activeLevel = state.level;
-      this.qualityScale = state.scale;
-      this.captureScale = state.capture;
-      this.applyQuality(state.level, state.quality);
+      this.applyPreparedQuality(state);
       return;
     }
     this.governor.setSamplingEligible(false);

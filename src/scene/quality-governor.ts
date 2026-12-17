@@ -9,7 +9,7 @@ export type Transmission = "auto" | "full" | "half";
 type Effects = Pick<RenderQuality, "depthOfField" | "aoSamples" | "shadows" | "msaa">;
 export interface QualityResult { level: Tier; scale: number; capture: CaptureScale; effects?: Effects }
 type Profile = Required<QualityResult>;
-export const QUALITY_MEMORY_VERSION = 5;
+export const QUALITY_MEMORY_VERSION = 6;
 export const IDLE_TARGET_FPS = 30;
 export const CALIBRATION_BUDGET = 1000 / 60 * .85;
 const WINDOW_MS = 1000, MIN_SAMPLES = 8;
@@ -112,10 +112,13 @@ function step(current: Profile, up: boolean, captureAuto: boolean, aaAuto: boole
     ({ ...current, level: next, effects: { ...effects, ...patch } });
   const index = scales.indexOf(scale);
   if (!up) {
-    if (captureAuto && capture > .5) return { ...current, capture: capture === 1 ? .75 : .5 };
     if (depthOfField) return change({ depthOfField: 0 });
-    if (aoSamples) return change({ aoSamples: aoSamples === 32 ? 16 : 0 }, "medium");
-    if (shadows) return change({ shadows: shadows === 2048 ? 1024 : 0 });
+    if (aoSamples === 32) return change({ aoSamples: 16 }, "medium");
+    if (captureAuto && capture > .75) return { ...current, capture: .75 };
+    if (shadows === 2048) return change({ shadows: 1024 });
+    if (aoSamples) return change({ aoSamples: 0 });
+    if (captureAuto && capture > .5) return { ...current, capture: .5 };
+    if (shadows) return change({ shadows: 0 });
     if (aaAuto && msaa) return change({ msaa: msaa === 4 ? 2 : 0 });
     if (index < scales.length - 1) return { ...current, scale: scales[index + 1] };
     if (aaAuto && level !== "low") return { ...current, level: "low" };
@@ -123,10 +126,13 @@ function step(current: Profile, up: boolean, captureAuto: boolean, aaAuto: boole
     if (level === "low") return { ...current, level: "medium" };
     if (index > 0) return { ...current, scale: scales[index - 1] };
     if (aaAuto && msaa < 4) return change({ msaa: msaa === 0 ? 2 : 4 });
-    if (shadows < 2048) return change({ shadows: shadows ? 2048 : 1024 });
-    if (aoSamples < 32) return change({ aoSamples: aoSamples ? 32 : 16 }, aoSamples ? "high" : "medium");
+    if (!shadows) return change({ shadows: 1024 });
+    if (captureAuto && capture < .75) return { ...current, capture: .75 };
+    if (!aoSamples) return change({ aoSamples: 16 });
+    if (shadows < 2048) return change({ shadows: 2048 });
+    if (captureAuto && capture < 1) return { ...current, capture: 1 };
+    if (aoSamples < 32) return change({ aoSamples: 32 }, "high");
     if (!depthOfField) return change({ depthOfField: 100 });
-    if (captureAuto && capture < 1) return { ...current, capture: capture === .5 ? .75 : 1 };
   }
   return null;
 }
@@ -246,11 +252,11 @@ export class QualityGovernor {
     }
     return true;
   }
-  state(): GovernorState {
+  state() { return this.stateFor(this.manual ?? this.current); }
+  private stateFor(p: Profile): GovernorState {
     const targetK = Math.max(cadenceDivisor(this.refresh, this.cap),
       this.idle ? idleCadenceDivisor(this.refresh) : 1);
     const k = Math.max(targetK, cadenceDivisor(this.refresh, this.cap, this.p75));
-    const p = this.manual ?? this.current;
     const capture = this.transmission === "auto" ? p.capture : this.transmission === "half" ? .5 : 1;
     const level = !this.manual && p.level === "low" && this.antialias !== "auto" ? "medium" : p.level;
     const quality = { ...qualityPresets[level], ...p.effects, transmission: capture,
@@ -329,13 +335,19 @@ export class QualityGovernor {
     return true;
   }
 
-  /** Only one optional target can be warmed before the reveal deadline. */
-  calibrate(now: number, measured: number) {
+  /** Preview the verification tier without changing active or remembered quality. */
+  upgradeCandidate(mediumMs: number) {
+    return !this.manual && !this.calibrationDone && !this.coarseTiming && this.current.level === "medium" &&
+      mediumMs > 0 && mediumMs < .55 * CALIBRATION_BUDGET ? this.stateFor(profile("high")) : null;
+  }
+
+  /** Commit once. A missing or incomplete high burst cannot promote the baseline. */
+  calibrate(now: number, measured: number, highMs = 0) {
     if (this.manual || this.calibrationDone) return false;
+    const up = !!this.upgradeCandidate(measured) && highMs > 0 && highMs <= .85 * CALIBRATION_BUDGET;
     this.calibrationDone = true;
     if (!Number.isFinite(measured) || measured <= 0) return false;
     // Hidden fences are polled every 4 ms and cannot demonstrate headroom.
-    const up = !this.coarseTiming && measured < .65 * CALIBRATION_BUDGET;
     if (!up && measured <= CALIBRATION_BUDGET + (this.coarseTiming ? 4 : 0)) return false;
     const next = up ? profile("high") : step(this.current, false, this.transmission === "auto", this.antialias === "auto");
     if (!next) return false;
@@ -343,7 +355,7 @@ export class QualityGovernor {
     this.clearWindows();
     if (!up) this.cooldownUntil = now + 2000;
     this.decision = up ? "calibrate up" : "calibrate down";
-    this.reason = "hidden medium GPU burst";
+    this.reason = up ? "verified high GPU burst" : "hidden medium GPU burst";
     return true;
   }
 }
