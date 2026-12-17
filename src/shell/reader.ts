@@ -122,13 +122,6 @@ export function prepareToc(root: Element) {
   strip.classList.add("rl-toc-strip");
   [...strip.children].forEach((item, i) => {
     const link = item.querySelector("a")!;
-    if (!link.querySelector(".rl-toc-number")) {
-      const index = document.createElement("span");
-      index.className = "rl-toc-number";
-      index.ariaHidden = "true";
-      index.textContent = String(i + 1).padStart(2, "0");
-      link.prepend(index, " ");
-    }
     const panel = item.querySelector<HTMLElement>(":scope > :is(ul,ol)");
     if (!panel) return;
     panel.id = "rl-toc-panel-" + i;
@@ -159,7 +152,11 @@ function bindToc(reader: HTMLElement, signal: AbortSignal) {
   };
   const align = () => {
     edges();
-    indicator.style.transform = `translateX(${active.offsetLeft}px) scaleX(${active.offsetWidth})`;
+    const stripRect = strip.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    const left = activeRect.left - stripRect.left + strip.scrollLeft;
+    indicator.style.width = `${activeRect.width}px`;
+    indicator.style.transform = `translateX(${left}px)`;
   };
   const reveal = (link: Element) => {
     const bounds = strip.getBoundingClientRect();
@@ -169,8 +166,22 @@ function bindToc(reader: HTMLElement, signal: AbortSignal) {
   };
   const observer = new ResizeObserver(align);
   for (const element of [strip, ...roots]) observer.observe(element);
-  signal.addEventListener("abort", () => { observer.disconnect(); indicator.remove(); }, { once: true });
+  const mutations = new MutationObserver(records => {
+    if (records.some(record => record.target !== indicator)) align();
+  });
+  mutations.observe(strip, { subtree: true, childList: true, characterData: true });
+  document.fonts?.ready.then(() => { if (!signal.aborted) align(); });
   align();
+  // Paint the measured underline once before allowing animated tab changes.
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => indicator.setAttribute("data-ready", ""));
+  });
+  signal.addEventListener("abort", () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    mutations.disconnect();
+    indicator.remove();
+  }, { once: true });
   strip.addEventListener("scroll", edges, { signal });
   strip.addEventListener("wheel", event => {
     if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey ||

@@ -31,6 +31,17 @@ Body`);
   await page.goto(url + "#heading");
   const share = page.locator('[data-rl-action="share"]');
   const save = page.locator('[data-rl-action="save"]');
+  const gaps = await page.locator('[data-rl-action="top"]').evaluate(top => {
+    const range = document.createRange();
+    range.selectNodeContents(top.firstChild);
+    const label = range.getBoundingClientRect();
+    return {
+      arrow: top.querySelector("svg").getBoundingClientRect().left - label.right,
+      save: label.left - document.querySelector('[data-rl-action="save"]').getBoundingClientRect().right,
+    };
+  });
+  assert.ok(gaps.arrow >= 0 && gaps.arrow <= 20, `TOP arrow gap: ${gaps.arrow}px`);
+  assert.ok(gaps.save > 20, `SAVE ARCHIVE to TOP gap: ${gaps.save}px`);
   assert.equal(await page.locator(".rl-reader-eyebrow").innerText(), "FILE X-002\nCLEARANCE // LEVEL 2");
   assert.deepEqual(await page.locator(".rl-meta dt").evaluateAll(nodes => nodes.map(n => n.innerText.split(" ")[0])), ["PROJECT","UPDATED","CREATED","READING","TAGS"]);
   assert.match(await page.locator(".rl-meta").innerText(), /字/);

@@ -1,5 +1,5 @@
 {{- $enable := ne site.Params.rhine.toc.enable false -}}
-{{- $numbered := eq site.Params.rhine.toc.numbered true -}}
+{{- $numbered := ne site.Params.rhine.toc.numbered false -}}
 {{- $numberHeadings := eq site.Params.rhine.toc.numberHeadings true -}}
 {{- if isset .Params "toc" }}{{ $enable = ne .Params.toc false }}{{ end -}}
 {{- if isset .Params "tocnumbered" }}{{ $numbered = eq .Params.tocNumbered true }}{{ end -}}

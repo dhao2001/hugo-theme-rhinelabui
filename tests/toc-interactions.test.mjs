@@ -17,6 +17,47 @@ async function fixture(t, js = true) {
   return result;
 }
 
+test("tab colors follow hover and selection and the indicator fits the active tab", async t => {
+  const { page, base } = await fixture(t);
+  await page.goto(base + "posts/tabs/");
+  const strip = page.locator(".rl-toc-strip");
+  const tabs = strip.locator("a");
+  const checkWidth = async hash => {
+    const { active, width, indicator } = await strip.evaluate(el => {
+      const tab = el.querySelector("a[data-active]");
+      return { active: tab.hash, width: tab.getBoundingClientRect().width,
+        indicator: el.querySelector(".rl-toc-indicator").getBoundingClientRect().width };
+    });
+    assert.equal(active, hash);
+    assert.ok(Math.abs(width - indicator) <= 1, `${hash}: tab ${width}px, indicator ${indicator}px`);
+    return width;
+  };
+  await checkWidth("#first");
+  const [muted, ink, accent] = await strip.evaluate(el => {
+    const probe = document.createElement("span");
+    el.parentElement.append(probe);
+    const colors = ["muted", "ink", "accent"].map(name => {
+      probe.style.color = `var(--rl-${name})`;
+      return getComputedStyle(probe).color;
+    });
+    probe.remove();
+    return colors;
+  });
+  const color = index => tabs.nth(index).evaluate(el => getComputedStyle(el).color);
+  assert.equal(await color(0), accent);
+  assert.equal(await color(1), muted);
+  await tabs.nth(1).hover();
+  assert.equal(await color(1), ink);
+  await tabs.nth(1).click();
+  await page.mouse.move(10, 10);
+  await checkWidth("#second");
+  assert.equal(await color(0), muted);
+  assert.equal(await color(1), accent);
+  assert.equal(await strip.locator(".rl-toc-indicator").evaluate(el => getComputedStyle(el).backgroundColor), accent);
+  await strip.locator('a[href="#long"]').click();
+  assert.ok(await checkWidth("#long") > 300);
+});
+
 test("parent opens without moving or navigating, open parent and descendants jump", async t => {
   const { page, base } = await fixture(t);
   await page.goto(base + "posts/tabs/");

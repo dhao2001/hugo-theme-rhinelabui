@@ -39,7 +39,7 @@
   .rl-reader-head h1 { font-size: 27px; margin-top: 17px; }
   .rl-reader-eyebrow { font-size: 9px; gap: 8px; }
   .rl-meta { gap: 10px 12px; }
-  .rl-reader-actions { gap: 10px; }
+  .rl-reader-actions { gap: 20px; }
   .rl-list-head { margin-bottom: 26px; padding-bottom: 20px; }
   .rl-group-head { align-items: flex-start; }
   .rl-group-head > a { font-size: 16px; }

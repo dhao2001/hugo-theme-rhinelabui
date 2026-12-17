@@ -45,16 +45,26 @@ async function numbering(page) {
   }));
 }
 
-test("TOC defaults preserve unnumbered content, IDs and heading anchors", async () => {
+test("TOC numbers default on while prose headings, IDs and anchors stay unchanged", async () => {
   const { context, page } = await open("baseline");
   try {
-    assert.deepEqual(await numbering(page), { toc: ids.map(id => ({ id, number: "" })), headings: [] });
+    assert.deepEqual(await numbering(page), { toc: ids.map((id, i) => ({ id, number: numbers[i] })), headings: [] });
     const baseline = await page.locator(".rl-prose").innerHTML();
     const off = await readFile(join(sites["numbered-ul"].destination, "posts/toc-fixtures/force-off/index.html"), "utf8");
     assert.equal(off.match(/<div class="rl-prose">([\s\S]*?)<\/div>/)[1], baseline);
     assert.equal(await page.locator("#skip-detail").getAttribute("class"), "toc-fixture");
     assert.equal(await page.locator("#skip-detail .rl-anchor").getAttribute("href"), "#skip-detail");
     assert.match(await page.locator("#skip-detail .rl-anchor").getAttribute("aria-label"), /Skipped detail$/);
+  } finally { await context.close(); }
+});
+
+test("tocNumbered false removes numbers from both tabs and nested links", async () => {
+  const { context, page } = await open("baseline", "force-off", true);
+  try {
+    await page.locator(".rl-toc-strip").waitFor();
+    assert.equal(await page.locator(".rl-toc-strip a").count(), 2);
+    assert.equal(await page.locator(".rl-toc-panel a").count(), 4);
+    assert.equal(await page.locator(".rl-toc-number").count(), 0);
   } finally { await context.close(); }
 });
 
