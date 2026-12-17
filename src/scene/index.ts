@@ -1079,8 +1079,6 @@ class ArchiveScene implements SceneController {
         mat.transmission = 0.9;
         mat.thickness = 0.12;
         mat.roughness = FROSTED_ROUGHNESS;
-        mat.clearcoat = 0.12;
-        mat.clearcoatRoughness = 0.17;
         mat.ior = 1.46;
         mat.attenuationColor = new THREE.Color("#eee6df");
         mat.attenuationDistance = 2;
@@ -1093,12 +1091,12 @@ class ArchiveScene implements SceneController {
       if (name === "Printed_Label") mat.color.set("#eae5dc");
       if (name === "Ivory_Edges") {
         mat.color.set("#f0e7df");
-        mat.roughness = 0.24;
-        mat.transmission = 0.47;
+        mat.roughness = 0.31;
+        mat.transmission = 0.65;
         mat.thickness = 0.04;
       }
       if (name === "Optical_Diffuser") {
-        mat.color.set("#eee8de");
+        mat.color.set("#e2dad4");
         mat.transmission = 0;
         mat.roughness = 0.7;
       }

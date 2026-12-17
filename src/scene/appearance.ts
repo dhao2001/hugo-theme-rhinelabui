@@ -134,7 +134,7 @@ export class CardAppearance {
       );
       mat.transmission = THREE.MathUtils.lerp(
         Math.max(0.000001, baseline("transmission")),
-        0.995,
+        0.985,
         clarity,
       );
       mat.attenuationDistance = THREE.MathUtils.lerp(

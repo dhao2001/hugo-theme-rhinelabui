@@ -2,7 +2,7 @@
 import * as THREE from "three";
 
 const surfaces: Record<string, string> = {
-  Frosted_Polymer: "#62737c", Ivory_Edges: "#526570", Optical_Diffuser: "#142127",
+  Frosted_Polymer: "#626b70", Ivory_Edges: "#687277", Optical_Diffuser: "#192226",
   Internal_Ceramic: "#53666d", Optical_Film: "#7c9096", Optical_Film_Edge: "#415158",
   Champagne_Index: "#d0af78", Amber_Optical_Inlay: "#dc9452",
   Case_Engraving: "#45575f", Case_Engraving_Highlight: "#c9d6d5",
@@ -65,9 +65,9 @@ export function themeMaterial(material: THREE.Material, name: string, instanced 
     const printed = name === "Printed_Canvas";
     const anchor = printed ? "#include <opaque_fragment>" : "#include <roughnessmap_fragment>";
     const dark = printed
-      ? "mix(vec3(0.87, 0.89, 0.82), vec3(0.021, 0.036, 0.044), saturate(dot(diffuseColor.rgb, vec3(.2126,.7152,.0722)) / 0.80))"
+      ? "mix(vec3(0.78, 0.78, 0.71), vec3(0.023, 0.032, 0.037), smoothstep(0.12, 0.65, dot(diffuseColor.rgb, vec3(.2126,.7152,.0722))))"
       : name === "Frosted_Polymer" && !instanced
-        ? "mix(rhineDarkSurface, vec3(0.98, 0.995, 1.0), archiveReveal)"
+        ? "mix(rhineDarkSurface, vec3(0.92, 0.96, 0.97), archiveReveal)"
         : name === "Index_Inlay" ? "mix(rhineDarkSurface, vec3(0.030, 0.042, 0.048), rhineSubduedIndex)" : "rhineDarkSurface";
     if (!film && (name === "Frosted_Polymer" || name === "Ivory_Edges")) {
       panelShader(shader, mix, instanced ? "0.0" : "archiveQuality", name === "Frosted_Polymer" && !instanced);
@@ -95,7 +95,7 @@ export function themeEnvironment(scene: THREE.Scene, renderer: THREE.WebGLRender
   }
   (scene.background as THREE.Color).copy(baseline.background).lerp(background, amount);
   if (baseline.floor) baseline.floor.material.color.copy(baseline.floor.color).lerp(floorColor, amount);
-  scene.environmentIntensity = THREE.MathUtils.lerp(baseline.intensity, .56, amount);
-  renderer.toneMappingExposure = THREE.MathUtils.lerp(baseline.exposure, 1.02, amount);
-  for (const { light, intensity } of baseline.lights) light.intensity = intensity * (1 - (light instanceof THREE.HemisphereLight ? .38 : .14) * amount);
+  scene.environmentIntensity = THREE.MathUtils.lerp(baseline.intensity, .32, amount);
+  renderer.toneMappingExposure = THREE.MathUtils.lerp(baseline.exposure, .98, amount);
+  for (const { light, intensity } of baseline.lights) light.intensity = intensity * (1 - .35 * amount);
 }
