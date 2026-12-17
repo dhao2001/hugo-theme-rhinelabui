@@ -11,7 +11,7 @@
 <div class="rl-post">
   <div class="rl-stage">
     <div class="rl-stage-slot" aria-hidden="true"></div>
-    <div class="rl-caption">
+    <div class="rl-caption" data-rl-share-host>
       <span class="rl-caption-id"><span>FILE </span>{{ $record.id }}</span>
       <span class="rl-caption-db">INTERNAL DATABASE</span>
       <button type="button" data-rl-action="share" data-url="{{ .RelPermalink }}"><span data-share-label>SHARE{{ with i18n "shareArticle" }} / {{ . }}{{ end }} ↗</span></button>

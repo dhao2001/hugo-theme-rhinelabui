@@ -19,7 +19,8 @@ test("cold stacked reading stays usable before loading and fades without waking 
   });
   await page.goto(base + "posts/fade/", { waitUntil: "domcontentloaded" });
   await page.locator("html.js.rl-scene-pending .rl-prose").waitFor();
-  assert.ok(await page.locator(".rl-caption button").isVisible());
+  assert.equal(await page.locator(".rl-caption").isVisible(), false);
+  assert.ok(await page.locator(".rl-actions-share button").isVisible());
   const distance = await page.evaluate(() => document.querySelector(".rl-reader").getBoundingClientRect().top -
     parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop));
   release();

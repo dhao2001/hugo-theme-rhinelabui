@@ -56,7 +56,7 @@ html[data-rl-motion="reduced"] .rl-poster { transition: none !important; }
 [data-rl-kind="home"] #rl-swap { pointer-events: none; }
 .rl-eyebrow { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--rl-accent); }
 .rl-terminal-link { display: inline-block; padding: 12px 0; border-bottom: 1px solid var(--rl-accent); font-size: 12px; letter-spacing: .12em; }
-.no-js .rl-tools,.no-js [data-rl-action="save"],.no-js [data-rl-action="share"] { display: none; }
+.no-js .rl-tools,.no-js [data-rl-action="save"],.no-js .rl-actions-share,.no-js [data-rl-action="share"] { display: none; }
 
 /* Keep glyph edges visible as ink and paper cross. Derive the halo from
    the current paper channel so it also fades smoothly on reversal. */

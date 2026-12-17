@@ -130,3 +130,34 @@ test("phone fallback remains scrollable and its last record clears the footer wi
     await assertListEnd(page, false);
   } finally { await context.close(); }
 });
+
+for (const [width, height] of [[390, 844], [320, 568]]) {
+  test(`${width}×${height}: full-width SAVE above TOP and SHARE, with room for manual copy`, async () => {
+    const { context, page, errors } = await open(width, height);
+    try {
+      await page.goto(await page.locator(".rl-fallback a.rl-record").first().evaluate(link => link.href));
+      assert.equal(await page.locator(".rl-caption").isVisible(), false);
+      const actions = page.locator(".rl-reader-actions");
+      await actions.evaluate(bar => {
+        bar.scrollIntoView({ block: "center", behavior: "instant" });
+        Object.defineProperty(navigator, "clipboard", { value: undefined });
+        document.execCommand = () => false;
+      });
+      const share = actions.locator('[data-rl-action="share"]');
+      await share.click();
+      const bar = await actions.boundingBox();
+      const save = await actions.locator('[data-rl-action="save"]').boundingBox();
+      const top = await actions.locator('[data-rl-action="top"]').boundingBox();
+      const button = await share.boundingBox();
+      const manual = await actions.locator(".rl-share-manual").boundingBox();
+      assert.equal(save.width, bar.width);
+      assert.ok(save.y + save.height < top.y && top.y === button.y);
+      assert.ok(top.height >= 44 && button.height >= 44 && top.x + top.width < button.x);
+      assert.equal(top.x, bar.x);
+      assert.equal(button.x + button.width, bar.x + bar.width);
+      assert.ok(manual.x >= 0 && manual.x + manual.width <= width && manual.y + manual.height <= save.y);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  });
+}

@@ -5,4 +5,9 @@
   <a href="#rl-main" data-rl-action="top" aria-label="{{ i18n "backTop" }}">TOP
     <svg width="18" height="24" viewBox="0 0 18 24" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M9 23V2M2 9l7-7 7 7"/></svg>
   </a>
+  <div class="rl-actions-share" data-rl-share-host>
+    <button type="button" data-rl-action="share" data-url="{{ .page.RelPermalink }}"><span data-share-label>SHARE{{ with i18n "shareArticle" }} / {{ . }}{{ end }} ↗</span></button>
+    <label class="rl-share-manual" hidden>{{ i18n "manualShare" }}<input type="text" readonly></label>
+    <span class="rl-sr-only" role="status"></span>
+  </div>
 </div>

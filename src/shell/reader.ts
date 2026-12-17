@@ -32,15 +32,14 @@ async function copyText(text: string, signal: AbortSignal) {
   }
 }
 
-function articleActions({ root, signal }: PageContext, settings: Settings) {
-  const caption = root.querySelector(".rl-caption");
-  const share = caption?.querySelector<HTMLButtonElement>('[data-rl-action="share"]');
-  if (!caption || !share) return;
+function bindShare(host: Element, signal: AbortSignal, settings: Settings) {
+  const share = host.querySelector<HTMLButtonElement>('[data-rl-action="share"]');
+  if (!share) return;
   const strings = settings.config.i18n;
   const label = share.querySelector("[data-share-label]")!;
   const initialLabel = label.textContent;
-  const status = caption.querySelector('[role="status"]')!;
-  const manual = caption.querySelector<HTMLElement>(".rl-share-manual")!;
+  const status = host.querySelector('[role="status"]')!;
+  const manual = host.querySelector<HTMLElement>(".rl-share-manual")!;
   let timer = 0, revision = 0;
   signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
   share.addEventListener("click", async () => {
@@ -50,6 +49,7 @@ function articleActions({ root, signal }: PageContext, settings: Settings) {
     status.textContent = "";
     label.textContent = initialLabel;
     const url = new URL(share.getAttribute("data-url")!, location.href);
+    url.search = "";
     url.hash = "";
     const copied = await copyText(url.href, signal);
     if (signal.aborted || request !== revision) return;
@@ -66,6 +66,10 @@ function articleActions({ root, signal }: PageContext, settings: Settings) {
     label.textContent = initialLabel?.includes("/") ? `COPIED / ${strings.copied} ✓` : "COPIED ✓";
     timer = window.setTimeout(() => { label.textContent = initialLabel; status.textContent = ""; }, 1600);
   }, { signal });
+}
+
+function articleActions({ root, signal }: PageContext, settings: Settings) {
+  root.querySelectorAll("[data-rl-share-host]").forEach(host => bindShare(host, signal, settings));
   root.querySelector<HTMLAnchorElement>('[data-rl-action="top"]')?.addEventListener("click", event => {
     if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
