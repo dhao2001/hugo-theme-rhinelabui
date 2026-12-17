@@ -1129,13 +1129,12 @@ class ArchiveScene implements SceneController {
     const count = LOOP_COLUMNS * LOOP_ROWS;
     for (const mesh of meshes) {
       await yieldPreparation();
-      const geom = mesh.geometry
-        .clone()
-        .applyMatrix4(mesh.matrixWorld)
-        .scale(1, 1, 1);
-      const source = mesh.material as THREE.MeshStandardMaterial;
-      const name = source.name.replace(/\.\d+$/, "");
-      const mat = source.clone() as THREE.MeshPhysicalMaterial;
+      // The cassette has one independent primitive per surface. Transfer
+      // ownership to the scene and skip superseded artwork before setup.
+      const mat = mesh.material as THREE.MeshPhysicalMaterial;
+      const name = mat.name.replace(/\.\d+$/, "");
+      if (name === "Carbon_Ink" || (visit && ["Printed_Label", "Case_Engraving", "Case_Engraving_Highlight", "Moulded_Lettering"].includes(name))) continue;
+      const geom = mesh.geometry.applyMatrix4(mesh.matrixWorld);
       mat.envMapIntensity = 0.85;
       if (name === "Frosted_Polymer") {
         mat.color.set("#fffdfa");
@@ -1182,13 +1181,6 @@ class ArchiveScene implements SceneController {
         mat.metalness = 0.14;
       }
       configureInternalOptics(name, mat);
-      // The die and dynamic label already supply these details. The old
-      // artwork would protrude through the new sheet and obscure the ink.
-      if (name === "Carbon_Ink" || (visit && ["Printed_Label", "Case_Engraving", "Case_Engraving_Highlight", "Moulded_Lettering"].includes(name))) {
-        geom.dispose();
-        mat.dispose();
-        continue;
-      }
       const selectedMesh = new THREE.Mesh(geom, mat);
       selectedMesh.userData.surface = name;
       selectedMesh.castShadow = name === "Optical_Diffuser";
@@ -1279,7 +1271,6 @@ class ArchiveScene implements SceneController {
     this.appearance.apply(this.model, 0);
     this.drawLabel(0);
     performance.mark("rl:label texture end");
-    disposeThreeTree(gltf.scene);
     // Match selectedCardRect's world bounds once in the final extraction pose.
     poseCard(this.model, 0, detailRotation);
     this.projectDetail = detailProjection(new THREE.Box3().setFromObject(this.model));
