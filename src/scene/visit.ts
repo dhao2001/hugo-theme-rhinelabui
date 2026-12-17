@@ -41,7 +41,7 @@ export async function loadVisit(options: SceneOptions, filtering: number) {
 }
 
 export function decodeRotors(buffer: ArrayBuffer) {
-  verify(buffer, 0x8d1988bd);
+  verify(buffer, 0x1ee6abde);
   return new VisitRotors(buffer);
 }
 

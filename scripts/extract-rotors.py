@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import sys
+from math import radians
 import gzip
 from struct import pack
 from collections import Counter
@@ -104,6 +105,26 @@ def samples(m, tilted):
         yield bytes(max(0, min(255, round(v * 255))) for v in (*c[:3], a))
 
 
+def curve_cuts(path):
+    # Accumulate changes in direction, so the two cord arcs get the same
+    # angular resolution even when their radii differ. Anchor both ends
+    # of long straight tangents to avoid cutting across the adjoining arcs.
+    if len(path) <= 9:
+        return list(range(len(path)))
+    edges = [b - a for a, b in zip(path, path[1:])]
+    # Three intervals on a 220-point circle turn by about 4.91 degrees.
+    threshold = radians(4.8)
+    cuts = [0]
+    turn = 0
+    for i, (a, b) in enumerate(zip(edges, edges[1:]), 1):
+        turn += a.angle(b, 0)
+        if turn >= threshold or max(a.length, b.length) > 3 * min(a.length, b.length):
+            cuts.append(i)
+            turn = 0
+    cuts.append(len(edges))
+    return cuts
+
+
 def simplify(obj, transform, mesh):
     # All authored glints are POLY splines. A camera-facing ribbon preserves
     # the projected width without tessellating the back of a subpixel tube.
@@ -115,11 +136,10 @@ def simplify(obj, transform, mesh):
             path = [p.co.xyz for p in spline.points]
             if spline.use_cyclic_u:
                 path.append(path[0])
-            n = min(len(path) - 1, 32)
-            for j in range(n + 1):
-                i = round(j * (len(path) - 1) / n)
+            cuts = curve_cuts(path)
+            for j, i in enumerate(cuts):
                 tangent = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
-                if spline.use_cyclic_u and j in (0, n):
+                if spline.use_cyclic_u and i in (0, len(path) - 1):
                     tangent = path[1] - path[-2]
                 width = obj.data.bevel_depth
                 if obj.name.startswith("Tension cord"):
@@ -138,15 +158,16 @@ def simplify(obj, transform, mesh):
         # Decimate entire meridians together, wrapping the last quad back
         # to column zero. Keep every change of material along the sweep.
         n = first[3]
-        target = (
-            12 if n == 18 else (64 if max(v.xy.length for v in points) > 280 else 40)
-        )
-        if obj.name in (
-            "Follower / sloping disc",
-            "Follower / cast jacket",
-            "Return / meniscus",
+        if n == 18:
+            target = 12
+        elif (
+            obj.name.startswith("Follower /")
+            or obj.name == "Return / meniscus"
+            or max(v.xy.length for v in points) > 280
         ):
             target = 64
+        else:
+            target = 40
         for start in range(0, len(mesh.polygons), n):
             band = mesh.polygons[start : start + n]
             cuts = {round(j * n / target) for j in range(target)}
@@ -166,7 +187,7 @@ def simplify(obj, transform, mesh):
         n = len(points) // 4 - 1
         # Leader faces are stored side-major, Crescent faces station-major.
         sides = sorted(mesh.polygons[: 4 * n], key=lambda f: f.vertices[0])
-        cuts = set(range(0, n, 5)) | {n}
+        cuts = set(range(0, n, 2)) | {n}
         for j, f in enumerate(sides):
             assert f.vertices[0] == j and f.vertices[3] == j + 4
             if j >= 4 and f.material_index != sides[j - 4].material_index:
@@ -296,4 +317,4 @@ for j, (vertices, triangles) in enumerate(groups):
 out.parent.mkdir(parents=True, exist_ok=True)
 out.write_bytes(data)
 print(counts, len(pigments), out.stat().st_size)
-print("unique pairs", len(rows), "gzip", len(gzip.compress(data, mtime=0)))
+print("unique pairs", len(rows), "gzip", len(gzip.compress(data, compresslevel=9, mtime=0)))

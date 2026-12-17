@@ -57,7 +57,7 @@ for (const tier of ["low", "medium", "high"]) {
     assert.ok(result.before > 0 && result.before === result.after);
     assert.deepEqual(result.draws.map(d => d[0]), [24, 25, 24, 25]);
     const triangles = result.draws[0][1] + result.draws[1][1];
-    assert.ok(triangles >= 18000 && triangles <= 30000);
+    assert.ok(triangles >= 18000 && triangles <= 34000);
     assert.deepEqual(result.light, [0, 0]);
     assert.deepEqual(result.dark, [1, 1]);
     assert.ok(result.mid && result.paused);

@@ -8,8 +8,8 @@ const data = Uint8Array.from(readFileSync(new URL("../assets/rhine/visit/visit-r
 
 test("RLR2 keeps bounded, shared geometry with independent fade uniforms", () => {
   const rotors = new VisitRotors(data);
-  assert.ok(data.byteLength < 380000);
-  assert.ok(rotors.counts.triangles >= 18000 && rotors.counts.triangles <= 30000);
+  assert.ok(data.byteLength < 470000);
+  assert.ok(rotors.counts.triangles >= 18000 && rotors.counts.triangles <= 34000);
   const active = rotors.attach(new Group());
   const returning = rotors.attach(new Group());
   let disposed = 0;
