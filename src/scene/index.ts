@@ -520,6 +520,8 @@ class ArchiveScene implements SceneController {
       this.snap = false;
     }
     this.calibrating = false;
+    // Start cold Home breathing on the next real tick, after the snapped pose.
+    if (this.mode === "archive") this.lastInteraction = -Infinity;
     this.settleMode();
   }
   private frame = (milliseconds: number) => {
@@ -579,7 +581,7 @@ class ArchiveScene implements SceneController {
       const frame = time >= end ? previewFrame : firstFrame + Math.max(0, time - this.introStart) * filmFPS;
       // Even a late RAF commits the exact interactive endpoint before release.
       cinematic = { frame: Math.min(frame, previewFrame) };
-      this.lastInteraction = time;
+      // Cinematic frames already suppress breathing. Only input restarts the quiet window.
       if (frame >= hudFrame && this.introReveal) this.releaseIntroHUD(frame < previewFrame);
       if (frame >= previewFrame) this.introStart = null;
     }
@@ -2022,6 +2024,7 @@ class ArchiveScene implements SceneController {
       this.clearHover();
       if (e.pointerType === "mouse" && e.button !== 0) return;
       if (!this.canBrowse()) return;
+      this.lastInteraction = this.clock;
       pointers.add(e.pointerId);
       if (pointers.size > 1) {
         cancelled = true;
@@ -2053,6 +2056,7 @@ class ArchiveScene implements SceneController {
           this.clearHover();
           return;
         }
+        if (this.canBrowse()) this.lastInteraction = this.clock;
         mouse = { clientX: e.clientX, clientY: e.clientY };
         pendingHover = true;
         return;

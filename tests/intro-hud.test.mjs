@@ -72,6 +72,29 @@ test("full boot holds the HUD through F758 and fades it in before the F792 hando
   assert.equal(await page.evaluate(() => scene.introStart), null);
 });
 
+test("breathing eases in immediately after F792 and quiets for selection input", async t => {
+  const page = await home(t);
+  const draw = await seek(page);
+  await draw(792);
+  const gains = await page.evaluate(async () => {
+    const end = scene.clock;
+    const sample = async offset => {
+      scene.drawFrame(end + offset);
+      await scene.drainGPU();
+      return scene.idleGain;
+    };
+    const endpoint = scene.idleGain;
+    const first = await sample(.04);
+    const rising = await sample(.5);
+    scene.selectIndex((scene.selectedSlot + 1) % scene.options.index.records.length);
+    return { endpoint, first, rising, quiet: await sample(2.99), resumed: await sample(3.1) };
+  });
+  assert.equal(gains.endpoint, 0);
+  assert.ok(gains.first > 0 && gains.first < .05);
+  assert.ok(gains.rising > gains.first && gains.rising < .4);
+  assert.ok(gains.quiet < .001 && gains.resumed > gains.quiet);
+});
+
 test("first arrow key during early seek restores the HUD and advances the file", async t => {
   const page = await home(t);
   const draw = await seek(page);
