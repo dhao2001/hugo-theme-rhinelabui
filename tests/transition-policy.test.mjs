@@ -11,7 +11,7 @@ import { build } from "esbuild";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { BOOT_SESSION_KEY, reducedMotion, shouldPlayBoot } from "../src/shared/boot-policy.ts";
-import { DecryptionController, DECRYPTION_START, DECRYPTION_END, SCAN_FROM, SCAN_TO, SCAN_CORNERS } from "../src/scene/decryption.ts";
+import { decryptionFrame, DecryptionController, DECRYPTION_START, DECRYPTION_END, SCAN_FROM, SCAN_TO, SCAN_CORNERS } from "../src/scene/decryption.ts";
 
 test("head and shell share boot eligibility, motion overrides and optional storage", () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
@@ -43,6 +43,39 @@ test("inspection marks use the film cover coordinates", () => {
   assert.deepEqual(SCAN_FROM, [-1.775, .54]);
   assert.deepEqual(SCAN_TO, [1.90, 3.158]);
   assert.deepEqual(SCAN_CORNERS, [[-2.19, 3.27], [2.02, 3.31], [-2.17, .42], [2.05, .40]]);
+});
+
+test("post switches trim only the motionless middle of the connected scan", () => {
+  for (const t of [36.04, 36.2, 36.25, 37, 37.51, 37.72]) {
+    const { intervals, markers, point, clarity } = decryptionFrame(t);
+    assert.deepEqual(intervals, [[0, 1]]);
+    assert.deepEqual([markers, point, clarity], [1, 0, 0]);
+  }
+  const scan = new DecryptionController();
+  scan.enter(false, 2.5, true);
+  scan.update(0, true, false);
+  let elapsed = 0;
+  const at = seconds => {
+    scan.update(seconds - elapsed, true, false);
+    elapsed = seconds;
+    const { time, ...visual } = scan.frame;
+    return visual;
+  };
+  assert.equal(at(.767).phase, "joining");
+  assert.equal(at(.769).phase, "connected");
+  const before = at(.851);
+  assert.deepEqual(at(.853), before);
+  assert.equal(at(.935).phase, "connected");
+  assert.equal(at(.937).phase, "retracting");
+  assert.equal(at(1.385).phase, "revealing");
+  assert.equal(at(1.671).phase, "revealing");
+  assert.equal(at(1.673).phase, "clear");
+  scan.select();
+  scan.enter();
+  scan.update(0, true, false);
+  assert.equal(at(1.673 + 2).phase, "connected");
+  assert.equal(at(1.673 + 3.625).phase, "revealing");
+  assert.equal(at(1.673 + 3.63).phase, "clear");
 });
 
 test("inspection waits for clearance and completes at the active rate on each entry", () => {
