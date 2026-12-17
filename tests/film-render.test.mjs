@@ -43,9 +43,9 @@ test("Film on /blog/ prints the site's brand and real article number on a one-re
   assert.ok(!ink.includes("RHINE LAB, LLC."));
   assert.deepEqual(requests.filter(path => path.includes("/visit/")).sort().map(path =>
     path.replace(/\.[a-f0-9]{64}\./, ".")), [
-    "/blog/rhine/visit/visit-hero.json", "/blog/rhine/visit/visit-lighting.bin", "/blog/rhine/visit/visit-stock.json",
+    "/blog/rhine/visit/visit-hero.json", "/blog/rhine/visit/visit-lighting.bin", "/blog/rhine/visit/visit-rotors.bin", "/blog/rhine/visit/visit-stock.json",
   ]);
-  assert.ok(!requests.some(path => /visit-(rotors|daylight)/.test(path)));
+  assert.ok(!requests.some(path => /visit-daylight/.test(path)));
   assert.deepEqual(errors, []);
 });
 

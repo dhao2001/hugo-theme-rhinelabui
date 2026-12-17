@@ -19,7 +19,7 @@ import { qualityPresets, renderDimensions, sceneSamples, type RenderQuality } fr
 import { MSAAScenePass } from "./msaa-scene-pass";
 import { applyTextureQuality, resizeQuality } from "./quality-renderer";
 import { FROSTED_ROUGHNESS } from "./glass-reveal";
-import { loadVisit, type Visit } from "./visit";
+import { decodeRotors, loadVisit, type Visit } from "./visit";
 import { CardAppearance } from "./appearance";
 import { configureInternalOptics } from "./internal-optics";
 import { PerfProbe, perfEnabled } from "./perf-probe";
@@ -1046,6 +1046,18 @@ class ArchiveScene implements SceneController {
       loadVisit(this.options, this.renderer.capabilities.getMaxAnisotropy()),
     ]);
     this.visit = visit;
+    // Usually resolves while the GLB is being prepared. A slow optional
+    // response must never hold up the Film rack or the first detail frame.
+    if (visit) void this.options.rotorData?.then(buffer => {
+      if (!buffer || this.disposed) return;
+      const rotors = visit.rotors = decodeRotors(buffer);
+      if (!this.loaded) return;
+      this.appearance.installRotors(this.model, rotors);
+      for (const old of this.outgoing) this.appearance.installRotors(old.group, rotors);
+      this.renderState.invalidate();
+      if (this.paused) this.drawFrame(performance.now() / 1000);
+    }).catch(error => console.warn("Using GLB reels", error));
+    this.options.rotorData = undefined;
     if (visit) {
       this.appearance.stock = visit.stock;
       visit.installFocus(this.bokeh.materialBokeh);
@@ -1210,6 +1222,7 @@ class ArchiveScene implements SceneController {
     visit?.stock.mount(label);
     this.model.add(label);
     this.appearance.prepare(this.model);
+    if (visit?.rotors) this.appearance.installRotors(this.model, visit.rotors);
     this.appearance.apply(this.model, 0);
     this.drawLabel(0);
     performance.mark("rl:label texture end");

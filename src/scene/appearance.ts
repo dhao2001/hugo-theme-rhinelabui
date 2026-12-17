@@ -5,6 +5,11 @@ import { internalOpticsFragment } from "./internal-optics.ts";
 import type { VisitStock } from "./visit-stock";
 import { themeMaterial } from "./theme-material.ts";
 
+import type { VisitRotors } from "./visit-rotors";
+
+const legacy = new Set(["Internal_Ceramic", "Optical_Edges", "Subsurface_Optics",
+  "Optical_Film_Edge", "Optical_Film", "Amber_Optical_Inlay", "Champagne_Index"]);
+
 type Surface = THREE.MeshPhysicalMaterial;
 type Palette = { high: Surface; low?: Surface; fast?: Surface };
 
@@ -12,6 +17,19 @@ type Palette = { high: Surface; low?: Surface; fast?: Surface };
 // on one mesh so transparent shells never overlap during a quality change.
 export class CardAppearance {
   stock?: VisitStock;
+  rotors?: VisitRotors;
+
+  installRotors(group: THREE.Group, rotors: VisitRotors) {
+    this.rotors = rotors;
+    for (const mesh of group.children) {
+      if (legacy.has(mesh.userData.surface)) mesh.visible = false;
+    }
+    // Keep the printed canvas last for selectIndex's returning copies.
+    const label = group.children.at(-1)!;
+    for (const mesh of rotors.attach(group)) rotors.prepare(mesh);
+    group.remove(label);
+    group.add(label);
+  }
   private palettes = new Map<string, Palette>();
   disposeSources() {
     for (const palette of this.palettes.values()) { palette.high.dispose(); palette.low?.dispose(); }
@@ -37,6 +55,10 @@ export class CardAppearance {
     for (const child of group.children) {
       const mesh = child as THREE.Mesh;
       const name = mesh.userData.surface as string;
+      if (name === "Visit_Rotor") {
+        this.rotors!.prepare(mesh);
+        continue;
+      }
       const palette = this.palettes.get(name);
       if (!palette) {
         this.stock?.print(mesh.material as THREE.MeshBasicMaterial);
@@ -155,6 +177,11 @@ export class CardAppearance {
   apply(group: THREE.Group, value: number, inRack = value < 1) {
     for (const child of group.children) {
       const mesh = child as THREE.Mesh;
+      if (mesh.userData.surface === "Visit_Rotor") {
+        mesh.visible = value > .001;
+        mesh.userData.appearance.value = value;
+        continue;
+      }
       const palette = this.palettes.get(mesh.userData.surface);
       if (!palette) {
         // The printed canvas belongs to this file, including returning copies.

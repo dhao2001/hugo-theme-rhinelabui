@@ -45,9 +45,9 @@ for (const [quality, filtering] of [["low", 4], ["medium", 8], ["high", 16]]) {
     assert.ok(batch.instanced && batch.faces === 433 && batch.cells > 0, JSON.stringify(batch));
     assert.deepEqual(requests.filter(path => path.includes("/visit/")).sort().map(path =>
       path.replace(/\.[a-f0-9]{64}\./, ".")), [
-      "/rhine/visit/visit-hero.json", "/rhine/visit/visit-lighting.bin", "/rhine/visit/visit-stock.json",
+      "/rhine/visit/visit-hero.json", "/rhine/visit/visit-lighting.bin", "/rhine/visit/visit-rotors.bin", "/rhine/visit/visit-stock.json",
     ]);
-    assert.ok(!requests.some(path => /visit-(rotors|daylight)/.test(path)));
+    assert.ok(!requests.some(path => /visit-daylight/.test(path)));
     assert.deepEqual(errors, []);
   });
 }

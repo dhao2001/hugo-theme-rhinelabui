@@ -19,5 +19,8 @@
   "lighting" (resources.Get "rhine/visit/visit-lighting.bin" | fingerprint).RelPermalink
   "stock" (resources.Get "rhine/visit/visit-stock.json" | fingerprint).RelPermalink
   "hero" (resources.Get "rhine/visit/visit-hero.json" | fingerprint).RelPermalink -}}
+{{- with resources.Get "rhine/visit/visit-rotors.bin" -}}
+  {{- $visit = merge $visit (dict "rotors" (. | fingerprint).RelPermalink) -}}
+{{- end -}}
 {{- $config := dict "visitURL" $visit "archiveURL" $archiveURL "searchClientURL" $searchClientURL "sceneURL" $sceneURL "bootURL" $bootURL "modelURL" ("rhine/models/archive-cassette.glb" | relURL) "posterURL" (dict "dark" ("rhine/poster-dark.webp" | relURL) "light" ("rhine/poster-light.webp" | relURL)) "homeURL" site.Home.RelPermalink "theme" ($rhine.theme | default "dark") "liveBackground" ($rhine.liveBackground | default "home") "boot" ($rhine.boot | default "session") "quality" ($rhine.quality | default "auto") "fps" ($rhine.fps | default "max" | string) "transmission" ($rhine.transmission | default "auto") "antialias" ($rhine.antialias | default "auto") "fullEffects" ($rhine.fullEffects | default "auto") "brand" $brand "operator" ($rhine.operator | default "JOYCE MOORE") "i18n" $strings -}}
 <script type="application/json" id="rl-config">{{ $config | jsonify | safeJS }}</script>

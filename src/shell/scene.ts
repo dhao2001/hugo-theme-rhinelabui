@@ -8,6 +8,7 @@ import { BOOT_SESSION_KEY, shouldPlayBoot } from "../shared/boot-policy";
 export class SceneManager {
   controller?: SceneController;
   quality?: SceneQualityState;
+  private rotorData?: SceneOptions["rotorData"];
   private visitData?: SceneOptions["visitData"];
   private prefetchVisit() {
     const urls = this.settings.config.visitURL;
@@ -17,6 +18,10 @@ export class SceneManager {
       if (!response.ok) throw new Error("Visit asset unavailable");
       return response.arrayBuffer();
     };
+    if (urls.rotors) this.rotorData ??= bytes(urls.rotors).catch(error => {
+      console.warn("Using GLB reels", error);
+      return undefined;
+    });
     return this.visitData ??= Promise.all([bytes(urls.lighting), bytes(urls.stock), bytes(urls.hero)])
       .then(([lighting, stock, hero]) => ({ lighting, stock, hero })).catch(() => undefined);
   }
@@ -60,13 +65,13 @@ export class SceneManager {
         performance.mark("rl:scene module + archive ready");
         const dark = this.settings.dark;
         const controller = await module.default(document.querySelector<HTMLElement>("#rl-scene")!, {
-          visitData, modelUrl: this.settings.config.modelURL, modelData, preparation, labelBrand: this.settings.config.brand.name,
+          visitData, rotorData: this.rotorData, modelUrl: this.settings.config.modelURL, modelData, preparation, labelBrand: this.settings.config.brand.name,
           index, dark, quality: this.settings.quality, fps: this.settings.fps,
           transmission: this.settings.transmission, antialias: this.settings.antialias, reducedMotion: this.settings.reduced,
           initialMode: this.mode, initialLayout: measureLayout(), initialSelection: this.archive.selection, awaitIntro,
         });
         if (current && !current()) { controller.dispose(); return; }
-        this.visitData = undefined;
+        this.visitData = this.rotorData = undefined;
         this.controller = controller;
         controller.on("hover", selection => this.archive.hover(selection));
         controller.on("select", selection => { if (!this.blocked && kind() === "home") this.archive.select(selection, false); });

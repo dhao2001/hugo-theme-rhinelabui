@@ -87,9 +87,10 @@ export interface SceneSelection {
 /** Authored boot nodes at which hidden synchronous scene work may begin. */
 export type BootPreparePhase = "context" | "warm" | "settle";
 
-export type VisitAssets<T> = { lighting: T; stock: T; hero: T };
+export type VisitAssets<T> = { lighting: T; stock: T; hero: T; rotors?: T };
 
 export interface SceneOptions {
+  rotorData?: Promise<ArrayBuffer | undefined>;
   visitData?: Promise<VisitAssets<ArrayBuffer> | undefined>;
   /** Absolute or root-relative URL of archive-cassette.glb. */
   modelUrl: string;

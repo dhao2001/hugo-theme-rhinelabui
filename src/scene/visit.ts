@@ -1,6 +1,7 @@
 // Ported from RhineLabUI. Copyright (c) 2026 LBEILC, MIT.
 import * as THREE from "three";
 import { sampleCurve } from "./decryption";
+import { VisitRotors } from "./visit-rotors";
 import { VisitStock } from "./visit-stock";
 import { lightWell } from "./visit-finish";
 import { VisitHero } from "./visit-hero";
@@ -30,6 +31,7 @@ export async function loadVisit(options: SceneOptions, filtering: number) {
     const hero = new VisitHero(decode(data.hero), visit);
     visit.stock = new VisitStock(decode(data.stock), filtering, hero);
     visit.lighting.insert = visit.stock.insert(options.labelBrand, options.index.records[0]?.id ?? "");
+    if (data.rotors) options.rotorData = Promise.resolve(data.rotors);
     return visit;
   } catch (error) {
     console.warn("Visit unavailable, using standard materials", error);
@@ -38,7 +40,13 @@ export async function loadVisit(options: SceneOptions, filtering: number) {
   }
 }
 
+export function decodeRotors(buffer: ArrayBuffer) {
+  verify(buffer, 0x8d1988bd);
+  return new VisitRotors(buffer);
+}
+
 export class Visit {
+  rotors?: VisitRotors;
   readonly lighting: VisitLighting;
   stock!: VisitStock;
   readonly tray: THREE.BufferGeometry;
@@ -105,7 +113,7 @@ export class Visit {
       return geo;
     }
     this.tray = unpack();
-    // Skip the alternate insert mesh in the packed file. Keep the GLB reels.
+    // Skip the alternate insert mesh in the packed file. The GLB provides fallback reels.
     const insert = new DataView(buffer, offset);
     offset += 8 + 8 * insert.getUint32(0, true) + 2 * insert.getUint32(4, true);
     this.lighting = new VisitLighting(buffer, offset);
@@ -255,6 +263,7 @@ export class Visit {
   private readonly filmBlur = new THREE.Vector4();
 
   dispose() {
+    this.rotors?.dispose();
     this.lighting.finish.dispose();
     this.lighting.insert?.dispose();
     this.stock.mould.dispose();
