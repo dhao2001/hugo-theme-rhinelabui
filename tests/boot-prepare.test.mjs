@@ -336,3 +336,30 @@ test("leaving boot after mount releases the intro hold before ambient navigation
     assert.ok(!names.includes("intro"));
   } finally { await page.close(); }
 });
+
+test("skipping boot keeps the canvas hidden until the scene finishes verification or rollback", async () => {
+  const page = await clockPage();
+  try {
+    await sceneBootFixture(page);
+    await page.clock.runFor(prepareMilliseconds.context + 60);
+    await page.evaluate(() => window.sceneState.mounted);
+    await page.evaluate(() => {
+      const state = window.sceneState;
+      const controller = state.manager.controller;
+      const gate = new Promise(resolve => { state.finishVerification = resolve; });
+      controller.waitUntilReady = async () => { await controller.ready; await gate; };
+      document.querySelector(".rl-boot-skip").click();
+    });
+    await page.clock.runFor(2050);
+    const before = await page.evaluate(() => ({
+      events: window.sceneState.events.map(([name]) => name),
+      live: document.documentElement.classList.contains("rl-live"),
+    }));
+    assert.ok(before.events.includes("target-warm"));
+    assert.equal(before.live, false);
+    assert.ok(!before.events.includes("intro"));
+    await page.evaluate(() => window.sceneState.finishVerification());
+    await page.evaluate(() => window.sceneState.intro);
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains("rl-live")), true);
+  } finally { await page.close(); }
+});

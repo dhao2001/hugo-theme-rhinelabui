@@ -153,6 +153,8 @@ describe("post canvas remains visible after its reveal and pause", { skip: hardw
         assert.equal(state.quality, quality);
         assert.equal(state.governor.scale, .92, "the settled fallback is retained after pause");
         assert.equal(state.msaa, 4);
+        assert.equal(await page.evaluate(() => window.postVisibilityTest.scene.bokeh.enabled), true,
+          "inspection retains Bokeh even with archive depth of field off");
         await page.waitForFunction(() => {
           const test = window.postVisibilityTest;
           return test.events.some(event => event.kind === "draw" && event.paused && event.scale === .92);
