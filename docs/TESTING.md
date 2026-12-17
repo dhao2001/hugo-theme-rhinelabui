@@ -81,8 +81,8 @@ npm test -- --concurrency=2 --timeout=120000
 | `npm run capture:boot` | 开场关键帧 PNG、contact sheet 与 `boot.webm` | `--out=<dir>` `--renderer=...` |
 | `npm run capture:toc` | 多级目录编号多视口与明暗截图 | `--out=<dir>` `--renderer=...` |
 | `npm run measure:boot` | 开场长任务、rAF 与准备步骤时间线 | `--site=<dir>` `--source=src` `--intro` `--gl-calls` `--memory=<file>` `--out=<dir>` `--save-raw` |
-| `npm run posters:preview` | 预览生成暗/亮海报到 `.rhine/artifacts/` | `--out=<dir>` `--renderer=...` |
-| `npm run posters` | 生成并校验双图后替换 `static/rhine/poster-*.webp` | `--renderer=...` |
+| `npm run posters:preview` | 预览生成全套 12 张 1080p/4K 暗/亮海报（主页 + 文章横/竖屏）到 `.rhine/artifacts/` | `--out=<dir>` `--renderer=...` |
+| `npm run posters` | 生成并校验全套 12 张海报后原子替换 `static/rhine/poster-*.webp` | `--renderer=...` |
 
 - **续跑与重合成**：向已有 `--out` 目录续跑时传 `--resume`，或使用 `--compose-only --input=<dir>`；脚本会校验 `manifest.json` 确认环境与 bundle 版本一致。
 - **报告脱敏**：默认生成的 `manifest.json` 与 `summary.json` 会隐去显卡型号、驱动、UA、`localStorage` 与本机路径；需要完整原始数据时传 `--save-raw`，原始文件另存至同目录 `raw/` 下。

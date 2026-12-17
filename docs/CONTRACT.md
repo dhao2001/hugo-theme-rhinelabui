@@ -43,7 +43,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 <head> … {{ partial "rhine/head.html" . }}（含 <title>、带 data-rl-page-head 的页面级元数据、Favicon、styles[+custom.css]、config JSON、preflight、script#rl-shell[+custom.js]、extend/head.html）</head>
 <body>
   <div id="rl-scene" aria-hidden="true"></div>         <!-- WebGL canvas 宿主，fixed 全屏 -->
-  <img id="rl-poster" alt="" aria-hidden="true">      <!-- 静态海报：rhine/poster-{dark,light}.webp -->
+  <img id="rl-poster" alt="" aria-hidden="true">      <!-- 响应式静态海报（home + post 横/竖屏，1080p + 4K srcset） -->
   <div id="rl-veil" aria-hidden="true"></div>          <!-- 列表/静态页时压暗 3D/海报；主页与文章页透明 -->
   <header id="rl-hud-top">  .rl-brand(a 链接主页) · nav.rl-nav(a[data-rl-menu-id]) · .rl-lang(多语言切换) · button[data-rl-action=search|saved|settings] </header>
   <main id="rl-main"><div id="rl-swap" data-rl-kind="…" data-rl-title="…">…页面内容…</div></main>
@@ -65,7 +65,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
   "archiveURL": "/archive.json", "searchClientURL": "/_search/client.<hash>.js",
   "sceneURL": "/rhine/js/scene.<hash>.js", "bootURL": "/rhine/js/boot.<hash>.js",
   "modelURL": "/rhine/models/archive-cassette.glb",
-  "posterURL": {"dark": "…", "light": "…"},
+  "posterURL": {"dark": "…", "light": "…", "home": {"dark": {"src","srcset"}, "light": {…}}, "post": {"landscape": {…}, "portrait": {…}}},
   "homeURL": "/", "theme": "dark|light|auto", "liveBackground": "home|all|off",
   "boot": "session|always|off", "quality": "auto|high|medium|low", "fps": "60|max",
   "transmission": "auto|full|half", "antialias": "auto|4x|2x|smaa|off", "fullEffects": "auto|on|off",
@@ -90,7 +90,7 @@ PJAX 仅替换 `#rl-swap`，其余节点常驻：
 | `data-rl-view-change="list\|card"` | shell（视图切换过渡期间） | 视图切换动画（`transitions.css`），结束或打断后移除 |
 | `.rl-boot-pending` | head preflight → shell | 首帧铺开场白底并隐藏海报/HUD，boot DOM 接管后移除 |
 | `.rl-intro-seeking` | shell（大寻道 `F673–F762` 期间） | 暂隐主页卡片 HUD（`.rl-archive-hud`、`.rl-list-toggle`），至 `F762` 尾声淡入或任意首次输入/取消时立即移除 |
-| `.rl-scene-pending` | head preflight / shell → scene reveal 或失败时移除 | 偏好卡片视图且 WebGL 挂载中时保持海报展示，挂载就绪或失败后移除 |
+| `.rl-scene-pending` | head preflight / shell → scene reveal 或失败时移除 | 主页偏好卡片视图或直达完整效果文章页、且 WebGL 挂载中时预留舞台并展示对应静态海报，挂载就绪或失败后移除 |
 | `.rl-poster-fade` | shell（非开场冷启动揭示场景时，失败回退时移除） | 配合 `.rl-live` 为静态海报启用 520 ms 透明度淡出，让底层的 3D 场景柔和浮现（减少动效时即时切换） |
 | `data-rl-measuring` | shell（`measureLayout` 同步测量期间） | 冷启动文章页在 `.rl-live` 前临时应用布局规则测量静止展示矩形，测量结束立即移除 |
 
