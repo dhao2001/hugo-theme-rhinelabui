@@ -38,16 +38,24 @@ function bindShare(host: Element, signal: AbortSignal, settings: Settings) {
   const strings = settings.config.i18n;
   const label = share.querySelector("[data-share-label]")!;
   const initialLabel = label.textContent;
+  const subtitle = share.querySelector("[data-share-subtitle]");
+  const initialSubtitle = subtitle?.textContent ?? "";
+  const caption = host.classList.contains("rl-caption");
   const status = host.querySelector('[role="status"]')!;
   const manual = host.querySelector<HTMLElement>(".rl-share-manual")!;
+  function resetFeedback() {
+    label.removeAttribute("data-copy-error");
+    label.textContent = initialLabel;
+    if (subtitle) subtitle.textContent = initialSubtitle;
+    status.textContent = "";
+  }
   let timer = 0, revision = 0;
   signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
   share.addEventListener("click", async () => {
     const request = ++revision;
     clearTimeout(timer);
     manual.hidden = true;
-    status.textContent = "";
-    label.textContent = initialLabel;
+    resetFeedback();
     const url = new URL(share.getAttribute("data-url")!, location.href);
     url.search = "";
     url.hash = "";
@@ -59,12 +67,13 @@ function bindShare(host: Element, signal: AbortSignal, settings: Settings) {
       input.value = url.href;
       input.focus({ preventScroll: true });
       input.select();
-      status.textContent = strings.manualShare;
-      return;
     }
-    status.textContent = strings.copied;
-    label.textContent = initialLabel?.includes("/") ? `COPIED / ${strings.copied} ✓` : "COPIED ✓";
-    timer = window.setTimeout(() => { label.textContent = initialLabel; status.textContent = ""; }, 1600);
+    const message = copied ? strings.copied : strings.copyError;
+    status.textContent = copied ? message : strings.manualShare;
+    label.toggleAttribute("data-copy-error", !copied);
+    label.textContent = caption ? message.toUpperCase() : copied ? "COPIED" : "COPY ERROR";
+    if (subtitle) subtitle.textContent = message;
+    timer = window.setTimeout(resetFeedback, 1600);
   }, { signal });
 }
 

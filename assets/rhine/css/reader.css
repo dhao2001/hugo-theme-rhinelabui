@@ -13,22 +13,62 @@
 .rl-meta a,.rl-translations a { border-bottom: 1px solid var(--rl-line); }
 .rl-meta a:hover,.rl-translations a:hover { color: var(--rl-accent); }
 .rl-tags span { margin-inline: 5px; }
-.rl-reader-actions { position: relative; display: flex; gap: 36px; margin-top: 40px; }
-.rl-reader-actions > * { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 400; letter-spacing: 1px; }
-.rl-reader-actions [data-rl-action="save"] { height: 46px; flex: 1; padding: 0 18px; background: #252820; color: #f0eee5; }
-.rl-reader-actions [data-save-subtitle] { color: #bcbfb1; letter-spacing: 0; }
+.rl-action-container { container-type: inline-size; margin-top: 40px; }
+.rl-reader-actions {
+  position: relative; display: grid; gap: 12px;
+  grid-template-columns: minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr);
+}
+.rl-reader-actions :where([data-rl-action]) {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; height: 46px; padding: 0 14px; border-radius: 0;
+  font-size: 11px; font-weight: 400; letter-spacing: 1px; white-space: nowrap;
+  border: 1px solid var(--rl-line); color: var(--rl-ink); background: transparent;
+}
+.rl-action-command { display: inline-flex; align-items: center; gap: 8px; }
+.rl-action-sub { color: var(--rl-muted); }
+.rl-reader-actions [data-rl-action="save"] { border-color: transparent; background: #252820; color: #f0eee5; }
+[data-save-subtitle] { color: #bcbfb1; }
 [data-rl-theme="dark"] .rl-reader-actions [data-rl-action="save"] { background: var(--rl-ink); color: var(--rl-paper); }
 [data-rl-theme="dark"] [data-save-subtitle] { color: var(--rl-paper); opacity: .75; }
-.rl-reader-actions a { width: auto; flex: none; justify-content: flex-end; gap: 12px; min-height: 46px; background: none; border: 0; }
-.rl-reader-actions [data-rl-action="save"]:hover { opacity: .88; }
-.rl-actions-share { flex: none; }
-.rl-actions-share button { min-height: 46px; padding: 0; letter-spacing: inherit; }
-.rl-actions-share button:hover,.rl-reader-actions a:hover { color: var(--rl-accent); }
-.rl-reader-eyebrow { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
-@media (width < 520px) {
-  .rl-reader-actions { flex-wrap: wrap; justify-content: space-between; }
-  .rl-reader-actions [data-rl-action="save"] { flex: 0 0 100%; }
+.rl-reader-actions [aria-pressed="false"] path:last-child,
+.rl-reader-actions [aria-pressed="true"] path:first-child { display: none; }
+.no-js .rl-reader-actions a { grid-column: 1 / -1; }
+@container (width < 540px) {
+  .rl-reader-actions { gap: 10px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .rl-reader-actions [data-rl-action="save"] { grid-column: 1 / -1; }
 }
+@container (width < 360px) {
+  .rl-reader-actions [data-rl-action] { padding: 0 10px; }
+  .rl-action-command { gap: 5px; }
+}
+/* The temporary bilingual failure message is longer than SHARE. */
+.rl-actions-share button:has([data-copy-error]) { letter-spacing: 0; }
+@container (540px <= width < 610px) {
+  .rl-actions-share button:has([data-copy-error]) { padding-inline: 8px; }
+}
+@container (width < 310px) {
+  .rl-actions-share button:has([data-copy-error]) { padding-inline: 5px; letter-spacing: -.6px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-rl-motion="reduced"]) :is(.rl-reader-actions [data-rl-action],.rl-action-sub,.rl-caption button) {
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
+  }
+}
+.rl-reader-actions [data-rl-action="save"]:active { opacity: .88; }
+.rl-reader-actions :is(a,[data-rl-action="share"]):active {
+  border-color: var(--rl-accent); color: var(--rl-accent); background: rgba(var(--rl-accent-rgb),.08);
+}
+.rl-reader-actions :active > .rl-action-sub:not([data-save-subtitle]) { color: inherit; }
+.rl-caption button:active { color: var(--rl-accent); }
+@media (hover: hover) and (pointer: fine) {
+  .rl-reader-actions [data-rl-action="save"]:hover { opacity: .88; }
+  .rl-reader-actions :is(a,[data-rl-action="share"]):hover {
+    border-color: var(--rl-accent); color: var(--rl-accent); background: rgba(var(--rl-accent-rgb),.08);
+  }
+  .rl-reader-actions :hover > .rl-action-sub:not([data-save-subtitle]) { color: inherit; }
+  .rl-caption button:hover { color: var(--rl-accent); }
+}
+.rl-reader-eyebrow { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .rl-prose { max-width: 100%; font-size: 16.5px; line-height: 1.85; overflow-wrap: break-word; line-break: strict; }
 .rl-prose > :first-child { margin-top: 0; }
 .rl-prose p,.rl-prose ul,.rl-prose ol,.rl-prose dl,.rl-prose blockquote,.rl-prose figure,.rl-prose pre,.rl-prose table { margin: 1.5em 0; }
@@ -127,10 +167,9 @@
 .rl-caption { display: none; }
 .rl-caption button { min-height: 44px; padding: 0; flex: none; letter-spacing: inherit; }
 .rl-caption button span { padding-bottom: 5px; border-bottom: 1px solid var(--rl-line); }
-.rl-caption button:hover { color: var(--rl-accent); }
 .rl-share-manual { position: absolute; bottom: 100%; right: 0; padding: 8px; background: var(--rl-paper); }
 .rl-share-manual input { display: block; width: 100%; background: transparent; border: 1px solid var(--rl-line); font-size: 16px; }
-.rl-actions-share .rl-share-manual { width: min(calc(100vw - 2 * var(--rl-gutter)),340px); }
+.rl-actions-share .rl-share-manual { width: min(100%,340px); margin-bottom: 6px; }
 @media screen {
   html[data-rl-kind="post"] #rl-main { padding: var(--rl-header-height,122px) 0 0; }
   .rl-post { display: grid; grid-template-columns: minmax(0,1fr); padding-top: var(--rl-anchor-gap); }
@@ -162,7 +201,6 @@
     min-height: 44px; justify-content: space-between; color: var(--rl-ink); overflow-wrap: anywhere;
     margin: 0; flex-direction: column; align-items: flex-start; line-height: 1.2;
   }
-  html:is(.rl-live,.rl-scene-pending) .rl-actions-share { display: none; }
   .rl-live .rl-caption-id,.rl-scene-pending .rl-caption-id { font-size: clamp(34px,2vw,37px); letter-spacing: -1px; }
   :is(.rl-live,.rl-scene-pending) .rl-caption-id span { display: none; }
   :is(.rl-live,.rl-scene-pending) .rl-caption-db { display: block; margin: 7px 0 14px; color: var(--rl-muted); font-size: 10px; letter-spacing: 1.8px; }

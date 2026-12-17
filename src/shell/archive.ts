@@ -159,7 +159,7 @@ export class Archive {
       button.setAttribute("aria-pressed", String(saved));
       const label = button.querySelector("[data-save-label]");
       const subtitle = button.querySelector("[data-save-subtitle]");
-      if (label) label.textContent = saved ? "✓ ARCHIVED" : "＋ SAVE ARCHIVE";
+      if (label) label.textContent = saved ? "ARCHIVED" : "SAVE ARCHIVE";
       if (subtitle) subtitle.textContent = saved ? subtitle.getAttribute("data-archived") : this.settings.config.i18n.save;
     });
   }

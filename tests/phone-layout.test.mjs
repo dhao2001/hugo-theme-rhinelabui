@@ -131,6 +131,16 @@ test("phone fallback remains scrollable and its last record clears the footer wi
   } finally { await context.close(); }
 });
 
+async function tapAndCheckRelease(control) {
+  const colors = () => control.evaluate(node => {
+    const style = getComputedStyle(node);
+    return [style.color, style.borderColor, style.backgroundColor];
+  });
+  const resting = await colors();
+  await control.tap();
+  assert.deepEqual(await colors(), resting, "touch release clears the pressed accent");
+}
+
 for (const [width, height] of [[390, 844], [320, 568]]) {
   test(`${width}×${height}: full-width SAVE above TOP and SHARE, with room for manual copy`, async () => {
     const { context, page, errors } = await open(width, height);
@@ -144,19 +154,38 @@ for (const [width, height] of [[390, 844], [320, 568]]) {
         document.execCommand = () => false;
       });
       const share = actions.locator('[data-rl-action="share"]');
-      await share.click();
+      const back = actions.locator('[data-rl-action="top"]');
+      assert.ok(await page.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)").matches));
+      const fits = () => actions.locator("[data-rl-action]").evaluateAll(nodes => nodes.map(node => {
+        const command = node.querySelector(".rl-action-command");
+        const subtitle = node.querySelector(".rl-action-sub");
+        const left = command.getBoundingClientRect();
+        const right = subtitle.getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        return node.scrollWidth <= node.clientWidth && getComputedStyle(command).whiteSpace === "nowrap" &&
+          getComputedStyle(subtitle).whiteSpace === "nowrap" && left.left >= box.left && left.right < right.left &&
+          right.right <= box.right && Math.abs((left.top + left.bottom) - (right.top + right.bottom)) < 2;
+      }));
+      assert.deepEqual(await fits(), [true, true, true], "commands and subtitles fit on one line without overlap");
       const bar = await actions.boundingBox();
       const save = await actions.locator('[data-rl-action="save"]').boundingBox();
-      const top = await actions.locator('[data-rl-action="top"]').boundingBox();
+      const top = await back.boundingBox();
       const button = await share.boundingBox();
-      const manual = await actions.locator(".rl-share-manual").boundingBox();
+      assert.deepEqual([save.height, top.height, button.height], [46, 46, 46]);
       assert.equal(save.width, bar.width);
-      assert.ok(save.y + save.height < top.y && top.y === button.y);
-      assert.ok(top.height >= 44 && button.height >= 44 && top.x + top.width < button.x);
+      assert.equal(top.y - save.y - save.height, 10);
+      assert.equal(top.y, button.y);
+      assert.equal(top.width, button.width);
+      assert.equal(button.x - top.x - top.width, 10);
       assert.equal(top.x, bar.x);
       assert.equal(button.x + button.width, bar.x + bar.width);
+      await tapAndCheckRelease(share);
+      assert.deepEqual(await fits(), [true, true, true], "COPY ERROR and its subtitle also fit");
+      const manual = await actions.locator(".rl-share-manual").boundingBox();
       assert.ok(manual.x >= 0 && manual.x + manual.width <= width && manual.y + manual.height <= save.y);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await tapAndCheckRelease(back);
+      assert.equal(await page.evaluate(() => scrollY), 0);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

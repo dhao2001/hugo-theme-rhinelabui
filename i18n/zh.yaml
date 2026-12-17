@@ -176,6 +176,10 @@ shareArticle:
   other: "分享"
 saveSubtitle:
   other: "收藏档案"
+topSubtitle:
+  other: "返回顶部"
+shareSubtitle:
+  other: "分享档案"
 backTop:
   other: "返回顶部"
 manualShare:

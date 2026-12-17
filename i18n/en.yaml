@@ -177,6 +177,10 @@ shareArticle:
   other: ""
 saveSubtitle:
   other: ""
+topSubtitle:
+  other: ""
+shareSubtitle:
+  other: ""
 backTop:
   other: "Back to top"
 manualShare:

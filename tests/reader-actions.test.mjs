@@ -40,12 +40,14 @@ Body`);
   await checkShare(page, base + "posts/example/", false);
   await save.click();
   assert.equal(await save.getAttribute("aria-pressed"), "true");
-  assert.match(await save.innerText(), /已收藏/);
+  assert.equal(await save.locator("[data-save-label]").innerText(), "ARCHIVED");
+  assert.equal(await save.locator("[data-save-subtitle]").innerText(), "已收藏");
   await page.evaluate(() => {
     localStorage.setItem("rl-saved", "[]");
     dispatchEvent(new StorageEvent("storage", { key: "rl-saved" }));
   });
   assert.equal(await save.getAttribute("aria-pressed"), "false");
+  assert.equal(await save.locator("[data-save-label]").innerText(), "SAVE ARCHIVE");
   const entry = await page.evaluate(() => history.state.rl.id);
   await page.locator('[data-rl-action="top"]').click();
   assert.deepEqual(await page.evaluate(() => [location.href, history.state.rl.id, scrollY, document.activeElement.id]), [url, entry, 0, "rl-main"]);
@@ -59,37 +61,43 @@ Body`);
 });
 
 async function checkShare(page, canonical, split) {
-  const host = page.locator(split ? ".rl-caption" : ".rl-actions-share");
+  const stage = page.locator(".rl-caption");
+  const host = page.locator(".rl-actions-share");
   const share = host.locator('[data-rl-action="share"]');
-  assert.equal(await page.locator('[data-rl-action="share"]:visible').count(), 1);
-  assert.equal(await page.locator(".rl-caption").isVisible(), split);
-  assert.equal(await page.locator(".rl-actions-share").isVisible(), !split);
-  assert.equal(await share.innerText(), "SHARE / 分享 ↗");
+  assert.equal(await stage.isVisible(), split);
+  assert.equal(await page.locator('[data-rl-action="share"]:visible').count(), split ? 2 : 1);
   const actions = page.locator(".rl-reader-actions [data-rl-action]:visible");
-  assert.deepEqual(await actions.evaluateAll(nodes => nodes.map(node => node.dataset.rlAction)),
-    split ? ["save", "top"] : ["save", "top", "share"]);
-  const [saveBox, topBox, shareBox] = await actions.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
-  assert.ok(Math.abs(saveBox.top - topBox.top) < 1);
-  if (!split) assert.ok(topBox.right < shareBox.left && Math.abs(topBox.top - shareBox.top) < 1);
-  const gaps = await page.locator('[data-rl-action="top"]').evaluate(top => {
-    const range = document.createRange();
-    range.selectNodeContents(top.firstChild);
-    const label = range.getBoundingClientRect();
-    return {
-      arrow: top.querySelector("svg").getBoundingClientRect().left - label.right,
-      save: label.left - document.querySelector('[data-rl-action="save"]').getBoundingClientRect().right,
-    };
-  });
-  assert.ok(gaps.arrow >= 0 && gaps.arrow <= 20, `TOP arrow gap: ${gaps.arrow}px`);
-  assert.ok(gaps.save > 20, `SAVE ARCHIVE to TOP gap: ${gaps.save}px`);
+  assert.deepEqual(await actions.evaluateAll(nodes => nodes.map(node => node.dataset.rlAction)), ["save", "top", "share"]);
+  assert.deepEqual((await actions.locator(".rl-action-command").allTextContents()).map(s => s.trim()), ["SAVE ARCHIVE", "TOP", "SHARE"]);
+  assert.deepEqual(await actions.locator(".rl-action-sub").allInnerTexts(), ["收藏档案", "返回顶部", "分享档案"]);
+  const [save, top, footer] = await actions.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+  assert.deepEqual([save.height, top.height, footer.height], [46, 46, 46]);
+  assert.ok(save.y === top.y && top.y === footer.y);
+  assert.equal(top.left - save.right, 12);
+  assert.equal(footer.left - top.right, 12);
+  assert.ok(Math.abs(top.width - footer.width) < .1 && Math.abs(save.width - top.width * 1.45) < .1);
+  const icons = await actions.locator("svg").evaluateAll(nodes => nodes.map(node => {
+    const { width, height } = node.getBoundingClientRect();
+    return [width, height, getComputedStyle(node).strokeWidth];
+  }));
+  assert.deepEqual(icons, Array(3).fill([12, 12, "1.35px"]));
+
   await page.evaluate(() => {
-    window.copied = window.fallback = null;
+    window.copied = [];
     Object.defineProperty(navigator, "clipboard", { configurable: true,
-      value: { writeText: async text => { window.copied = text; } } });
+      value: { writeText: async text => { window.copied.push(text); } } });
   });
+  if (split) {
+    const button = stage.locator("button");
+    assert.equal(await button.innerText(), "SHARE / 分享 ↗");
+    await button.click();
+    assert.equal(await button.innerText(), "已复制");
+    assert.equal(await stage.locator('[role="status"]').innerText(), "已复制");
+  }
   await share.click();
-  assert.equal(await page.evaluate(() => window.copied), canonical);
-  assert.equal(await share.innerText(), "COPIED / 已复制 ✓");
+  assert.deepEqual(await page.evaluate(() => window.copied), split ? [canonical, canonical] : [canonical]);
+  assert.equal(await share.locator("[data-share-label]").innerText(), "COPIED");
+  assert.equal(await share.locator("[data-share-subtitle]").innerText(), "已复制");
   assert.equal(await host.locator('[role="status"]').innerText(), "已复制");
   await page.evaluate(() => {
     navigator.clipboard.writeText = async () => { throw Error("Denied"); };
@@ -108,9 +116,13 @@ async function checkShare(page, canonical, split) {
   await share.click();
   assert.equal(await host.locator(".rl-share-manual input").inputValue(), canonical);
   assert.ok(await host.locator(".rl-share-manual input").isVisible());
+  assert.equal(await share.locator("[data-share-label]").innerText(), "COPY ERROR");
+  assert.equal(await share.locator("[data-share-subtitle]").innerText(), "复制失败");
+  await share.getByText("SHARE", { exact: true }).waitFor();
+  assert.equal(await share.locator("[data-share-subtitle]").innerText(), "分享档案");
 }
 
-test("live post keeps one functional SHARE when resizing between split and stacked layouts", async t => {
+test("live post keeps footer SHARE and toggles stage SHARE when resizing between split and stacked layouts", async t => {
   const site = await featureSite(t);
   await site.put("hugo.toml", site.config + '\n[params.rhine]\nliveBackground = "home"\n');
   await site.put("content/posts/layout.md", "---\ntitle: Layout\ndate: 2025-12-01\n---\n## Heading\n\n" + "Content.\n\n".repeat(50));
@@ -123,4 +135,21 @@ test("live post keeps one functional SHARE when resizing between split and stack
     await checkShare(page, canonical, width >= 1100);
   }
   assert.deepEqual(errors, []);
+});
+
+test("English commands omit subtitles and reflow at 540px of available width", async t => {
+  const site = await featureSite(t);
+  await site.put("hugo.toml", site.config.replace('"zh-CN"', '"en-US"').replace('"zh"', '"en"') +
+    '\n[params.rhine]\nliveBackground = "off"\n');
+  await site.put("content/posts/example.md", "---\ntitle: Example\ndate: 2025-12-01\n---\nBody");
+  const { page, base } = await featurePage(t, site);
+  await page.goto(base + "posts/example/");
+  const bar = page.locator(".rl-reader-actions");
+  assert.equal(await bar.locator(".rl-action-sub").count(), 0);
+  for (const width of [780, 560, 540, 539]) {
+    await page.locator(".rl-reader").evaluate((node, width) => node.style.width = width + "px", width);
+    assert.equal((await bar.boundingBox()).width, width);
+    const rows = await bar.locator("[data-rl-action]").evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().top));
+    assert.equal(new Set(rows).size, width < 540 ? 2 : 1);
+  }
 });

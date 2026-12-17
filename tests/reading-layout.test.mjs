@@ -52,6 +52,9 @@ for (const mode of ["no-js", "lite", "off", "failed"]) test(`${mode}: reading fa
     assert.equal(await reader.locator(".rl-prose #middle").count(), 1);
     assert.equal(await page.locator(".rl-caption").isVisible(), false);
     assert.equal(await page.locator(".rl-actions-share").isVisible(), mode !== "no-js");
+    const actions = page.locator(".rl-reader-actions [data-rl-action]:visible");
+    assert.deepEqual(await actions.evaluateAll(nodes => nodes.map(node => node.dataset.rlAction)),
+      mode === "no-js" ? ["top"] : ["save", "top", "share"]);
     await assertNoBand(page);
   }
   assert.deepEqual(errors, []);
@@ -86,8 +89,8 @@ async function assertComposition(page, theme, stacked) {
   const { width, height, reader, card, top, bottom, paper, ink, toc } = geometry;
   const label = `${width}×${height} ${theme}: ${JSON.stringify(geometry)}`;
   assert.equal(await page.locator(".rl-caption").isVisible(), !stacked, label);
-  assert.equal(await page.locator(".rl-actions-share").isVisible(), stacked, label);
-  assert.equal(await page.locator('[data-rl-action="share"]:visible').count(), 1, label);
+  assert.equal(await page.locator(".rl-actions-share").isVisible(), true, label);
+  assert.equal(await page.locator('[data-rl-action="share"]:visible').count(), stacked ? 1 : 2, label);
   assert.equal(geometry.theme, theme);
   assert.equal(geometry.veil, stacked ? "0" : "1");
   assert.match(paper, stacked ? /^rgb\(/ : /0\.8[56]\)$/);
