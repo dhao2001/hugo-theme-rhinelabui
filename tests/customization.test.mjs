@@ -20,7 +20,7 @@ ${config}
 [params.rhine.footer]
   showClock = false
   since = 2020
-  customText = "<custom>"
+  customText = " **custom** "
   links = [{name = "备案", url = "https://example.net/"}, {name = "Legal", url = "legal/"}]
 [params.rhine.icons]
   favicon = "brand.svg"
@@ -75,9 +75,9 @@ ${Object.keys(alerts).map(key => `> [!${key.toUpperCase()}]\n> Body`).join("\n\n
   assert.match(html, /slot-article-before[\s\S]*rl-prose[\s\S]*Custom license[\s\S]*Footer note[\s\S]*slot-article-after[\s\S]*rl-pager[\s\S]*rl-hud-bottom[\s\S]*slot-footer/);
   assert.match(html, /2020–\d{4} Site copyright/);
   assert.doesNotMatch(html, /class="rl-clock"|\d+ 字<\/span>/);
-  assert.match(html, /&lt;custom&gt;/);
-  assert.match(html, /href="https:\/\/example.net\/" target="_blank" rel="noopener">备案/);
-  assert.match(html, /href="\/blog\/legal\/">Legal/);
+  assert.match(html, /<strong>custom<\/strong>/);
+  assert.match(html, /href="https:\/\/example.net\/" target="_blank" rel="noopener"><span>备案<\/span>/);
+  assert.match(html, /href="\/blog\/legal\/"><span>Legal<\/span>/);
   assert.match(html, /rel="icon" href="\/blog\/brand.svg"/);
   assert.match(html, /rel="apple-touch-icon" href="\/blog\/touch.png"/);
   assert.equal(await read("brand.svg"), "<svg/>");
@@ -137,5 +137,61 @@ test("article licenses respect page overrides and render inline links under a ba
     assert.equal(await footer("off"), undefined);
     assert.equal(await footer("blank"), undefined);
     assert.match(await footer("custom"), /<\/strong> <a href="\/blog\/posts\/on\/">Custom<\/a><\/p>/);
+  }
+});
+
+test("only above opts into the upper site-info row", async t => {
+  const { put, read, build, config } = await featureSite(t);
+  for (const value of [undefined, "below", "", "unknown", "above"]) {
+    if (value !== undefined) await put("hugo.toml", config + `\n[params.rhine.footer]\ninfoRow = "${value}"\n`);
+    build(base);
+    const footer = (await read("index.html")).match(/<footer id="rl-hud-bottom"[^>]*>/)[0];
+    assert.equal(footer.includes('data-rl-info-row="above"'), value === "above");
+  }
+});
+
+test("site footer extensions, inline Markdown and badge URLs work under a subpath", async t => {
+  const { put, read, build, config } = await featureSite(t);
+  await put("content/posts/test.md", "---\ntitle: Test\ntags: [demo]\n---\nBody");
+  for (const layout of ["archives", "search", "page"]) {
+    await put(`content/${layout}.md`, `---\ntitle: Test\nlayout: ${layout}\n---`);
+  }
+  await put("hugo.toml", config + `
+[params.rhine.footer]
+  hudText = " "
+  customText = " "
+  showPoweredBy = false
+  showSession = false
+`);
+  build(base);
+  assert.doesNotMatch(await read("index.html"), /rl-(site-footer|footer-info|hud-text|powered|session)/);
+  await put("layouts/_partials/rhine/extend/site-footer.html", "<b>Visible slot</b>");
+  build(base);
+  assert.match(await read("index.html"), /rl-fallback.*rl-site-footer">\s*<div class="rl-site-footer-extra"><b>Visible slot/s);
+  await put("assets/badge.svg", "<svg/>");
+  await put("static/static.svg", "<svg/>");
+  await put("hugo.toml", config + `
+[markup.goldmark.renderer]
+  unsafe = true
+[params.rhine.footer]
+  hudText = " **OK** "
+  customText = " *Lab* <b>HQ</b> "
+  links = [
+    {name="A",url="a/",icon="/badge.svg"},
+    {name="B",url="b/",icon="static.svg"},
+    {name="C",url="c/",icon="//cdn.example.org/b.svg"},
+    {name="D",url="d/",icon="https://example.org/b.svg"}
+  ]
+`);
+  build(base);
+  for (const path of ["", "posts/test/", "posts/", "tags/", "tags/demo/", "archives/", "search/", "page/", "404.html"]) {
+    const html = await read(path.endsWith(".html") ? path : path + "index.html");
+    assert.match(html, /id="rl-swap".*rl-site-footer.*<em>Lab<\/em> <b>HQ<\/b>.*Visible slot.*<\/main>.*rl-hud-text"><strong>OK<\/strong>/s);
+    const icons = [...html.matchAll(/class="rl-footer-link-icon" src="([^"]+)" alt="" aria-hidden="true" loading="lazy" decoding="async"/g)].map(m => m[1]);
+    assert.equal(icons.length, 8);
+    assert.match(icons[0], /^\/blog\/badge\.\w+\.svg$/);
+    assert.equal(await read(icons[0].slice(6)), "<svg/>");
+    assert.deepEqual(icons.slice(1, 4), ["/blog/static.svg", "//cdn.example.org/b.svg", "https://example.org/b.svg"]);
+    assert.deepEqual(icons.slice(4), icons.slice(0, 4));
   }
 });

@@ -1,0 +1,8 @@
+{{- $info := partial "rhine/footer-info.html" . -}}
+{{- $extra := partial "rhine/extend/site-footer.html" . -}}
+{{- if or $info (strings.TrimSpace $extra) -}}
+<footer class="rl-site-footer">
+  {{ $info }}
+  {{ if strings.TrimSpace $extra }}<div class="rl-site-footer-extra">{{ $extra }}</div>{{ end }}
+</footer>
+{{- end -}}

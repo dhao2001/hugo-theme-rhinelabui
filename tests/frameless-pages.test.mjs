@@ -53,6 +53,10 @@ test("the persistent HUD and frameless reading surfaces follow each route and th
         continue;
       }
       assert.equal(state.fade, "-26px", label);
+      assert.equal(await page.locator(".rl-footer-info:visible").count(), 1, label);
+      const column = await page.locator(".rl-list-page,.rl-reader,.rl-not-found").boundingBox();
+      const siteFooter = await page.locator(".rl-site-footer").boundingBox();
+      assert.ok(Math.abs(column.x - siteFooter.x) < 1 && Math.abs(column.width - siteFooter.width) < 1, label);
       assert.deepEqual(state.page, ["0px", "rgba(0, 0, 0, 0)", "none", "none",
         theme === "dark" ? "rgb(234, 232, 225)" : "rgb(69, 67, 60)",
         theme === "dark" ? "17,24,27" : "234,229,225", true], label);

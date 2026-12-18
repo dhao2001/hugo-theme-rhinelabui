@@ -4,7 +4,7 @@
       {{- $external := or (urls.Parse .URL).IsAbs (hasPrefix .URL "//") -}}
       <a href="{{ .URL | relURL }}" rel="me noopener"{{ if $external }} target="_blank"{{ end }}>
         {{- partial "rhine/icon.html" (.Params.icon | default .Identifier | default "link") -}}
-        {{- .Name -}}
+        <span>{{ .Name }}</span>
       </a>
     {{- end -}}
   </div>

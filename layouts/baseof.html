@@ -13,7 +13,7 @@
   <div id="rl-veil" aria-hidden="true"></div>
   <header id="rl-hud-top">{{ partial "rhine/hud-top.html" . }}</header>
   <main id="rl-main" tabindex="-1"><div id="rl-swap" data-rl-kind="{{ partial "rhine/kind.html" . }}" data-rl-title="{{ .Title }}">{{ block "main" . }}{{ end }}</div></main>
-  <footer id="rl-hud-bottom">{{ partial "rhine/hud-bottom.html" . }}</footer>
+  <footer id="rl-hud-bottom" class="rl-hud-row"{{ if eq site.Params.rhine.footer.infoRow "above" }} data-rl-info-row="above"{{ end }}>{{ partial "rhine/hud-bottom.html" . }}</footer>
   <div id="rl-modal-root"></div>
   <div id="rl-boot"></div>
   <div id="rl-announcer" class="rl-sr-only" aria-live="polite"></div>

@@ -63,9 +63,11 @@ theme = "hugo-theme-rhinelabui"
 | `toc.enable` | `true` | 文章页显示目录 |
 | `toc.numbered` | `false` | 目录项启用多级编号（如 `1.2.3.`） |
 | `toc.numberHeadings` | `false` | 正文标题同步显示多级编号（目录关闭时同样生效） |
-| `footer.show*` | 全部 `true` | 分别控制底部 HUD 的 `showSocial`、`showSession`、`showOperator`、`showClock`、`showReinitialize`、`showPoweredBy` |
-| `footer.since` / `copyright` | `0` / `""` | 底部 HUD 版权年份与文字（`copyright` 留空时回退 `site.Copyright`） |
-| `footer.customText` / `links` | `""` / `[]` | 底部 HUD 自定义短文本与链接数组（`[{ name, url }]`，适合放备案号） |
+| `footer.show*` | 全部 `true` | 分别控制底部 HUD 与站点页脚的 `showSocial`、`showSession`、`showOperator`、`showClock`、`showReinitialize`、`showPoweredBy` |
+| `footer.since` / `copyright` | `0` / `""` | 站点版权年份与文字（`copyright` 留空时回退 `site.Copyright`；主页卡片态显示于底部 HUD，其余可滚动页面归位至正文末尾站脚） |
+| `footer.customText` / `links` | `""` / `[]` | 站点页脚自定义文案（支持行内 Markdown，混排原生 HTML 需开启 `markup.goldmark.renderer.unsafe = true`）与链接数组（`[{ name, url, icon }]`，`icon` 可选，适合放带徽标的站点外链或合规声明） |
+| `footer.hudText` | `""` | 底部 OS 状态行中段的可选极短状态文案（支持行内 Markdown，留空不生成元素；字数过长时的窄屏视觉平衡需自行把控） |
+| `footer.infoRow` | `"below"` | 窄屏主页 3D 卡片态底栏折为两行时，站点信息行相对 OS 状态行的位置：`below`（默认，位于 OS 状态行下方）或 `above`（位于上方） |
 | `article.cover` | `true` | 文章详情页顶部是否显示封面图（单篇 `cover: false` 可关闭） |
 | `article.readingTime` / `wordCount` / `headingAnchor` | 全部 `true` | 文章页阅读时间、字数与标题锚点开关（单篇 front matter 可覆盖） |
 | `article.footerText` | `""` | 文章底部页脚自定义说明文字 |
@@ -139,14 +141,14 @@ license: "本作品采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses
 - **年度归档页**：创建 `layout: "archives"` 页面即可按年份展示时间轴档案列表。
 - **独立搜索页**：创建 `layout: "search"` 页面即可使用全宽检索界面（支持 `?q=` URL 参数与标签/分类筛选），404 页面同时提供快捷检索入口。
 - **友链**：在任意页面 Front Matter 写入 `links` 数组（`title`、`website`、`description`、`image`）即可渲染友链卡片。
-- **图标与社交菜单**：内置线性 SVG 图标位于 `assets/rhine/icons/`（站点可放同名文件覆盖或新增）；`menus.main` 支持 `params.icon` 与 `params.newTab`，`menus.social` 默认显示在底部 HUD。
+- **图标与社交菜单**：内置线性 SVG 图标位于 `assets/rhine/icons/`（站点可放同名文件覆盖或新增）；`menus.main` 支持 `params.icon` 与 `params.newTab`，`menus.social` 显示在站点页脚与宽屏主页卡片态底栏。
 - **多语言**：配置多语言站点后，顶栏自动显示语言切换器，文章元信息展示译文链接，并按语言设置 `dir` 属性。
 
 ## 主题扩展
 
 站点无需修改主题源码即可通过以下位置扩展样式、脚本与资源：
 
-- **模板插槽**：在站点目录创建同名文件覆盖 `layouts/_partials/rhine/extend/{head,footer,article-before,article-after}.html`。
+- **模板插槽**：在站点目录创建同名文件覆盖 `layouts/_partials/rhine/extend/{head,footer,site-footer,article-before,article-after}.html`（`site-footer.html` 为可滚动页面末尾的可见站脚扩展区，`footer.html` 位于 `</body>` 前）。
 - **自定义样式与脚本**：放置 `assets/rhine/css/custom.css`（自动并入主样式表压缩并加指纹）与 `assets/rhine/js/custom.js`（作为 ES Module 加载）。
 - **外部库自托管**：PhotoSwipe、KaTeX、Mermaid 与 Giscus 的脚本/样式地址集中声明在 `data/rhine/external.toml`，站点可覆盖同名数据文件指向自托管资源。
 - **前端扩展 API**：`custom.js` 可通过 `window.Rhine` 注册随 PJAX 切页自动挂载与清理的功能（`registerFeature`）、按需加载脚本/样式/模块（`loadScript` / `loadStyle` / `loadModule`）、接入浮层栈（`pushOverlay`）以及订阅 `rl:themechange` / `rl:navigate` / `rl:beforeswap` 事件。

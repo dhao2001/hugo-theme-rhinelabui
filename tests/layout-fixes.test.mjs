@@ -97,7 +97,7 @@ test("portrait controls and wide-phone controls remain clear of the visible foot
           return [{ name: element.getAttribute("data-rl-action") || element.getAttribute("aria-label"),
             left, right, top: rect.top, bottom: rect.bottom, height: rect.height }];
         });
-        const footer = [...document.querySelectorAll("#rl-hud-bottom>*")].flatMap(element => {
+        const footer = [...document.querySelectorAll("#rl-hud-bottom > * > *")].flatMap(element => {
           const rect = element.getBoundingClientRect();
           return rect.width && rect.height ? [{ name: element.className, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }] : [];
         });

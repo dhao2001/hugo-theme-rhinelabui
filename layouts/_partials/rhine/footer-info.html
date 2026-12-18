@@ -1,0 +1,37 @@
+{{- $footer := site.Params.rhine.footer -}}
+{{- $year := now.Year -}}
+{{- $since := int $footer.since -}}
+{{- $copyright := $footer.copyright | default site.Copyright -}}
+{{- $showYear := and (gt $since 0) (le $since $year) -}}
+{{- $custom := strings.TrimSpace ($footer.customText | default "") -}}
+{{- if or $showYear $copyright $custom $footer.links (and $footer.showSocial site.Menus.social) -}}
+<div class="rl-footer-info">
+  {{ if $footer.showSocial }}{{ partial "rhine/social.html" . }}{{ end }}
+  {{ if or $showYear $copyright }}
+    <span class="rl-footer-copy"><span class="rl-sr-only">{{ i18n "copyright" }}</span>© {{ if $showYear }}{{ if lt $since $year }}{{ $since }}–{{ end }}{{ $year }} {{ end }}{{ $copyright }}</span>
+  {{ end }}
+  {{ with $footer.links }}
+  <div class="rl-footer-links">
+    {{ range . }}
+      {{ $external := or (urls.Parse .url).IsAbs (hasPrefix .url "//") }}
+      <a href="{{ if $external }}{{ .url }}{{ else }}{{ strings.TrimPrefix "/" .url | relURL }}{{ end }}"{{ if $external }} target="_blank" rel="noopener"{{ end }}>
+        {{- with strings.TrimSpace (.icon | default "") -}}
+          {{- $src := . -}}
+          {{- if not (findRE `(?i)^(https?:)?//` .) -}}
+            {{- $path := strings.TrimPrefix "/" . -}}
+            {{- with resources.Get $path -}}
+              {{- $src = (. | fingerprint).RelPermalink -}}
+            {{- else -}}
+              {{- $src = $path | relURL -}}
+            {{- end -}}
+          {{- end -}}
+          <img class="rl-footer-link-icon" src="{{ $src }}" alt="" aria-hidden="true" loading="lazy" decoding="async">
+        {{- end -}}
+        <span>{{ .name }}</span>
+      </a>
+    {{ end }}
+  </div>
+  {{ end }}
+  {{ if $custom }}<span class="rl-footer-custom">{{ .RenderString (dict "display" "inline") $custom }}</span>{{ end }}
+</div>
+{{- end -}}
