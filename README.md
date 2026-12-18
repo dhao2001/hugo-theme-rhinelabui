@@ -67,6 +67,7 @@ theme = "hugo-theme-rhinelabui"
 | `footer.since` / `copyright` | `0` / `""` | 站点版权年份与文字（`copyright` 留空时回退 `site.Copyright`；主页卡片态显示于底部 HUD，其余可滚动页面归位至正文末尾站脚） |
 | `footer.customText` / `links` | `""` / `[]` | 站点页脚自定义文案（支持行内 Markdown，混排原生 HTML 需开启 `markup.goldmark.renderer.unsafe = true`）与链接数组（`[{ name, url, icon }]`，`icon` 可选，适合放带徽标的站点外链或合规声明） |
 | `footer.hudText` | `""` | 底部 OS 状态行中段的可选极短状态文案（支持行内 Markdown，留空不生成元素；字数过长时的窄屏视觉平衡需自行把控） |
+| `footer.infoRow` | `"below"` | 窄屏主页 3D 卡片态底栏折为两行时，站点信息行相对 OS 状态行的位置：`below`（默认，位于 OS 状态行下方）或 `above`（位于上方） |
 | `article.cover` | `true` | 文章详情页顶部是否显示封面图（单篇 `cover: false` 可关闭） |
 | `article.readingTime` / `wordCount` / `headingAnchor` | 全部 `true` | 文章页阅读时间、字数与标题锚点开关（单篇 front matter 可覆盖） |
 | `article.footerText` | `""` | 文章底部页脚自定义说明文字 |
