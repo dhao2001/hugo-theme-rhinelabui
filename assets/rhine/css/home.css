@@ -17,6 +17,27 @@ html[data-rl-kind="post"].rl-live #rl-scene::after {
 html[data-rl-kind="post"].rl-live .rl-stage-slot { pointer-events: none; }
 html.rl-intro-seeking :is(.rl-archive-hud,.rl-list-toggle){visibility:hidden;opacity:0;pointer-events:none}
 html.rl-intro-seeking .rl-archive-hud :is(a,button){pointer-events:none}
+.rl-intro-overlay {
+  --powered: calc(var(--rl-powered-bottom) + var(--rl-powered-height));
+  position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none;
+  color: var(--rl-ink);
+  padding: calc(var(--rl-header-height,0px) + 12px) env(safe-area-inset-right)
+    calc(max(var(--powered),var(--rl-hud-inset) + var(--rl-hud-bottom-height,0px)) + 12px) env(safe-area-inset-left);
+}
+@media (width < 600px), (orientation: landscape) and (height < 600px) {
+  .rl-intro-overlay { --powered: 0px; }
+}
+.rl-intro-overlay * { transition-property: none; }
+.rl-intro-overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: currentColor; }
+.rl-intro-overlay line {
+  transform-origin: right center; stroke: currentColor;
+  stroke: color-mix(in srgb,var(--rl-ink) 70%,var(--rl-paper));
+}
+[data-rl-theme="light"] .rl-intro-overlay line { stroke: #504b41; }
+.rl-intro-overlay span {
+  position: absolute; width: max-content; white-space: pre; transform-origin: left center;
+  font-family: var(--rl-font-sans); font-weight: 700;
+}
 .rl-home{position:relative;min-height:calc(100svh - 1px)}
 /* Keep the poster uncovered while the preferred card view is preparing. */
 .rl-scene-pending:not(.rl-listview) :is(.rl-home,.rl-fallback){display:none}
