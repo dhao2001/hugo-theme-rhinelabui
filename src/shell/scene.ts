@@ -146,7 +146,8 @@ export class SceneManager {
   }
   private appliedReduced?: boolean;
   private get skipSeek() {
-    return this.settings.reduced || this.settings.lite || this.settings.listView;
+    return this.settings.reduced || this.settings.lite || this.settings.listView ||
+      document.documentElement.classList.contains("rl-modal-open");
   }
   private hudFade?: AbortController;
   private revealHUD = (animate: boolean) => {
@@ -171,6 +172,10 @@ export class SceneManager {
   updateTheme(immediate: boolean) {
     this.updateMotion();
     this.controller?.setTheme(this.settings.dark, immediate || !!this.boot);
+  }
+  cancelSeek() {
+    this.hudFade?.abort();
+    if (document.documentElement.classList.contains("rl-live")) this.controller?.cancelIntro();
   }
   updateSettings() {
     if (this.skipSeek) {

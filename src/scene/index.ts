@@ -25,6 +25,7 @@ import { configureInternalOptics } from "./internal-optics";
 import { PerfProbe, perfEnabled } from "./perf-probe";
 import { GPUFrameTiming } from "./gpu-frame-timing";
 import { QualityGovernor, RefreshClock, CALIBRATION_BUDGET, qualityMemoryKey, parseRememberedQuality, percentile, type GovernorState, type QualityResult, type CaptureScale } from "./quality-governor";
+import { IntroOverlay } from "./intro-overlay";
 import { InspectionOverlay } from "./inspection-overlay";
 import { DecryptionController } from "./decryption";
 import {
@@ -134,6 +135,8 @@ class ArchiveScene implements SceneController {
   private lastSubmittedFrame = 0;
   private introStart: number | null = null;
   private introReveal?: (animate: boolean) => void;
+  private introOverlay?: IntroOverlay | null;
+  private introMotion?: MediaQueryList;
   private awaitingIntro = false;
   private calibrating = false;
   private introRequested = false;
@@ -194,6 +197,7 @@ class ArchiveScene implements SceneController {
   }
   setLayout(layout: SceneLayoutInput | null) {
     if (this.disposed) return;
+    this.introOverlay?.resize(this.viewportWidth, this.viewportHeight);
     const rect = layout?.kind === "post" ? layout.showcase : null;
     const next = rect && rect.width > 0 && rect.height > 0 ? rect : null;
     const prev = this.showcase;
@@ -355,7 +359,26 @@ class ArchiveScene implements SceneController {
     this.refresh.reset(this.lastSubmittedFrame);
     this.raf = requestAnimationFrame(this.frame);
   }
+  private drawIntroOverlay(frame: number) {
+    // Diagnostic playIntro() without a shell handoff has no title.
+    if (!this.introReveal || this.mode !== "archive" || !this.options.index.records.length) return;
+    if (this.introOverlay === undefined) {
+      try {
+        this.introMotion ??= matchMedia("(prefers-reduced-motion: reduce)");
+        this.introOverlay = new IntroOverlay(this.container, this.viewportWidth, this.viewportHeight);
+      } catch {
+        // Decorative setup must never block playback or retry on every draw.
+        this.introOverlay = null;
+      }
+    }
+    this.introOverlay?.render(frame, !!this.introMotion?.matches);
+  }
+  private clearIntroOverlay() {
+    this.introOverlay?.dispose();
+    this.introOverlay = undefined;
+  }
   private releaseIntroHUD(animate = false) {
+    this.clearIntroOverlay();
     const reveal = this.introReveal;
     this.introReveal = undefined;
     reveal?.(animate);
@@ -373,12 +396,17 @@ class ArchiveScene implements SceneController {
     }
   }
   holdIntro(onReveal?: (animate: boolean) => void) {
+    if (this.disposed) return;
+    this.introStart = null;
+    this.introRequested = false;
+    this.releaseIntroHUD();
     this.cancelPointer();
     this.awaitingIntro = true;
     this.introReveal = onReveal;
   }
   playIntro() {
     if (this.disposed || this.mode !== "archive") return;
+    this.clearIntroOverlay();
     if (this.calibrating) { this.introRequested = true; return; }
     this.awaitingIntro = false;
     this.renderer.domElement.style.opacity = "1";
@@ -651,12 +679,16 @@ class ArchiveScene implements SceneController {
     const frozen = this.paused && this.themePending && !this.snapPending;
     let cinematic = this.awaitingIntro ? { frame: firstFrame } : undefined;
     if (this.introStart !== null) {
-      const end = this.introStart + (previewFrame - firstFrame) / filmFPS;
-      const frame = time >= end ? previewFrame : firstFrame + Math.max(0, time - this.introStart) * filmFPS;
+      const elapsed = Math.max(0, time - this.introStart) * filmFPS;
+      // Preserve exact frame timestamps across subtraction of a large clock origin.
+      const nearest = Math.round(elapsed);
+      const frame = firstFrame + (time === this.introStart + nearest / filmFPS ? nearest : elapsed);
       // Even a late RAF commits the exact interactive endpoint before release.
       cinematic = { frame: Math.min(frame, previewFrame) };
       // Cinematic frames already suppress breathing. Only input restarts the quiet window.
-      if (frame >= hudFrame && this.introReveal) this.releaseIntroHUD(frame < previewFrame);
+      if (frame >= hudFrame) this.releaseIntroHUD(frame < previewFrame);
+      else if (frame >= firstFrame + 1) this.drawIntroOverlay(frame);
+      else if (this.introOverlay) this.clearIntroOverlay();
       if (frame >= previewFrame) this.introStart = null;
     }
     if (this.snapPending) {
@@ -1876,6 +1908,7 @@ class ArchiveScene implements SceneController {
     this.fit = null;
     this.renderState.invalidate();
     const w = this.viewportWidth, h = this.viewportHeight;
+    this.introOverlay?.resize(w, h);
     const dimensions = resizeQuality(
       this.renderer,
       this.composer,

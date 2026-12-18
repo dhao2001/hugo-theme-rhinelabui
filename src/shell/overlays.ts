@@ -1,4 +1,5 @@
 export class OverlayStack {
+  onOpen = () => {};
   private stack: Array<{ close: () => void }> = [];
 
   constructor() {
@@ -18,6 +19,7 @@ export class OverlayStack {
     const entry = { close };
     this.stack.push(entry);
     document.documentElement.classList.add("rl-modal-open");
+    this.onOpen();
     return () => {
       const index = this.stack.indexOf(entry);
       if (index >= 0) this.stack.splice(index, 1);

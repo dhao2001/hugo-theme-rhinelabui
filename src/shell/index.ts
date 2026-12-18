@@ -77,6 +77,7 @@ if (configNode?.textContent) {
       // Only an arrived route owns the scene, even if this request stalls or is cancelled.
       void router.navigate(record.url);
     };
+    overlays.onOpen = () => scene.cancelSeek();
     scene.onActivate = open;
     scene.onQuality = () => modals.updateSettings();
     modals.onReplay = () => { if (kind() === "home") void scene.start(true); };
