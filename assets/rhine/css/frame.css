@@ -11,6 +11,14 @@ html[data-rl-kind="home"] .rl-brand-arrow { display: none; }
 .rl-brand-tagline { display: block; font-size: 10px; line-height: 1.25; font-weight: 600; letter-spacing: .03em; }
 .rl-brand-system { display: flex; justify-content: space-between; font-size: 18px; line-height: 1.2; letter-spacing: .04em; }
 .rl-brand-system b { margin-left: .4em; letter-spacing: .085em; }
+.rl-brand-stock :is(.rl-brand-name,.rl-brand-tagline) {
+  display: flex; justify-content: space-between; flex-wrap: wrap; letter-spacing: normal;
+}
+.rl-brand-stock .rl-brand-name { column-gap: .053em; }
+.rl-brand-stock .rl-brand-tagline { column-gap: .03em; }
+.rl-brand-stock :is(.rl-brand-name,.rl-brand-tagline) > span { flex: none; white-space: pre; }
+.rl-brand-stock .rl-brand-system b { display: inline-flex; column-gap: .085em; letter-spacing: normal; }
+.rl-brand-stock .rl-brand-system b > span { flex: none; }
 .rl-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 22px; margin-left: auto; font-size: 12px; }
 .rl-nav a { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .rl-nav-label { display: inline-flex; align-items: center; gap: 5px; line-height: 16px; }

@@ -1,10 +1,27 @@
 {{- $brand := site.Params.rhine.brand -}}
-<a class="rl-brand" href="{{ site.Home.RelPermalink }}" aria-label="{{ $brand.name | default "RHINE LAB" }} — {{ i18n "home" }}">
+{{- $name := $brand.name | default "RHINE LAB" -}}
+{{- $tagline := $brand.tagline | default "SYNTHESIZE INFORMATION" -}}
+{{- $system := $brand.system | default "ANALYSIS" -}}
+{{- $mark := $brand.systemMark | default "OS" -}}
+{{- $stock := and (eq $name "RHINE LAB") (eq $tagline "SYNTHESIZE INFORMATION") (eq $system "ANALYSIS") (eq $mark "OS") -}}
+<a class="rl-brand" href="{{ site.Home.RelPermalink }}" aria-label="{{ $name }} — {{ i18n "home" }}">
   <span class="rl-brand-arrow" aria-hidden="true">←</span>
-  <span class="rl-brand-text">
-    <strong class="rl-brand-name">{{ $brand.name | default "RHINE LAB" }}</strong>
-    <span class="rl-brand-tagline">{{ $brand.tagline | default "SYNTHESIZE INFORMATION" }}</span>
-    <span class="rl-brand-system">{{ $brand.system | default "ANALYSIS" }} <b>{{ $brand.systemMark | default "OS" }}</b></span>
+  <span class="rl-brand-text{{ if $stock }} rl-brand-stock{{ end }}">
+    {{- if $stock }}
+    <strong class="rl-brand-name">
+      {{- range strings.Split $name "" -}}<span>{{ . }}</span>{{- end -}}
+    </strong>
+    <span class="rl-brand-tagline">
+      {{- range strings.Split $tagline "" -}}<span>{{ . }}</span>{{- end -}}
+    </span>
+    <span class="rl-brand-system">{{ $system }} <b>
+      {{- range strings.Split $mark "" -}}<span>{{ . }}</span>{{- end -}}
+    </b></span>
+    {{- else }}
+    <strong class="rl-brand-name">{{ $name }}</strong>
+    <span class="rl-brand-tagline">{{ $tagline }}</span>
+    <span class="rl-brand-system">{{ $system }} <b>{{ $mark }}</b></span>
+    {{- end }}
   </span>
 </a>
 <nav class="rl-nav" aria-label="{{ i18n "mainNavigation" }}">
