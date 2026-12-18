@@ -21,7 +21,7 @@ html[data-rl-view-change] [inert],html[data-rl-view-change] [inert] :is(a,button
 html[data-rl-view-change] [data-rl-view-row]{animation:rl-view-row-in .095s var(--rl-ease) calc(.26s + var(--rl-view-row)*.035s) both}
 html[data-rl-view-change] .rl-home::after{content:"";position:fixed;left:var(--rl-edge);right:var(--rl-edge);top:calc(var(--rl-header-height,92px) - 3px);height:6px;pointer-events:none;z-index:1;background:linear-gradient(var(--rl-ink),var(--rl-ink)) left top/6px 6px no-repeat,linear-gradient(var(--rl-ink),var(--rl-ink)) left 3px/100% 1px no-repeat;transform:translateY(clamp(0px,calc(var(--rl-view-reveal)*100svh - var(--rl-header-height,92px)),calc(100svh - var(--rl-header-height,92px) - var(--rl-list-bottom,0px) - 3px)));opacity:clamp(0,calc(min(var(--rl-view-reveal),calc(1 - var(--rl-view-reveal)))*12),.82)}
 @keyframes rl-view-row-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-@media(max-width:599px),(orientation:landscape) and (max-height:599px){
+@media(width < 600px),(orientation:landscape) and (height < 600px){
   html.js[data-rl-view-change] .rl-home{background:transparent}
   html[data-rl-view-change] .rl-home::before{content:"";position:fixed;inset:0;background:var(--rl-paper);z-index:-1;pointer-events:none}
   html[data-rl-view-change] .rl-fallback{background:transparent}

@@ -4,7 +4,7 @@
   .rl-tools .rl-tool-label { display: none; }
   [data-rl-kind="home"] .rl-tools .rl-tool-label { display: inline; }
 }
-@media (max-width: 899px), (orientation: landscape) and (max-height: 599px) {
+@media (width < 900px), (orientation: landscape) and (height < 600px) {
   :root { --rl-edge: 20px; }
   #rl-hud-top,[data-rl-kind="home"] #rl-hud-top {
     padding: calc(10px + env(safe-area-inset-top)) var(--rl-edge) 4px;
@@ -32,7 +32,7 @@
   .rl-record-meta { flex-basis: 78px; font-size: 9px; }
   .rl-record-number { flex-basis: 50px; font-size: 10px; }
 }
-@media (max-width: 599px) {
+@media (width < 600px) {
   :root { --rl-edge: 16px; }
   .rl-prose { font-size: 16px; line-height: 1.9; }
   .rl-reader-head h1 { font-size: 27px; margin-top: 17px; }
@@ -57,7 +57,7 @@
   .rl-code pre { font-size: 12px; padding: 14px; }
   .rl-prose th,.rl-prose td { padding: 8px 10px; }
 }
-@media (max-width: 599px), (orientation: landscape) and (max-height: 599px) {
+@media (width < 600px), (orientation: landscape) and (height < 600px) {
   html[data-rl-kind="home"] { --rl-hud-inset: 0px; }
   html[data-rl-kind="home"] .rl-hud-row { column-gap: 12px; }
   html[data-rl-kind="home"] #rl-hud-bottom { min-height: calc(44px + env(safe-area-inset-bottom)); padding: 0 var(--rl-edge) env(safe-area-inset-bottom); }
@@ -71,13 +71,12 @@
   .rl-powered i { width: 12px; height: 3px; margin-left: 3px; }
   :where(html:not([data-rl-kind="home"]),html.rl-listview,html:not(.rl-live,.rl-lite)) .rl-hud-row :is(.rl-session span,.rl-operator,.rl-clock,.rl-powered i) { display: none; }
 }
-@media (max-width: 599px) and (orientation: portrait) {
-  html[data-rl-kind="home"] .rl-hud-row { column-gap: 10px; }
-  .rl-hud-row :is(.rl-social,.rl-session span,.rl-powered i,.rl-clock,.rl-operator,.rl-copy-tight) { display: none; }
+@media (width < 900px) and (orientation: portrait) {
+  html[data-rl-kind="home"]:is(.rl-live,.rl-lite):not(.rl-listview) .rl-hud-row { column-gap: 8px; letter-spacing: 0; --rl-info-gap: 7px; }
+  html[data-rl-kind="home"]:is(.rl-live,.rl-lite):not(.rl-listview) .rl-powered { font-size: 8px; gap: 3px; }
   .rl-hud-center { font-size: 9px; }
-  .rl-hud-center .rl-footer-copy { white-space: nowrap; }
 }
-@media screen and (orientation: landscape) and (max-height: 599px) {
+@media screen and (orientation: landscape) and (height < 600px) {
   html[data-rl-kind="home"] .rl-hud-row { column-gap: 8px; letter-spacing: 0; --rl-info-gap: 7px; }
   html { --rl-anchor-gap: 10px; }
   .rl-fallback { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }

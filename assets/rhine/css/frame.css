@@ -86,11 +86,12 @@ html[data-rl-kind="home"]:is(.rl-live,.rl-lite):not(.rl-listview) .rl-powered { 
   :where(html[data-rl-kind="home"]:is(.rl-live,.rl-lite):not(.rl-listview)) .rl-hud-center:has(.rl-footer-info) {
     display: block; grid-row: 1; grid-column: 1 / -1;
   }
-  .rl-hud-row:is([data-rl-hud-tier="0"],[data-rl-hud-tier="1"],[data-rl-hud-tier="2"],[data-rl-hud-tier="3"]) {
+  .rl-hud-row[data-rl-hud-tier]:not([data-rl-hud-tier="5"]) {
     white-space: nowrap;
     &:has(.rl-footer-info):not(.rl-hud-empty) {
       grid-template-columns: minmax(0,1fr) max-content minmax(0,1fr);
-      & .rl-hud-center { grid-column: 2; }
+      &[data-rl-hud-align="gap"] { grid-template-columns: auto minmax(0,1fr) auto; }
+      & .rl-hud-center { grid-column: 2; justify-self: center; }
       & .rl-hud-end { grid-column: 3; }
     }
     & :is(.rl-footer-info,.rl-social,.rl-footer-links,.rl-hud-text) { flex-wrap: nowrap; white-space: nowrap; }
@@ -98,11 +99,12 @@ html[data-rl-kind="home"]:is(.rl-live,.rl-lite):not(.rl-listview) .rl-powered { 
   .rl-hud-empty .rl-hud-center { display: none !important; }
   [data-rl-hud-tier]:not([data-rl-hud-tier="0"]) .rl-session span { display: none; }
   [data-rl-hud-tier]:not([data-rl-hud-tier="0"]) .rl-powered:not(.rl-floating) i { display: none; }
-  :is([data-rl-hud-tier="2"],[data-rl-hud-tier="3"],[data-rl-hud-tier="4"]) {
+  :is([data-rl-hud-tier="2"],[data-rl-hud-tier="3"],[data-rl-hud-tier="4"],[data-rl-hud-tier="5"]) {
     & .rl-footer-copy { display: none; }
     & .rl-social span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   }
-  :is([data-rl-hud-tier="3"],[data-rl-hud-tier="4"]) :is(.rl-operator,.rl-clock) { display: none; }
+  :is([data-rl-hud-tier="4"],[data-rl-hud-tier="5"]) .rl-social { display: none; }
+  :is([data-rl-hud-tier="3"],[data-rl-hud-tier="4"],[data-rl-hud-tier="5"]) :is(.rl-operator,.rl-clock) { display: none; }
 }
 .rl-footer-info a { text-decoration: underline; text-underline-offset: .2em; }
 .rl-footer-info a:hover { color: var(--rl-accent); }

@@ -16,7 +16,7 @@ async function check(page, card, variant) {
   await settle(page);
   await page.waitForFunction(() => Math.abs(parseFloat(document.documentElement.style.getPropertyValue("--rl-hud-bottom-height")) -
     document.querySelector("#rl-hud-bottom").getBoundingClientRect().height) < .5);
-  const issues = await page.evaluate(({card, variant}) => {
+  const { issues, tier } = await page.evaluate(({card, variant}) => {
     const issues = [];
     const get = selector => document.querySelector(selector);
     const box = selector => get(selector).getBoundingClientRect();
@@ -26,7 +26,9 @@ async function check(page, card, variant) {
     const range = document.createRange();
     range.selectNodeContents(get(".rl-reinit"));
     if (range.getBoundingClientRect().height > 18 || reset.right > innerWidth) issues.push("reset wraps");
-    if (!!box(".rl-site-footer").height === card || !!box("#rl-hud-bottom .rl-footer-info").height !== card)
+    const { rlHudTier: tier, rlHudAlign: align } = get("#rl-hud-bottom").dataset;
+    const hasCenter = card && (variant === "rich" || +tier < (variant === "sparse" ? 2 : 4));
+    if (!!box(".rl-site-footer").height === card || !!box("#rl-hud-bottom .rl-footer-info").height !== hasCenter)
       issues.push("wrong footer");
     for (const item of document.querySelectorAll("#rl-hud-bottom,.rl-site-footer,.rl-footer-info,.rl-footer-info > *")) {
       if (item.clientWidth && item.scrollWidth > item.clientWidth + 1)
@@ -37,24 +39,30 @@ async function check(page, card, variant) {
       if (!powered.width || !dot.width || dot.left < powered.right || reset.left - dot.right < 60 ||
           Math.abs(dot.top + dot.height / 2 - reset.top - reset.height / 2) > 1 ||
           box(".rl-session span").width || box(".rl-clock").width || box(".rl-operator").width ||
-          get("#rl-hud-bottom .rl-social")?.offsetWidth) issues.push("phone status row");
+          (card && +tier < 3)) issues.push("phone status row");
     }
-    const tier = get("#rl-hud-bottom").dataset.rlHudTier;
-    if (!!tier !== (card && !narrow)) issues.push(["mode", tier]);
+    if (card ? !/^[0-5]$/.test(tier) : tier !== undefined) issues.push(["mode", tier]);
     if (card) {
       const center = box(".rl-hud-center");
       if (!box(".rl-powered").width) issues.push("missing credit");
-      if (tier && tier !== "4" && center.width) {
-        if (Math.abs(center.left + center.width / 2 - innerWidth / 2) > 1) issues.push("center drift");
-        if (box(".rl-hud-start").right > center.left || box(".rl-hud-end").left < center.right)
-          issues.push(["overlap", tier]);
+      const start = box(".rl-hud-start"), end = box(".rl-hud-end");
+      if (!!box(".rl-hud-center .rl-footer-copy").width !== (+tier < 2)) issues.push(["copyright", tier]);
+      if (variant !== "sparse" && !!box(".rl-hud-center .rl-social").width !== (+tier < 4)) issues.push(["social", tier]);
+      if (center.width && tier !== "5") {
+        const expected = align === "gap" ? (start.right + end.left) / 2 : innerWidth / 2;
+        if (Math.abs(center.left + center.width / 2 - expected) > 1) issues.push(["center drift", tier, align]);
+        if (start.right > center.left || end.left < center.right) issues.push(["overlap", tier]);
+        for (const side of [start, end]) {
+          if (Math.abs(center.top + center.height / 2 - side.top - side.height / 2) > 1) issues.push(["split row", tier]);
+        }
+      } else if (center.width && center.bottom > Math.min(start.top, end.top)) {
+        issues.push("center must be above status");
       }
       if (innerWidth === 768 && variant === "sparse" && (tier !== "0" || !box(".rl-clock").width))
         issues.push(["unnecessary shedding", tier]);
       if (variant === "rich") {
         const [first, second] = [...document.querySelectorAll(".rl-hud-center .rl-footer-links a")];
         if (first.offsetTop !== second.offsetTop || !first.offsetWidth) issues.push("split links");
-        if (narrow && box(".rl-hud-center .rl-footer-copy").width) issues.push("portrait copy");
       }
       const hint = box(".rl-archive-hint");
       if (hint.height && +getComputedStyle(get(".rl-archive-hint")).opacity &&
@@ -62,7 +70,7 @@ async function check(page, card, variant) {
       for (const name of ["archive-counter", "column-navigation", "archive-navigation", "list-toggle", "archive-callout"]) {
         if (box(".rl-" + name).bottom > hud.top + .5) issues.push([name, box(".rl-" + name).bottom, hud.top]);
       }
-      if (tier !== "4" && innerHeight < 600 && box("#rl-hud-bottom .rl-footer-info").height > 18) issues.push("landscape wraps");
+      if (tier !== "5" && innerHeight < 600 && box("#rl-hud-bottom .rl-footer-info").height > 18) issues.push("landscape wraps");
     } else {
       const list = get(".rl-fallback");
       const scroller = list && getComputedStyle(list).position === "fixed" ? list : document.scrollingElement;
@@ -84,9 +92,44 @@ async function check(page, card, variant) {
             ((second.left + parseFloat(dot.left) + 4 <= links.getBoundingClientRect().left) !== wrapped)) issues.push("dot");
       }
     }
-    return issues;
+    return { issues, tier };
   }, {card, variant});
   assert.deepEqual(issues, [], JSON.stringify([page.viewportSize(), card, issues]));
+  return Number(tier);
+}
+
+async function checkShrink(page, url) {
+  let previous = 0;
+  for (const width of [1440, 1280, 1024, 915, 768, 667, 604, 600, 599, 592, 540, 480, 430, 412, 393, 375, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    const tier = await check(page, true, "rich");
+    assert.ok(tier >= previous, `${width}px regressed from T${previous} to T${tier}`);
+    if (width === 604 || width === 592) assert.ok([3, 4].includes(tier), `${width}px selected T${tier}`);
+    previous = tier;
+  }
+
+  await page.evaluate(src => {
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;inset:0;border:0;width:599.2px;height:900px";
+    frame.name = "fractional";
+    frame.src = src;
+    document.body.append(frame);
+  }, url);
+  const iframe = page.locator('iframe[name="fractional"]');
+  await iframe.contentFrame().locator("html.rl-lite #rl-hud-bottom[data-rl-hud-tier]").waitFor();
+  const frame = page.frame("fractional");
+  await settle(frame);
+  const result = await frame.evaluate(() => {
+    const credit = document.querySelector(".rl-powered");
+    const navigation = document.querySelector(".rl-column-navigation").getBoundingClientRect();
+    const powered = credit.getBoundingClientRect();
+    return {
+      position: getComputedStyle(credit).position,
+      clear: powered.height > 0 && navigation.height > 0 && powered.top >= navigation.bottom,
+    };
+  });
+  assert.deepEqual(result, { position: "static", clear: true });
+  await iframe.evaluate(node => node.remove());
 }
 
 const standard = `
@@ -133,6 +176,7 @@ for (const [variant, config] of Object.entries(fixtures)) test(`${variant} card,
   });
   await page.goto(url);
   await page.locator("html.rl-lite").waitFor();
+  if (variant === "rich") await checkShrink(page, url);
   for (const card of [true, false]) {
     if (!card) await page.locator(".rl-list-toggle").click();
     for (const [width, height] of sizes) {
@@ -157,7 +201,7 @@ for (const [variant, config] of Object.entries(fixtures)) test(`${variant} card,
     await page.waitForFunction(previous => document.querySelector(".rl-clock").dateTime !== previous, paused, { timeout: 800 });
     await page.addStyleTag({ content: ".rl-hud-center .rl-footer-custom { width: 530px; max-width: 100% }" });
     await page.setViewportSize({ width: 667, height: 375 });
-    await page.locator('[data-rl-hud-tier="4"]').waitFor();
+    await page.locator('[data-rl-hud-tier="5"]').waitFor();
     await check(page, true, variant);
     await page.locator(".rl-list-toggle").click();
     await page.setViewportSize({ width: 1440, height: 900 });

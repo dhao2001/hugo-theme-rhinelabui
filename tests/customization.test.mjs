@@ -76,8 +76,8 @@ ${Object.keys(alerts).map(key => `> [!${key.toUpperCase()}]\n> Body`).join("\n\n
   assert.match(html, /2020–\d{4} Site copyright/);
   assert.doesNotMatch(html, /class="rl-clock"|\d+ 字<\/span>/);
   assert.match(html, /<strong>custom<\/strong>/);
-  assert.match(html, /href="https:\/\/example.net\/" target="_blank" rel="noopener">备案/);
-  assert.match(html, /href="\/blog\/legal\/">Legal/);
+  assert.match(html, /href="https:\/\/example.net\/" target="_blank" rel="noopener"><span>备案<\/span>/);
+  assert.match(html, /href="\/blog\/legal\/"><span>Legal<\/span>/);
   assert.match(html, /rel="icon" href="\/blog\/brand.svg"/);
   assert.match(html, /rel="apple-touch-icon" href="\/blog\/touch.png"/);
   assert.equal(await read("brand.svg"), "<svg/>");

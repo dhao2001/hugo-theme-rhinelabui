@@ -96,7 +96,7 @@ html.rl-listview #rl-scene{pointer-events:none}
 .rl-fallback{padding:180px var(--rl-edge) 130px;max-width:1200px;margin:auto}
 .no-js .rl-home{background:var(--rl-paper)}
 .js:is(.rl-live,.rl-lite):not(.rl-listview) .rl-fallback{display:none}
-@media(max-width:899px),(orientation:portrait){
+@media(width < 900px),(orientation:portrait){
 .rl-archive-callout{left:53%;top:32%;bottom:auto;display:block;width:calc(47% - var(--rl-edge));max-width:none}
 .rl-eyebrow{font-size:9px;letter-spacing:.4px;margin-bottom:12px}.rl-eyebrow>span{margin-left:5px}
 .rl-file-title{font-size:18px;gap:6px;min-height:44px}.rl-file-open{font-size:20px;margin-left:auto;opacity:1}
@@ -112,7 +112,7 @@ html.rl-listview #rl-scene{pointer-events:none}
 @media(max-height:650px) and (orientation:landscape){.rl-archive-callout{top:26%;bottom:auto;display:block}.rl-file-abstract{display:none}.rl-file-subtitle{font-size:10px}.rl-archive-counter,.rl-archive-navigation,.rl-column-navigation{bottom:max(55px,calc(var(--floor) + 8px))}.rl-archive-hint{display:none}}
 
 /* Portrait tablets share the phone's full-width scrim and two-row controls. */
-@media(orientation:portrait),(max-width:599px),(orientation:landscape) and (max-height:599px){
+@media(orientation:portrait),(width < 600px),(orientation:landscape) and (height < 600px){
   .rl-home{--rl-controls-base:max(calc(44px + env(safe-area-inset-bottom)),calc(var(--rl-hud-bottom-height,0px) + var(--rl-hud-inset,0px)))}
   .rl-list-toggle{right:0;bottom:calc(var(--rl-controls-base) + 112px);width:100%;justify-content:flex-end;padding:0 var(--rl-edge);gap:10px;min-height:44px;font-size:10px;background:linear-gradient(transparent,rgba(var(--rl-paper-rgb),.94) 50%,transparent);border:0}
   html:is(.rl-live,.rl-lite):not(.rl-listview) .rl-list-toggle{left:auto;right:var(--rl-edge);width:fit-content;padding:0}
@@ -142,11 +142,11 @@ html.rl-listview #rl-scene{pointer-events:none}
   .rl-column-navigation>div>span{font-size:8px;letter-spacing:.4px;white-space:nowrap}
 
 }
-@media(min-width:600px) and (orientation:portrait){
+@media(width >= 600px) and (orientation:portrait){
   html[data-rl-kind=home]:is(.rl-live,.rl-lite):not(.rl-listview) .rl-powered{position:static;font-size:10px;line-height:1.5}
 }
-@media(max-width:599px){.rl-archive-navigation{--tick-count:7}}
-@media(max-width:599px),(orientation:landscape) and (max-height:599px){
+@media(width < 600px){.rl-archive-navigation{--tick-count:7}}
+@media(width < 600px),(orientation:landscape) and (height < 600px){
   .rl-fallback{background:var(--rl-paper);padding:24px var(--rl-edge) calc(80px + env(safe-area-inset-bottom))}
   /* Cover the entire header/list seam before measurement and without JavaScript. */
   html:is(.rl-listview,:not(.rl-live):not(.rl-lite)) .rl-home{padding-top:var(--rl-header-height,0px);background:var(--rl-paper)}
@@ -154,7 +154,7 @@ html.rl-listview #rl-scene{pointer-events:none}
   html.no-js[data-rl-kind=home] #rl-hud-top{position:relative}
   html[data-rl-kind=home]:is(.rl-listview,:not(.rl-live):not(.rl-lite)) #rl-hud-top::before{content:"";bottom:0;background:linear-gradient(var(--rl-paper) 85%,rgba(var(--rl-paper-rgb),.98))}
 }
-@media(orientation:landscape) and (max-height:599px){
+@media(orientation:landscape) and (height < 600px){
   .rl-archive-hud::before{inset:22% 0 0}
   .rl-archive-callout{left:var(--rl-edge);right:auto;bottom:calc(var(--rl-controls-base) + 12px);width:calc(52% - var(--rl-edge))}
   .rl-file-summary{margin-top:4px;gap:6px 12px}
@@ -169,7 +169,7 @@ html.rl-listview #rl-scene{pointer-events:none}
 }
 
 /* Desktop JS lists scroll independently; phone and no-JS lists keep document scrolling. */
-@media(min-width:600px) and (min-height:600px),(min-width:600px) and (orientation:portrait){
+@media(width >= 600px) and (height >= 600px),(width >= 600px) and (orientation:portrait){
   .js[data-rl-kind=home]{--rl-list-bottom:calc(max(calc(115 * var(--rl-u)),calc(var(--rl-powered-bottom) + var(--rl-powered-height) + 8px)) + 52px)}
   .js[data-rl-kind=home]:is(.rl-listview,:not(.rl-live):not(.rl-lite)){overflow:hidden}
   .js[data-rl-kind=home]:is(.rl-listview,:not(.rl-live):not(.rl-lite)) body{overflow:hidden}
@@ -181,7 +181,7 @@ html.rl-listview #rl-scene{pointer-events:none}
     .js[data-rl-kind=home] .rl-home::before{background:rgba(var(--rl-paper-rgb),.97)}
   }
 }
-@media(min-width:600px) and (orientation:portrait){
+@media(width >= 600px) and (orientation:portrait){
   .js[data-rl-kind=home]{--rl-list-bottom:calc(208px + env(safe-area-inset-bottom))}
 }
 
