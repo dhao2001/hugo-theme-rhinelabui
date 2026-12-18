@@ -27,6 +27,7 @@ html.rl-intro-seeking .rl-archive-hud :is(a,button){pointer-events:none}
 @media (width < 600px), (orientation: landscape) and (height < 600px) {
   .rl-intro-overlay { --powered: 0px; }
 }
+.rl-intro-overlay * { transition-property: none; }
 .rl-intro-overlay svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: currentColor; }
 .rl-intro-overlay line {
   transform-origin: right center; stroke: currentColor;
