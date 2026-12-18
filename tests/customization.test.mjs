@@ -140,6 +140,16 @@ test("article licenses respect page overrides and render inline links under a ba
   }
 });
 
+test("only above opts into the upper site-info row", async t => {
+  const { put, read, build, config } = await featureSite(t);
+  for (const value of [undefined, "below", "", "unknown", "above"]) {
+    if (value !== undefined) await put("hugo.toml", config + `\n[params.rhine.footer]\ninfoRow = "${value}"\n`);
+    build(base);
+    const footer = (await read("index.html")).match(/<footer id="rl-hud-bottom"[^>]*>/)[0];
+    assert.equal(footer.includes('data-rl-info-row="above"'), value === "above");
+  }
+});
+
 test("site footer extensions, inline Markdown and badge URLs work under a subpath", async t => {
   const { put, read, build, config } = await featureSite(t);
   await put("content/posts/test.md", "---\ntitle: Test\ntags: [demo]\n---\nBody");

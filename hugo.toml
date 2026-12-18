@@ -53,6 +53,8 @@
   poweredBy = "RHINE LAB"
 
 [params.rhine.footer]
+  # Placement of the wrapped site-info row relative to the OS status row on narrow home cards: "below" or "above".
+  infoRow = "below"
   showSocial = true
   showSession = true
   showOperator = true

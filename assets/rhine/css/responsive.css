@@ -60,7 +60,12 @@
 @media (width < 600px), (orientation: landscape) and (height < 600px) {
   html[data-rl-kind="home"] { --rl-hud-inset: 0px; }
   html[data-rl-kind="home"] .rl-hud-row { column-gap: 12px; }
-  html[data-rl-kind="home"] #rl-hud-bottom { min-height: calc(44px + env(safe-area-inset-bottom)); padding: 0 var(--rl-edge) env(safe-area-inset-bottom); }
+  html[data-rl-kind="home"] #rl-hud-bottom {
+    min-height: calc(44px + env(safe-area-inset-bottom));
+    padding: 0 var(--rl-edge) calc(var(--rl-info-inset,0px) + env(safe-area-inset-bottom));
+    /* Bring both labels closer to the links within the full reset touch target. */
+    & :is(.rl-hud-start,.rl-reinit) { padding-top: var(--rl-info-inset,0px); }
+  }
   html[data-rl-kind="home"] #rl-hud-bottom::before {
     content: ""; position: absolute; inset: -12px 0 0; z-index: -1; pointer-events: none;
     background: linear-gradient(transparent,var(--rl-paper) calc(30% + 8.4px));

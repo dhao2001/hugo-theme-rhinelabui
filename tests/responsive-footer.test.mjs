@@ -12,11 +12,11 @@ async function settle(page) {
   });
 }
 
-async function check(page, card, variant) {
+async function check(page, card, variant, infoRow = "below") {
   await settle(page);
   await page.waitForFunction(() => Math.abs(parseFloat(document.documentElement.style.getPropertyValue("--rl-hud-bottom-height")) -
     document.querySelector("#rl-hud-bottom").getBoundingClientRect().height) < .5);
-  const { issues, tier } = await page.evaluate(({card, variant}) => {
+  const { issues, tier } = await page.evaluate(({card, variant, infoRow}) => {
     const issues = [];
     const get = selector => document.querySelector(selector);
     const box = selector => get(selector).getBoundingClientRect();
@@ -25,7 +25,8 @@ async function check(page, card, variant) {
     const narrow = innerWidth < 600;
     const range = document.createRange();
     range.selectNodeContents(get(".rl-reinit"));
-    if (range.getBoundingClientRect().height > 18 || reset.right > innerWidth) issues.push("reset wraps");
+    const label = range.getBoundingClientRect();
+    if (label.height > 18 || reset.right > innerWidth) issues.push("reset wraps");
     const { rlHudTier: tier, rlHudAlign: align } = get("#rl-hud-bottom").dataset;
     const hasCenter = card && (variant === "rich" || +tier < (variant === "sparse" ? 2 : 4));
     if (!!box(".rl-site-footer").height === card || !!box("#rl-hud-bottom .rl-footer-info").height !== hasCenter)
@@ -37,7 +38,7 @@ async function check(page, card, variant) {
     if (narrow) {
       const powered = box(".rl-powered"), dot = box(".rl-session i");
       if (!powered.width || !dot.width || dot.left < powered.right || reset.left - dot.right < 60 ||
-          Math.abs(dot.top + dot.height / 2 - reset.top - reset.height / 2) > 1 ||
+          Math.abs(dot.top + dot.height / 2 - label.top - label.height / 2) > 1 ||
           box(".rl-session span").width || box(".rl-clock").width || box(".rl-operator").width ||
           (card && +tier < 3)) issues.push("phone status row");
     }
@@ -49,14 +50,32 @@ async function check(page, card, variant) {
       if (!!box(".rl-hud-center .rl-footer-copy").width !== (+tier < 2)) issues.push(["copyright", tier]);
       if (variant !== "sparse" && !!box(".rl-hud-center .rl-social").width !== (+tier < 4)) issues.push(["social", tier]);
       if (center.width && tier !== "5") {
+        for (const name of ["start", "center", "end"]) {
+          if (getComputedStyle(get(".rl-hud-" + name)).gridRowStart !== "1") issues.push(["wrong row", name, tier]);
+        }
         const expected = align === "gap" ? (start.right + end.left) / 2 : innerWidth / 2;
         if (Math.abs(center.left + center.width / 2 - expected) > 1) issues.push(["center drift", tier, align]);
         if (start.right > center.left || end.left < center.right) issues.push(["overlap", tier]);
         for (const side of [start, end]) {
           if (Math.abs(center.top + center.height / 2 - side.top - side.height / 2) > 1) issues.push(["split row", tier]);
         }
-      } else if (center.width && center.bottom > Math.min(start.top, end.top)) {
-        issues.push("center must be above status");
+      } else if (center.width) {
+        if (infoRow === "above") {
+          if (center.bottom > Math.min(start.top, end.top, reset.top)) issues.push("center must be above status");
+        } else {
+          if (center.top < Math.max(start.bottom, end.bottom, reset.bottom)) issues.push("center must be below status");
+          if (innerHeight - center.bottom < 6) issues.push("missing bottom inset");
+        }
+        if ((narrow || innerHeight < 600) && reset.height < 44) issues.push("short reset target");
+        // Check the conservative fallback synchronously before the solver runs again.
+        const row = get("#rl-hud-bottom");
+        delete row.dataset.rlHudTier;
+        const fallback = box(".rl-hud-center");
+        for (const side of [box(".rl-hud-start"), box(".rl-hud-end")]) {
+          if (infoRow === "above" ? fallback.bottom > side.top : fallback.top < side.bottom)
+            issues.push(["wrong fallback placement", infoRow]);
+        }
+        row.dataset.rlHudTier = tier;
       }
       if (innerWidth === 768 && variant === "sparse" && (tier !== "0" || !box(".rl-clock").width))
         issues.push(["unnecessary shedding", tier]);
@@ -93,7 +112,7 @@ async function check(page, card, variant) {
       }
     }
     return { issues, tier };
-  }, {card, variant});
+  }, {card, variant, infoRow});
   assert.deepEqual(issues, [], JSON.stringify([page.viewportSize(), card, issues]));
   return Number(tier);
 }
@@ -176,7 +195,23 @@ for (const [variant, config] of Object.entries(fixtures)) test(`${variant} card,
   });
   await page.goto(url);
   await page.locator("html.rl-lite").waitFor();
-  if (variant === "rich") await checkShrink(page, url);
+  if (variant === "rich") {
+    await checkShrink(page, url);
+    assert.equal(await check(page, true, variant), 5);
+    await site.put("hugo.toml", site.config + "\n" + config + '\ninfoRow = "above"\n');
+    site.build();
+    await page.reload();
+    await page.locator('html.rl-lite #rl-hud-bottom[data-rl-info-row="above"]').waitFor();
+    assert.equal(await check(page, true, variant, "above"), 5);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      await check(page, true, variant, "above");
+    }
+    await site.put("hugo.toml", site.config + "\n" + config);
+    site.build();
+    await page.reload();
+    await page.locator("html.rl-lite").waitFor();
+  }
   for (const card of [true, false]) {
     if (!card) await page.locator(".rl-list-toggle").click();
     for (const [width, height] of sizes) {
