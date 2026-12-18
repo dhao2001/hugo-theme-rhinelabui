@@ -44,6 +44,7 @@ declare global {
 const configNode = document.querySelector("#rl-config");
 if (configNode?.textContent) {
   let hudObserver: ResizeObserver | undefined;
+  let disposeClock: (() => void) | undefined;
   try {
     const config = JSON.parse(configNode.textContent) as Config;
     const settings = new Settings(config);
@@ -150,27 +151,46 @@ if (configNode?.textContent) {
         values.forEach((value, index) => roll(parts[index], value, instant || settings.reduced, 460));
       };
       let timer: number | undefined;
-      const visible = () => !document.hidden && clock.getClientRects().length > 0 && getComputedStyle(clock).visibility === "visible";
+      const boot = document.getElementById("rl-boot");
+      const visible = () => !document.hidden && !html.classList.contains("rl-boot-pending")
+        && clock.getClientRects().length > 0 && getComputedStyle(clock).visibility === "visible";
+      const canRun = () => !html.classList.contains("rl-booting") && visible();
+      const reveal = () => { if (visible()) tick(true); };
       const syncClock = () => {
-        if (!visible()) {
+        if (!canRun()) {
           window.clearInterval(timer);
           timer = undefined;
+          // The HUD or tab can become visible partway through a fade.
+          if (boot?.style.opacity && Number(boot.style.opacity) < 1) reveal();
         } else if (timer === undefined) {
           tick(true);
           timer = window.setInterval(() => {
-            if (!visible()) syncClock();
+            if (!canRun()) syncClock();
             else tick();
           }, 1000);
         }
       };
+      const sizeObserver = new ResizeObserver(syncClock);
+      const classObserver = new MutationObserver(syncClock);
+      disposeClock = () => {
+        sizeObserver.disconnect();
+        classObserver.disconnect();
+        window.clearInterval(timer);
+        boot?.removeEventListener("rl:bootfade", reveal);
+        document.removeEventListener("visibilitychange", syncClock);
+        window.removeEventListener("resize", syncClock);
+      };
+      boot?.addEventListener("rl:bootfade", reveal);
       document.addEventListener("visibilitychange", syncClock);
       window.addEventListener("resize", syncClock);
-      new ResizeObserver(syncClock).observe(clock);
+      sizeObserver.observe(clock);
+      classObserver.observe(html, { attributes: true, attributeFilter: ["class"] });
       syncClock();
     }
     void archive.load().catch(() => {});
     document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: kind() } }));
   } catch (error) {
+    disposeClock?.();
     hudObserver?.disconnect();
     // Keep server-rendered navigation and archive links usable if initialization fails.
     document.documentElement.classList.remove("js", "rl-scrollbar", "rl-booting", "rl-boot-pending", "rl-scene-pending", "rl-modal-open");

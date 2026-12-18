@@ -48,6 +48,7 @@ const runBoot: RunBoot = (options) => {
   let entryReadyAt: number | undefined;
   let skipRequestedAt: number | undefined;
   let fadeStarted: number | undefined;
+  let fadeSecond: number | undefined;
   let fadeFrom = 1;
 
   function prepare(phase: BootPreparePhase) {
@@ -139,6 +140,12 @@ const runBoot: RunBoot = (options) => {
     }
     if (finished) return;
     if (fadeStarted !== undefined) {
+      // Refresh before the first translucent frame and any second boundary it crosses.
+      const second = Math.floor(Date.now() / 1000);
+      if (second !== fadeSecond) {
+        fadeSecond = second;
+        host.dispatchEvent(new Event("rl:bootfade"));
+      }
       const fade = Math.min(1, (now - fadeStarted) / (BOOT_TIMING.fadeSeconds * 1000));
       host.style.opacity = String(fadeFrom * (1 - fade));
       if (fade >= 1) { finish(); return; }
@@ -155,7 +162,13 @@ const runBoot: RunBoot = (options) => {
   }
   window.addEventListener("keydown", onKey, true);
   button.addEventListener("click", skip);
-  button.focus({ preventScroll: true });
+  // The shell clears preflight visibility as soon as it receives the handle.
+  queueMicrotask(() => {
+    if (!finished && button.isConnected && host.contains(button) &&
+        button.getClientRects().length && getComputedStyle(button).visibility === "visible") {
+      button.focus({ preventScroll: true });
+    }
+  });
   if (options.reducedMotion) {
     prepare("context");
     prepare("warm");
