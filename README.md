@@ -1,221 +1,135 @@
-# hugo-theme-rhinelabui
+# RhineLabUI Hugo 主题 / RhineLabUI for Hugo
 
-将 [RhineLabUI](https://github.com/LBEILC/RhineLabUI) 的三维档案阵列终端改造为 Hugo 技术博客主题。
+以[《明日方舟》特别映像《莱茵生命：访问》](https://www.bilibili.com/video/BV1rr4y1b7sz/)为设计范本的 Hugo 博客主题。
 
-- **三维档案主页**：基于 Three.js 实时渲染档案阵列，支持方向键、拖动与滚轮浏览，选中后抽出档案进入文章。
-- **常驻外壳与 PJAX**：文章、列表与独立页面通过 PJAX 切换，canvas 与 HUD 常驻不重载。
-- **技术阅读体验**：提供目录（可选多级编号）、Chroma 代码高亮与复制按钮、标签及上下篇导航，支持全站检索（`/`）、本地收藏、亮暗配色与渲染设置。
-- **开场序列与优雅降级**：每会话首次访问主页播放约 15 s 开场（可随时跳过）；无 JS 或无 WebGL2 时退化为服务端渲染列表与静态海报。
-- **轻量资源**：默认使用系统字体，不含音频与 Service Worker。
+A Hugo blog theme inspired by the *Arknights* short film [*Rhine Lab: Visit*](https://www.bilibili.com/video/BV1rr4y1b7sz/).
 
-## 要求
+本项目基于 LBEILC 对映像内三维档案终端的 Web 重现 [RhineLabUI](https://github.com/LBEILC/RhineLabUI)，并融合了博客文章与档案卡片的设计理念。通过将一篇篇博客化为阵列里的卡片，您可以亲手感受莱茵的科技律动。特此，向明日方舟制作组与 [RhineLabUI by LBEILC](https://github.com/LBEILC/RhineLabUI) 先导项目致以衷心感谢。
 
-Hugo ≥ 0.172（标准版即可）。主题已内置打包后的 JS，使用主题无需安装 Node。
+This theme builds on [RhineLabUI](https://github.com/LBEILC/RhineLabUI), LBEILC’s web recreation of the 3D archive terminal in the film. Each blog post becomes a card in the array, letting you feel the pulse of Rhine Lab’s technology as you browse. Heartfelt thanks to the *Arknights* team and to [LBEILC](https://github.com/LBEILC/RhineLabUI), whose work on RhineLabUI laid the foundation for this project.
 
-## 安装
+
+
+## 快速安装 / Quick start
+
+准备好 Git 和 [Hugo](https://gohugo.io/installation/) **0.172.0 或更高版本**。主题已打包好 JavaScript，无需安装 Node.js。
+
+Install Git and [Hugo](https://gohugo.io/installation/) **0.172.0 or later**. The theme ships with prebuilt JavaScript, so you don’t need Node.js.
+
+> [!NOTE]
+> 主题的站内搜索用到了 [Hugo v0.172.0 引入的客户端搜索功能](https://github.com/gohugoio/hugo/releases/tag/v0.172.0)。从 [v0.170.0](https://github.com/gohugoio/hugo/releases/tag/v0.170.0) 起，Hugo 已将扩展版的功能并入标准版，安装时无需另选扩展版。
+>
+> The theme uses the client-side search feature introduced in [Hugo v0.172.0](https://github.com/gohugoio/hugo/releases/tag/v0.172.0). Since [v0.170.0](https://github.com/gohugoio/hugo/releases/tag/v0.170.0), the standard Hugo build has included all the features of the extended edition, so you don’t need to install it separately.
+
+### 1. 创建站点并安装主题 / Create a site and install the theme
 
 ```sh
-git submodule add <repo-url> themes/hugo-theme-rhinelabui
+hugo new site my-blog
+cd my-blog
+git init
+git submodule add https://github.com/dhao2001/hugo-theme-rhinelabui.git themes/hugo-theme-rhinelabui
 ```
 
-Hugo 不会从主题自动合并 `outputs` 和 `markup`，站点 `hugo.toml` 需显式声明以下配置（完整示例见 `exampleSite/hugo.toml`）；主题默认开启 Hugo 原生客户端搜索（`[search]`），如需关闭可在站点配置中设置 `enable = false`：
+### 2. 配置站点 / Configure the site
+
+用以下内容替换新站点的 `hugo.toml`。
+
+Replace the new site’s `hugo.toml` with the following.
 
 ```toml
+baseURL = "http://localhost:1313/"
+locale = "zh-CN"
+defaultContentLanguage = "zh"
+title = "我的技术档案"
 theme = "hugo-theme-rhinelabui"
+hasCJKLanguage = true
 
 [outputs]
-  home = ["HTML", "RSS", "ArchiveIndex"]       # 生成 /archive.json
+  home = ["HTML", "RSS", "ArchiveIndex"]
 
 [markup.highlight]
-  noClasses = false                            # highlight 短代码复用主题的 Chroma 样式
+  noClasses = false
 
 [markup.goldmark.parser]
-  wrapStandAloneImageWithinParagraph = false   # 独立图片输出为 <figure>
-
-# 如需数学公式（KaTeX），另启 Goldmark passthrough：
-[markup.goldmark.extensions.passthrough]
-  enable = true
-  [markup.goldmark.extensions.passthrough.delimiters]
-    block = [["\\[", "\\]"], ["$$", "$$"]]
-    inline = [["\\(", "\\)"]]
+  wrapStandAloneImageWithinParagraph = false
 
 [params]
-  mainSections = ["posts", "notes"]            # 映射为阵列中的列
+  # 首页档案阵列按栏目分列展示，可在此指定首页展示的栏目列表。
+  # 例如，填入 ["posts", "notes"] 可在首页分列展示这两个栏目。
+  # List the sections to display in the archive on the homepage, one per column.
+  # For example, ["posts", "notes"] displays the two sections side by side.
+  mainSections = ["posts"]
 ```
 
-## 配置 `params.rhine`
+> [!NOTE]
+> 首页的三维档案架需从索引文件 `archive.json` 读取文章标题、链接等信息。为已有站点安装本主题时，请确保为 `outputs.home` 加上 `"ArchiveIndex"`，以便 Hugo 自动生成该索引。
+>
+> The 3D archive on the homepage reads post titles, links, and other details from `archive.json`. If you’re installing the theme on an existing site, add `"ArchiveIndex"` to `outputs.home` so Hugo generates the index automatically.
 
-| 键 | 默认值 | 说明 |
-|---|---|---|
-| `theme` | `"dark"` | `dark` / `light` / `auto`（跟随系统） |
-| `columns` | `"sections"` | 阵列分列依据：`sections`（取 `mainSections`）或 `categories` |
-| `liveBackground` | `"home"` | `home`（主页实时、其余页冻结或海报）/ `all`（处处实时）/ `off`（静态海报） |
-| `boot` | `"session"` | 开场策略：`session`（每会话一次）/ `always` / `off` |
-| `quality` | `"auto"` | `auto`（开场隐藏校准定档后锁定，持续严重过载时微调分辨率）/ `high` / `medium` / `low` |
-| `fps` | `"max"` | 帧率上限：`max`（跟随屏幕刷新率）或 `60`，按整数刷新周期均匀绘制 |
-| `transmission` | `"auto"` | 玻璃透射采集分辨率：`auto`（优先完整、超预算减半）/ `full` / `half` |
-| `antialias` | `"auto"` | 场景 MSAA：`auto`（high / medium 默认 4×）/ `4x` / `2x` / `off`；`low` 档使用原生 canvas 抗锯齿 |
-| `fullEffects` | `"auto"` | `auto`（手机启用精简效果：logo 开场、静态海报、默认列表视图；其余设备完整效果）/ `on` / `off` |
-| `fontCSS` | `""` | 可选外部字体样式表 URL；默认使用系统无衬线黑体与等宽字体 |
-| `operator` | `"JOYCE MOORE"` | 页脚身份文案 |
-| `filePrefix` | `"X-"` | 档案编号前缀 |
-| `brand.*` | RHINE LAB 原文案 | `name` / `tagline` / `system` / `systemMark` / `poweredBy`；自定义后开场切换为文字渲染 |
-| `toc.enable` | `true` | 文章页显示目录 |
-| `toc.numbered` | `false` | 目录项启用多级编号（如 `1.2.3.`） |
-| `toc.numberHeadings` | `false` | 正文标题同步显示多级编号（目录关闭时同样生效） |
-| `footer.show*` | 全部 `true` | 分别控制底部 HUD 与站点页脚的 `showSocial`、`showSession`、`showOperator`、`showClock`、`showReinitialize`、`showPoweredBy` |
-| `footer.since` / `copyright` | `0` / `""` | 站点版权年份与文字（`copyright` 留空时回退 `site.Copyright`；主页卡片态显示于底部 HUD，其余可滚动页面归位至正文末尾站脚） |
-| `footer.customText` / `links` | `""` / `[]` | 站点页脚自定义文案（支持行内 Markdown，混排原生 HTML 需开启 `markup.goldmark.renderer.unsafe = true`）与链接数组（`[{ name, url, icon }]`，`icon` 可选，适合放带徽标的站点外链或合规声明） |
-| `footer.hudText` | `""` | 底部 OS 状态行中段的可选极短状态文案（支持行内 Markdown，留空不生成元素；字数过长时的窄屏视觉平衡需自行把控） |
-| `footer.infoRow` | `"below"` | 窄屏主页 3D 卡片态底栏折为两行时，站点信息行相对 OS 状态行的位置：`below`（默认，位于 OS 状态行下方）或 `above`（位于上方） |
-| `article.cover` | `true` | 文章详情页顶部是否显示封面图（单篇 `cover: false` 可关闭） |
-| `article.readingTime` / `wordCount` / `headingAnchor` | 全部 `true` | 文章页阅读时间、字数与标题锚点开关（单篇 front matter 可覆盖） |
-| `article.footerText` | `""` | 文章底部页脚自定义说明文字 |
-| `article.license.enabled` / `default` | `false` / `""` | 文章底部许可声明总开关与默认文案（支持行内 Markdown 与超链接） |
-| `icons.favicon` / `appleTouch` | `""` | 站点图标路径（支持 `assets/`、`static/` 与外部 URL） |
-| `images.responsive` / `widths` / `autoOrient` | `true` / `[480,800,1200,1600]` / `false` | 正文与封面响应式缩放尺寸及 EXIF 方向修正 |
-| `gallery.lightbox` | `true` | 点击正文独立图片按需加载 PhotoSwipe 灯箱 |
-| `math.enabled` / `renderTOC` | `false` / `true` | KaTeX 数学公式全站开关及是否同时渲染目录中的公式 |
-| `mermaid.*` | `enabled = true` | Mermaid 流程图视口懒渲染、`lightTheme` / `darkTheme`、`securityLevel` 与透明背景 |
-| `code.*` | `copy = true`、`collapse = false` | 代码块复制、语言名显示、自动换行与长代码自动折叠（默认阈值 `collapseAfter = 30` 行） |
-| `related.enabled` / `limit` | `true` / `4` | 文章末尾相关推荐（基于 Hugo 原生 Related） |
-| `rss.*` | `fullContent = false` | 自定义 RSS：`fullContent`、`includeCover`、`mainSectionsOnly`（篇数沿用 `services.rss.limit`） |
-| `dateFormat.published` / `updated` | `"2006-01-02"` | 发布与更新日期格式，支持 Hugo 本地化预设（如 `:date_medium`） |
-| `comments.enabled` / `provider` / `lazy` | `false` / `"giscus"` / `true` | 评论系统总开关（默认彻底禁用）、提供商与视口懒加载；Giscus 参数位于 `comments.giscus.*` |
-
-画质、帧率、玻璃透射、抗锯齿与完整效果均可在设置弹窗中调整并本地保存，优先级高于站点配置。`auto` 画质在首次访问开场期间完成后台测量并按显卡缓存；主页静置 2 秒后帧率自动降至约 30 fps。更多渲染与加载细节见 `docs/DESIGN.md`。
-
-目录收录的标题层级由站点 `markup.tableOfContents` 控制（Hugo 默认 `startLevel = 2`、`endLevel = 3`）：
-
-```toml
-[markup.tableOfContents]
-  startLevel = 2
-  endLevel = 4
-  ordered = false
-```
-
-编号按目录收录层级生成，跳级时缺失层级补 0（例如 h2 下的 h4 编为 `1.0.1.`）。
-
-## 文章 front matter 与写作
-
-主题内置 `archetypes/` 脚手架（`default`、`posts`、`notes`、`projects`、`categories`），可直接通过 `hugo new content posts/my-post.md` 创建文章。常用字段：
-
-```yaml
-title: "Go 并发模式"
-date: 2026-03-01
-subtitle: "CONCURRENCY PATTERNS"   # 卡片与标题下的英文副标题
-summary: "一两句摘要，显示在主页档案说明里。"
-categories: [系统编程]
-tags: [go, concurrency]
-clearance: "LEVEL 2"                # 权限标签，默认 LEVEL 1
-fileNumber: "X-099"                 # 可选，覆盖展示用档案编号
-image: "cover.webp"                 # 可选，文章顶部封面与 OG / RSS 配图
-imageAlt: "系统架构图"              # 可选，封面替代文本
-imageCaption: "图 1：渲染管线"      # 可选，封面图注
-cover: true                         # 覆盖 article.cover
-canonicalUrl: ""                    # 可选，覆盖默认 canonical 链接
-robots: ""                          # 可选，如 "noindex, nofollow"
-toc: true                           # 覆盖 toc.enable
-tocNumbered: true                   # 覆盖 toc.numbered
-numberHeadings: true                # 覆盖 toc.numberHeadings
-readingTime: true                   # 覆盖 article.readingTime
-wordCount: true                     # 覆盖 article.wordCount
-headingAnchor: true                 # 覆盖 article.headingAnchor
-math: true                          # 覆盖 math.enabled
-related: true                       # 覆盖 related.enabled
-comments: false                     # 覆盖 comments.enabled（独立页设为 true 也可开启）
-license: "本作品采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 许可协议。"  # 单篇覆盖许可（支持 Markdown 链接）；true 复用默认，false 单篇关闭
-```
-
-文件号（`X-001`、`X-002`……）为纯展示编号，本地收藏按 Hugo 页面路径（`.Path`）记录，不受编号变动影响。
-
-正文内置以下 Markdown 扩展与短代码：
-
-- **GitHub Alerts**：支持 `> [!NOTE]`、`[!TIP]`、`[!IMPORTANT]`、`[!WARNING]`、`[!CAUTION]` 五种提示块，同时保留 `{{< notice type="warn" title="…" >}}` 短代码。
-- **引文与视频**：`{{< quote author="…" source="…" url="…" >}}…{{< /quote >}}`、`{{< video src="demo.mp4" poster="poster.jpg" >}}`、`{{< youtube id="…" >}}`（遵守 Hugo YouTube 隐私配置）、`{{< bilibili bvid="BV…" page="1" >}}`。
-- **代码块属性**：围栏支持 `{title="main.go" collapse=true wrap=true copy=false}`，长代码折叠使用原生 `<details>` 保证无 JS 可展开。
-- **数学公式与流程图**：启用 `math` 后支持 `$$…$$`、`\[…\]`、`\(...\)`；`mermaid` 代码块在接近视口时懒渲染并随深浅主题重绘，点击可放大查看。
-
-## 专题页、菜单与多语言
-
-- **年度归档页**：创建 `layout: "archives"` 页面即可按年份展示时间轴档案列表。
-- **独立搜索页**：创建 `layout: "search"` 页面即可使用全宽检索界面（支持 `?q=` URL 参数与标签/分类筛选），404 页面同时提供快捷检索入口。
-- **友链**：在任意页面 Front Matter 写入 `links` 数组（`title`、`website`、`description`、`image`）即可渲染友链卡片。
-- **图标与社交菜单**：内置线性 SVG 图标位于 `assets/rhine/icons/`（站点可放同名文件覆盖或新增）；`menus.main` 支持 `params.icon` 与 `params.newTab`，`menus.social` 显示在站点页脚与宽屏主页卡片态底栏。
-- **多语言**：配置多语言站点后，顶栏自动显示语言切换器，文章元信息展示译文链接，并按语言设置 `dir` 属性。
-
-## 主题扩展
-
-站点无需修改主题源码即可通过以下位置扩展样式、脚本与资源：
-
-- **模板插槽**：在站点目录创建同名文件覆盖 `layouts/_partials/rhine/extend/{head,footer,site-footer,article-before,article-after}.html`（`site-footer.html` 为可滚动页面末尾的可见站脚扩展区，`footer.html` 位于 `</body>` 前）。
-- **自定义样式与脚本**：放置 `assets/rhine/css/custom.css`（自动并入主样式表压缩并加指纹）与 `assets/rhine/js/custom.js`（作为 ES Module 加载）。
-- **外部库自托管**：PhotoSwipe、KaTeX、Mermaid 与 Giscus 的脚本/样式地址集中声明在 `data/rhine/external.toml`，站点可覆盖同名数据文件指向自托管资源。
-- **前端扩展 API**：`custom.js` 可通过 `window.Rhine` 注册随 PJAX 切页自动挂载与清理的功能（`registerFeature`）、按需加载脚本/样式/模块（`loadScript` / `loadStyle` / `loadModule`）、接入浮层栈（`pushOverlay`）以及订阅 `rl:themechange` / `rl:navigate` / `rl:beforeswap` 事件。
-
-## 键盘
-
-| 按键 | 作用 |
-|---|---|
-| `←` `→` | 切换列（主页） |
-| `↑` `↓` | 切换档案（主页） |
-| `Enter` | 打开选中档案 |
-| `L` | 切换卡片 / 列表视图（主页） |
-| `/` | 检索 |
-| `Esc` | 关闭弹窗 / 跳过开场 / 返回 |
-
-## 开发
+### 3. 创作第一篇文章 / Write your first post
 
 ```sh
-npm ci
-npm run doctor           # 检查工具链、渲染器与各测试套件可用性
-npm run watch            # 监听 src/ 并打包到 assets/rhine/js/
-npm run site             # 示例站 http://127.0.0.1:1313/
-npm run build            # 发布前：重新打包并提交 assets/rhine/js/
-npm run build:check      # 核对已提交的 assets/rhine/js/ 与当前源码一致
-npm run typecheck
-npm test                 # 优先硬件 GPU，不可用时自动回退软件渲染
-npm run test:unit        # 纯逻辑与运行层单元测试
-npm run test:gpu         # 严格硬件 GPU 验收
-npm run test:cpu         # 显式软件渲染测试（SwiftShader）
-npm run posters:preview  # 预览生成海报到 .rhine/artifacts/（需要 ffmpeg）
-npm run posters          # 正式重新生成 static/rhine/poster-*.webp（2560×1440）
+hugo new content posts/hello.md
 ```
 
-仓库结构与协作规范见 `AGENTS.md`、`docs/DESIGN.md`、`docs/CONTRACT.md`；完整测试、本机配置与 CI 用法见 `docs/TESTING.md`。
+打开 `content/posts/hello.md`，把文件头里的 `draft` 改为 `false`，在第二个 `---` 下方写下正文。
 
-### 渲染模式与本机配置
+Open `content/posts/hello.md`, set `draft` to `false` in the front matter, and write your post below the closing `---` delimiter.
 
-`npm test` 优先使用硬件 GPU，不可用时自动回退 SwiftShader 并在摘要中标明跳过的纯硬件用例；严格硬件验收用 `npm run test:gpu`，软件路径排查用 `npm run test:cpu`。
+### 4. 预览站点 / Preview the site
 
-通用默认参数位于 `scripts/runtime/defaults.mjs`。若本机需要额外的 Chromium 启动参数（例如无显示器 Linux 需通过 ANGLE EGL 访问 GPU），参考 `rhine.local.example.json` 创建被 Git 忽略的 `rhine.local.json`：
-
-```json
-{
-  "renderers": {
-    "hardware": {
-      "extraArgs": ["--use-angle=gl-egl"]
-    }
-  }
-}
+```sh
+hugo server
 ```
 
-配置后运行 `npm run doctor` 确认渲染能力，加 `--no-local` 可检查仓库默认配置。
+打开 <http://localhost:1313/>，即可看到整个博客站点与刚刚创作的第一篇文章。
 
-### 渲染性能浮层
+Visit <http://localhost:1313/> to preview your blog and read your first post.
 
-URL 附加 `?rl-debug=perf` 开启（本次会话保持），`?rl-debug=off` 关闭。浮层实时展示当前画质、capture 比例、MSAA 采样数、渲染分辨率、帧率与帧间隔分布、近 120 帧的分段 GPU/CPU 耗时与 draw call、自动画质决策状态以及加载时间线。点击 Download JSON（或在控制台调用 `__rlPerf()`）可导出最近 1200 帧明细；`await __rlScene.capture({ dark: true, hover: false, time: 60 })` 可冻结到确定时刻供视觉对比脚本使用。
+## 功能与优化 / Features & Optimizations
 
-### 视觉对比与性能测量
+- **三维档案架**：按栏目或分类分列，用方向键、滚轮或拖动翻找文章。
+- **搜索与收藏**：按 `/` 搜索全站，常读的文章可以收藏在本机浏览器里。
+- **技术文章**：支持多级目录、代码高亮、一键复制和 Mermaid 图表，也可以启用 KaTeX 公式和 Giscus 评论。
+- **针对不同设备的 3D 优化**：桌面和平板默认显示 3D 档案阵列，主题将根据设备的渲染性能自动选择画质。同时，在文章阅读界面暂停背景渲染，减少阅读状态能耗。手机端默认加载静态效果，亦可按需在设置中开启完整视觉体验。
+- **阅读与视觉偏好**：可切换明暗配色，手动调整画质、帧率上限和抗锯齿设置。浏览器会记住这些选择。
+- **静态站点支持**：Hugo 为每篇文章生成完整的 HTML 页面。即使浏览器禁用了 JavaScript 或不支持 WebGL 2，读者仍可从首页列表进入文章，或通过链接直接阅读。
 
-以下工具按次输出到 `.rhine/artifacts/`（默认报告已脱敏，需要原始数据时加 `--save-raw`）：
+- **3D archive** — Posts are arranged in columns by section or category. Browse with the arrow keys or scroll wheel, or drag to move through the archive.
+- **Search and bookmarks** — Press `/` to search the entire site. You can bookmark posts you read often. Bookmarks are stored locally in your browser.
+- **Technical writing** — Posts support nested tables of contents, syntax highlighting, one-click code copying, and Mermaid diagrams. You can also enable KaTeX for math and Giscus for comments.
+- **3D performance across devices** — On desktops and tablets, the theme displays the 3D archive by default and automatically adjusts graphics quality to suit the device’s rendering capabilities. It pauses background rendering to save power while reading. Phones use static visuals by default. The full 3D experience could be enabled in settings.
+- **Reading and display preferences** — Switch between light and dark modes and fine-tune graphics quality, the frame rate limit, and anti-aliasing. Your browser remembers your choices.
+- **Static pages** — Hugo generates a complete HTML page for each post. Even with JavaScript disabled or without WebGL 2, readers can open posts from the homepage list or follow a direct link.
 
-- `npm run compare:aa`：抗锯齿 off / 2× / 4× 同相位对比与放大裁剪；
-- `npm run compare:glass`：玻璃透射 full / half 对比；
-- `npm run capture:boot`：开场关键帧、contact sheet 与录屏；
-- `npm run capture:toc`：目录多级编号多视口截图；
-- `npm run measure:boot`：开场长任务、rAF 与准备步骤时间线（要求硬件渲染与 GPU timer）。
+## 参考 / Resources
 
-## 许可与声明
+- [主题默认配置 / Theme defaults](hugo.toml)
+- [示例站配置 / Example site configuration](exampleSite/hugo.toml)
+- [示例文章 / Sample posts](exampleSite/content/posts/)
+- [设计说明 / Design notes](docs/DESIGN.md)
+- [开发与测试 / Development and testing](docs/TESTING.md)
 
-MIT，见 `LICENSE` 与 `NOTICE.md`。原始界面、模型与开场动效来自 LBEILC / RhineLabUI。本主题是非官方同人改编，《明日方舟》及莱茵生命相关名称、标志与设定归各自权利人所有，不在 MIT 授权范围内。
+## 许可 / License
+
+本仓库代码采用 [MIT 许可证](LICENSE)。您可以自由使用、复制、修改、合并、发布、分发、再许可或出售代码副本，无须另行征得本人同意。请在所有副本或包含本软件实质性部分的作品中保留原有的版权声明和许可声明。
+
+The code in this repository is licensed under the [MIT License](LICENSE). You may freely use, copy, modify, merge, publish, distribute, sublicense, or sell copies of the code without seeking further permission. Please retain the original copyright and permission notices in all copies and in any work that includes a substantial portion of the software.
+
+本软件按现状提供，不附带任何明示或默示的担保。对于因本软件或其使用、分发等行为引起的索赔或损失，作者和版权持有人不承担责任。
+
+The software is provided “as is,” without warranty of any kind, express or implied. The authors and copyright holders are not liable for any claims or damages arising from the software, its use or distribution, or other dealings in the software.
+
+本主题为非官方同人作品。《明日方舟》与莱茵生命相关名称、标识、设定及原始视觉设计归各自权利人所有，不在 MIT 许可范围内。详见[版权声明](NOTICE.md)。
+
+This is an unofficial fan project. The *Arknights* and Rhine Lab names, logos, settings, and original visual design belong to their respective rights holders and are not covered by the MIT License. See [Notices](NOTICE.md) for details.
+
+如果您改进了这个主题，也欢迎通过 Pull Request 把改动分享给大家。
+
+If you’ve made improvements to the theme, you’re welcome to share them with the community by submitting a pull request.
+
+## 致谢 / Acknowledgments
+
+档案卡片模型、场景资源和开场代码来自 [LBEILC 的 RhineLabUI](https://github.com/LBEILC/RhineLabUI)。感谢 [PacificSauryMan 在 PR #15 中贡献的渲染优化](https://github.com/LBEILC/RhineLabUI/pull/15)。三维场景由 [three.js](https://threejs.org/) 渲染。
+
+The archive card model, scene assets, and opening animation code come from [RhineLabUI by LBEILC](https://github.com/LBEILC/RhineLabUI). Thanks to [PacificSauryMan for the rendering improvements in PR #15](https://github.com/LBEILC/RhineLabUI/pull/15). [three.js](https://threejs.org/) renders the 3D scene.
