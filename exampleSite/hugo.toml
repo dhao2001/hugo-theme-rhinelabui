@@ -45,6 +45,10 @@ summaryLength = 60
 [params.rhine.footer]
   since = 2025
   copyright = "RHINE LAB ARCHIVES"
+  links = [
+    { name = "特里蒙备1085000000号-1", url = "https://example.com/" },
+    { name = "哥伦比亚防90040102000000号", url = "https://example.com/query?code=90040102000000", icon = "/rhine-badge.png" },
+  ]
 
 [params.rhine.article.license]
   enabled = true
