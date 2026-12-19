@@ -98,7 +98,7 @@ summaryLength = 60
 
 [[menus.social]]
   name = "GitHub"
-  url = "https://github.com/LBEILC/RhineLabUI"
+  url = "https://github.com/dhao2001/hugo-theme-rhinelabui"
   weight = 10
   [menus.social.params]
     icon = "github"
