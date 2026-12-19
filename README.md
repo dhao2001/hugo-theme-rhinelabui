@@ -12,9 +12,14 @@ This theme builds on [RhineLabUI](https://github.com/LBEILC/RhineLabUI), LBEILC�
 
 ## 快速安装 / Quick start
 
-准备好 Git 和 [Hugo](https://gohugo.io/installation/) **0.172.0 或更高版本**。主题已打包好 JavaScript，无需安装 Node.js。
+准备好 Git 和 [Hugo](https://gohugo.io/installation/) **0.172.0 或更高版本**。
 
-Install Git and [Hugo](https://gohugo.io/installation/) **0.172.0 or later**. The theme ships with prebuilt JavaScript, so you don’t need Node.js.
+Install Git and [Hugo](https://gohugo.io/installation/) **0.172.0 or later**.
+
+> [!NOTE]
+> 主题仓库已打包好 JavaScript，使用时无需安装 Node.js。
+>
+> The theme ships with prebuilt JavaScript, so you don’t need Node.js.
 
 > [!NOTE]
 > 主题的站内搜索用到了 [Hugo v0.172.0 引入的客户端搜索功能](https://github.com/gohugoio/hugo/releases/tag/v0.172.0)。从 [v0.170.0](https://github.com/gohugoio/hugo/releases/tag/v0.170.0) 起，Hugo 已将扩展版的功能并入标准版，安装时无需另选扩展版。
@@ -102,6 +107,18 @@ Visit <http://localhost:1313/> to preview your blog and read your first post.
 - **Reading and display preferences** — Switch between light and dark modes and fine-tune graphics quality, the frame rate limit, and anti-aliasing. Your browser remembers your choices.
 - **Static pages** — Hugo generates a complete HTML page for each post. Even with JavaScript disabled or without WebGL 2, readers can open posts from the homepage list or follow a direct link.
 
+
+
+## 已知问题 / Known Issues
+
+- **硬件性能瓶颈**：尽管本项目已尝试优化页内 3D 性能，但掉帧等现象仍较为明显。配备更高性能显卡或能缓解这一现象。欢迎共同改进渲染性能与视觉效果。
+- **Firefox兼容问题**：本项目在 Firefox 浏览器上存在较多兼容性问题，优先建议在 Chromium 内核浏览器上使用。
+
+- **Hardware performance bottlenecks** — Although we’ve worked to optimize the in-page 3D performance, frame drops can still be noticeable. A more capable GPU may help. Contributions to improve rendering performance and visual quality are welcome.
+- **Firefox compatibility** — There are currently several compatibility issues in Firefox. Chromium-based browsers are recommended for the best experience.
+
+
+
 ## 参考 / Resources
 
 - [主题默认配置 / Theme defaults](hugo.toml)
@@ -109,6 +126,8 @@ Visit <http://localhost:1313/> to preview your blog and read your first post.
 - [示例文章 / Sample posts](exampleSite/content/posts/)
 - [设计说明 / Design notes](docs/DESIGN.md)
 - [开发与测试 / Development and testing](docs/TESTING.md)
+
+
 
 ## 许可 / License
 
