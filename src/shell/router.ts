@@ -1,3 +1,5 @@
+import { enterProfile, leaveProfile, liftProfileCard, profileMotion } from "./profile";
+import type { SceneManager } from "./scene";
 import { prepareToc } from "./reader";
 import { HudMorph } from "./hud-morph";
 import { announce } from "./settings";
@@ -51,7 +53,7 @@ export class Router {
   private currentURL = location.href;
   private scriptURL = document.querySelector<HTMLScriptElement>('script#rl-shell[src]')?.src;
   private requestedURL?: string;
-  constructor(private settings: Settings) {
+  constructor(private settings: Settings, private scene: SceneManager) {
     this.hud = new HudMorph(settings);
     const initial = document.querySelector<HTMLElement>("#rl-swap");
     if (initial && location.hash && !history.state?.rl) {
@@ -160,9 +162,16 @@ export class Router {
       const script = page.querySelector<HTMLScriptElement>('script#rl-shell[src]');
       if (page.documentElement.lang !== document.documentElement.lang) throw new Error("Language changed");
       if (!next || !current || !script || new URL(script.getAttribute("src")!, href).href !== this.scriptURL) throw new Error("Shell changed");
+      const profile = page.documentElement.hasAttribute("data-rl-profile");
+      const previous = document.documentElement.hasAttribute("data-rl-profile");
+      const animate = (previous || profile) && profileMotion(this.settings);
+      const lift = animate && profile && !previous
+        ? liftProfileCard(current, requestURL, this.scene.controller, controller.signal) : undefined;
+      const finishExit = animate && previous ? leaveProfile(current, profile, controller.signal) : undefined;
       document.documentElement.classList.add("rl-swapping");
       if (!this.settings.reduced && document.documentElement.animate) await document.documentElement.animate([], { duration: 180 }).finished;
       if (revision !== this.revision) return;
+      const sourceRect = lift?.() ?? null;
       const morph = this.hud.capture(revision);
       document.dispatchEvent(new CustomEvent("rl:beforeswap", { detail: { url: href } }));
       if (!restore) {
@@ -182,8 +191,15 @@ export class Router {
         const state = states.get(link.getAttribute("data-rl-menu-id"));
         if (state) link.setAttribute("aria-current", state); else link.removeAttribute("aria-current");
       });
-      current.replaceWith(document.importNode(next, true));
-      const swapped = document.querySelector<HTMLElement>("#rl-swap")!;
+      const swapped = document.importNode(next, true);
+      if (animate && profile && previous) swapped.classList.add("rl-profile-switch");
+      current.replaceWith(swapped);
+      finishExit?.();
+      if (profile || previous) this.scene.setProfile(profile);
+      if (animate && previous && !profile && document.documentElement.classList.contains("rl-live")) {
+        document.getElementById("rl-scene")?.animate({ opacity: [0, 1] },
+          { duration: 320, delay: 50, easing: "ease-out", fill: "backwards" });
+      }
       document.documentElement.dataset.rlKind = swapped.dataset.rlKind;
       for (const old of swapped.querySelectorAll("script")) {
         const fresh = document.createElement("script");
@@ -204,8 +220,12 @@ export class Router {
         currentScrollElement().scrollTo({ left: 0, top: 0, behavior: "instant" });
       }
       document.documentElement.classList.remove("rl-swapping");
+      if (animate && profile && !scrollY && !location.hash && profileMotion(this.settings)) {
+        enterProfile(swapped, sourceRect, previous);
+      }
       announce(document.title);
       document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: swapped.dataset.rlKind } }));
+      swapped.classList.remove("rl-profile-switch");
     } catch (error) {
       if (revision === this.revision && !controller.signal.aborted) location.assign(href);
     } finally {

@@ -10,7 +10,7 @@ const defaults = { high: 4, medium: 4, low: 0 };
 let fixture, browser, server;
 
 before(async () => {
-  fixture = await startFixture();
+  fixture = await startFixture({ reading: true });
   ({ browser, server } = fixture);
 });
 after(() => fixture?.close());

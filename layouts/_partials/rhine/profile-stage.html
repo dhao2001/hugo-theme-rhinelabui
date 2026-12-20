@@ -1,0 +1,23 @@
+{{- $badge := .page.Params.rhineBadge | default .record.id | string -}}
+{{/* Reserve two slots for full-width characters in custom badges. */}}
+{{- $slots := strings.RuneCount (replaceRE "[^ -~]" "XX" $badge) -}}
+{{- $label := .page.CurrentSection.LinkTitle -}}
+{{- with .page.GetTerms "categories" }}{{ $label = (index . 0).LinkTitle }}{{ end -}}
+{{- $brand := site.Params.rhine.brand.name | default "RHINE LAB" -}}
+<div class="rl-profile-stage" aria-hidden="true" dir="ltr">
+  <div class="rl-profile-rail"><i></i></div>
+  <div class="rl-profile-terminal">
+    <b>{{ $brand }}{{ if eq $brand "RHINE LAB" }} LLC{{ end }} DATABASE</b>
+    <div class="rl-profile-log"><span><em>INDEX ONLINE<br>READING HEADER<br>RECORD {{ .record.id }}</em>ARCHIVE IDENTIFICATION<br>FILE CONTROL / {{ .record.id }}<br><i data-profile-section></i></span></div>
+  </div>
+  <div class="rl-profile-terminal">
+    <b>COMMAND ENTERED</b>
+    <div class="rl-profile-log"><span><em>READ REQUEST<br>LOCATING FILE<br>ACCESS GRANTED</em>RECORD RETRIEVED<br>DOCUMENT OPENED<br><i data-profile-progress></i></span></div>
+  </div>
+  {{ partial "rhine/profile-rack.html" .page }}
+  <div class="rl-profile-badge">
+    <strong style="--rl-glyphs: {{ $slots }}">{{ $badge }}</strong>
+    <small>INTERNAL DATABASE</small>
+  </div>
+  <div class="rl-profile-label"><span>{{ $label }}</span></div>
+</div>

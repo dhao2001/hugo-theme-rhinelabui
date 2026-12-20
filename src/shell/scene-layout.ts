@@ -7,6 +7,7 @@ export function measureLayout(): SceneLayoutInput {
   const page = kind();
   const reader = page === "post" && article();
   if (!reader) return { kind: page };
+  if (reader.dataset.readingLayout === "profile") return { kind: page, readingLayout: "profile" };
   const header = document.getElementById("rl-hud-top")!.getBoundingClientRect();
   const footer = document.getElementById("rl-hud-bottom")!.getBoundingClientRect();
   const bottom = footer.height ? footer.top - 26 : innerHeight;
@@ -44,7 +45,7 @@ export function observeLayout(update: () => void) {
   });
   document.addEventListener("rl:navigate", () => {
     const reader = kind() === "post" && article();
-    if (!reader) return;
+    if (!reader || reader.dataset.readingLayout === "profile") return;
     for (const element of [...document.querySelectorAll(".rl-stage-slot,.rl-caption,#rl-hud-top,#rl-hud-bottom,#rl-scene")]) {
       observer.observe(element, { box: "border-box" });
     }

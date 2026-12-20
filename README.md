@@ -91,6 +91,21 @@ hugo server
 
 Visit <http://localhost:1313/> to preview your blog and read your first post.
 
+### 可选的文章版式 / Optional post layout
+
+默认版式 `reading` 在文章旁展示一张三维磁盘。示例站的 `posts` 使用 `profile`，左侧显示档案编号、阅读进度和摆动的磁盘阵列，窄屏上收成页首横幅。在站点的 `hugo.toml` 里设置即可。
+
+The default `reading` layout displays a single 3D disk beside the article. The example site uses `profile` for `posts`, with a file badge, progress marker and animated disk array. On narrow screens the sidebar becomes a banner above the article. To enable it, add this setting to your site’s `hugo.toml`.
+
+```toml
+[params.rhine.article]
+  layout = "profile"
+```
+
+单篇档案可用 Front Matter 的 `rhineLayout: reading` 或 `rhineLayout: profile` 覆盖默认值。新版式的黑色标牌默认显示档案编号，也可以用 `rhineBadge: LAB` 自定义短标题。
+
+Set `rhineLayout: reading` or `rhineLayout: profile` in an individual archive entry’s front matter to override its layout. In `profile`, use `rhineBadge: LAB` to replace the file number on the badge with a short label.
+
 ## 功能与优化 / Features & Optimizations
 
 - **三维档案架**：按栏目或分类分列，用方向键、滚轮或拖动翻找文章。

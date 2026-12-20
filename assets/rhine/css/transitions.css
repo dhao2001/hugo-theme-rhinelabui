@@ -35,3 +35,19 @@ html[data-rl-motion=reduced] #rl-swap,html[data-rl-motion=reduced] #rl-veil,html
 @media(prefers-reduced-motion:reduce){.rl-home{transition:none!important}.rl-home::after{display:none!important}}
 html[data-rl-motion=reduced] .rl-home{transition:none!important}
 html[data-rl-motion=reduced] .rl-home::after{display:none!important}
+
+/* The register stands still as files change. Only its contents travel. */
+html[data-rl-profile] #rl-swap { transform: none; transition: none; }
+html[data-rl-profile].rl-swapping #rl-swap:is(.rl-profile-leaving,.rl-profile-switch) { opacity: 1; }
+html.rl-swapping .rl-profile-switch :is(.rl-flow,.rl-profile-badge) { opacity: 0; }
+html[data-rl-profile] .rl-profile-stage.rl-profile-arriving { overflow: visible; z-index: 1; }
+html[data-rl-profile] .rl-profile-arriving .rl-profile-rack { overflow: clip; }
+html[data-rl-profile] .rl-profile-arriving .rl-profile-badge { overflow: hidden; }
+html[data-rl-profile] .rl-profile-arriving .rl-profile-badge::before {
+  animation: rl-profile-scan .4s var(--rl-ease);
+}
+@keyframes rl-profile-scan {
+  from { background-color: var(--rl-paper); opacity: .95; clip-path: polygon(0 0,100% 0,100% 100%,0 100%); }
+  70% { background-color: var(--rl-paper); clip-path: polygon(80% 0,100% 0,100% 100%,100% 100%); }
+  to { background-color: transparent; clip-path: polygon(100% 0,100% 0,100% 100%,100% 100%); }
+}

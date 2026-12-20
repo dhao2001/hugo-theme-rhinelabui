@@ -1,3 +1,4 @@
+import { profileReadout } from "./profile";
 import type { Archive } from "./archive";
 import type { Settings } from "./settings";
 import { announce } from "./settings";
@@ -262,6 +263,8 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
   }
   const anchors = [...reader.querySelectorAll<HTMLElement>(".rl-reader-head h1,.rl-prose :is(h1,h2,h3,h4,h5,h6)")];
   const headings = anchors.filter(heading => links.has(heading));
+  const profile = reader.closest<HTMLElement>(".rl-post--profile");
+  const readout = profile && profileReadout(profile, settings, signal);
   let parent: Element | null = null;
   let active: HTMLAnchorElement | undefined;
   let anchor: HTMLElement | undefined;
@@ -313,6 +316,7 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
       active?.classList.add("rl-active");
       active?.setAttribute("aria-current", "location");
     }
+    readout?.(Math.max(0, next - 1), headings.length);
     anchor = undefined;
     if (!scrollY || !reader.dataset.readingLayout) return;
     const index = nextHeading(anchors, line + 1);

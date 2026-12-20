@@ -9,7 +9,7 @@ try {
   let values: Preferences = {};
   try { values = JSON.parse(localStorage.getItem("rl-settings") || "{}") ?? {}; } catch { /* Optional storage. */ }
   const home = html.dataset.rlKind === "home";
-  if (home || html.dataset.rlKind === "post") {
+  if (home || html.dataset.rlKind === "post" && !html.hasAttribute("data-rl-profile")) {
     const compact = compactScreen();
     const lite = liteEffects(values.fullEffects ?? config.fullEffects ?? "auto", compact);
     if (home && shouldPlayBoot(true, config.boot, reducedMotion(values.motion, matchMedia("(prefers-reduced-motion: reduce)").matches))) {

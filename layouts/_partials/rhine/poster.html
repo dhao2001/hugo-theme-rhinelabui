@@ -2,6 +2,7 @@
 <img id="rl-poster" class="rl-poster" alt="" aria-hidden="true" decoding="async">
 <script>
 (() => {
+  if (document.documentElement.hasAttribute("data-rl-profile")) return;
   const { rlKind, rlTheme } = document.documentElement.dataset;
   const urls = JSON.parse(document.getElementById("rl-config").textContent).posterURL;
   const framing = rlKind === "post" && document.documentElement.classList.contains("rl-scene-pending")
@@ -14,4 +15,6 @@
   image.src = source.src;
 })();
 </script>
+{{ if ne (partial "rhine/reading-layout.html" .) "profile" }}
 <noscript><img class="rl-poster" src="{{ if eq site.Params.rhine.theme "light" }}{{ "rhine/poster-light.webp" | relURL }}{{ else }}{{ "rhine/poster-dark.webp" | relURL }}{{ end }}" alt="" aria-hidden="true" decoding="async"></noscript>
+{{ end }}

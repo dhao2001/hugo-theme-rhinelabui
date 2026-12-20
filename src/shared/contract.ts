@@ -40,7 +40,7 @@ export interface ArchiveIndex {
 /** Value of `data-rl-kind` on #rl-swap. */
 export type PageKind = "home" | "post" | "page" | "list" | "taxonomy" | "404";
 
-export type ReadingLayoutMode = "reading";
+export type ReadingLayoutMode = "reading" | "profile";
 
 /** Viewport CSS pixels, measured at the document's initial scroll position. */
 export interface SceneRect {
@@ -151,6 +151,8 @@ export interface SceneController {
   playIntro(): void;
   /** Release the intro hold and stop any running reveal when boot is cancelled. */
   cancelIntro(): void;
+  /** Temporary lift of the selected archive sleeve during a profile handoff. */
+  setProfileLift(active: boolean): void;
   /** Viewport-space rect (CSS px) of the selected card, or null. Used to place callouts. */
   selectedCardRect(): DOMRect | null;
   on<K extends keyof SceneEvents>(event: K, handler: SceneEvents[K]): () => void;

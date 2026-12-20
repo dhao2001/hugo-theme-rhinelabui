@@ -8,7 +8,7 @@ import { openBrowser, launchBrowser } from "../runtime/browser.mjs";
 import { loadConfig } from "../runtime/config.mjs";
 import { projectRoot, projectPath } from "../runtime/paths.mjs";
 import { manifest, readComparison, report } from "../runtime/report.mjs";
-import { buildSite, serve } from "../runtime/site.mjs";
+import { buildSite, readingConfig, serve } from "../runtime/site.mjs";
 
 const string = { type: "string" }, boolean = { type: "boolean" };
 const comparison = { scenes: string, modes: string, resume: boolean };
@@ -84,7 +84,7 @@ export async function runTool(task, args) {
     work = await temporaryDirectory(config.artifacts);
     if (!cli.input && !task.startsWith("capture-")) {
       const site = cli.site ?? join(work.directory, "site");
-      if (!cli.site) buildSite("/", site);
+      if (!cli.site) buildSite("/", site, compare || task === "posters" ? { config: readingConfig } : undefined);
       server = await serve(site);
     }
     if (measure) {

@@ -6,7 +6,7 @@ import { openPage, startFixture, waitLive } from "./harness.mjs";
 
 const skip = capabilitySkip("hardware");
 let fixture;
-before(async () => { if (!skip) fixture = await startFixture(); });
+before(async () => { if (!skip) fixture = await startFixture({ reading: true }); });
 after(() => fixture?.close());
 
 for (const quality of ["high", "medium", "low"]) {

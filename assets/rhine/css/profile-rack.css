@@ -1,0 +1,43 @@
+.rl-profile-rack {
+  container-type: size;
+  pointer-events: none;
+  isolation: isolate;
+  --rl-rack-rim: rgb(from var(--rl-paper) 255 255 255 / calc(.31 + r / 350));
+  --rl-rack-ivory: rgb(from var(--rl-paper) calc(r * .8 + 21) calc(g * .76 + 29) calc(b * .69 + 38));
+  --rl-rack-pearl: rgb(from var(--rl-paper) calc(r + 38) calc(g + 43) calc(b + 46));
+}
+@supports not (color: rgb(from white r g b)) {
+  .rl-profile-rack { --rl-rack-rim: #ffffff73; --rl-rack-ivory: #26343b; --rl-rack-pearl: #37434a; }
+  [data-rl-theme="light"] .rl-profile-rack { --rl-rack-rim: #fffffffa; --rl-rack-ivory: #d0cbbf; --rl-rack-pearl: white; }
+}
+
+/* An arc projected into the stage. The nearest sleeves grow and turn as
+   their spacing in screen X contracts. Paint back to front, including
+   the last sleeve which is just outside the resting crop. */
+.rl-profile-disk {
+  position: absolute; display: block;
+  left: calc((-2 + var(--rl-rack-slot) * (12 - .4 * var(--rl-rack-slot))) * 1%);
+  top: calc((14 + var(--rl-rack-slot) * (5.3 + .38 * var(--rl-rack-slot))) * 1%);
+  width: calc((16 + 1.8 * var(--rl-rack-slot)) * 1%);
+  aspect-ratio: 218 / 156;
+  --rl-rack-feed: calc((-23 + 1.2 * var(--rl-rack-slot)) * 1cqw) calc((-8 - 1.45 * var(--rl-rack-slot)) * 1cqh);
+  --rl-rack-rest: translate(-50%,-50%) rotateZ(calc((-7 + var(--rl-rack-slot) * 1.28) * 1deg))
+    rotateY(calc((14 + var(--rl-rack-slot) * 2.8) * 1deg)) rotateX(calc((-25 + var(--rl-rack-slot) * 1.45) * 1deg));
+  --rl-rack-turn: translate(-43%,-76%) rotateZ(calc((-58 - var(--rl-rack-slot) * 1.2) * 1deg))
+    rotateY(calc((39 - var(--rl-rack-slot) * .6) * 1deg)) rotateX(calc((-7 - var(--rl-rack-slot) * 4.2) * 1deg));
+  transform: var(--rl-rack-rest);
+  color: var(--rl-rack-rim);
+  border-radius: 1%;
+  background:
+    linear-gradient(94deg,transparent 4%,rgb(255 255 255 / .15) 7%,transparent 12%),
+    radial-gradient(ellipse at 98% 7%,var(--rl-rack-rim),transparent 44%),
+    linear-gradient(160deg,var(--rl-rack-pearl),var(--rl-rack-ivory) 45%,var(--rl-rack-ivory) 62%,var(--rl-rack-pearl));
+  box-shadow:
+    inset 0 0 0 .22cqw var(--rl-rack-rim), inset 0 0 1.2cqw var(--rl-rack-rim),
+    inset .3cqw .36cqw .18cqw rgb(39 33 22 / .19),
+    .15cqw .26cqw .3cqw rgb(39 33 22 / .1), -.45cqw -.48cqw 1.8cqw rgb(58 45 18 / .1);
+  opacity: min(.99,calc(.68 + var(--rl-rack-slot) * .05));
+}
+.rl-profile-disk:nth-of-type(-n+6) {
+  filter: blur(calc((.42 - var(--rl-rack-slot) * .085) * 1cqw));
+}

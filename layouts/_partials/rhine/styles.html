@@ -1,5 +1,5 @@
 {{- $styles := slice -}}
-{{- range slice "tokens" "base" "frame" "home" "reader" "lists" "syntax" "modals" "scroll" "transitions" "boot" "responsive" "custom" -}}
+{{- range slice "tokens" "base" "frame" "home" "reader" "lists" "syntax" "modals" "scroll" "transitions" "boot" "responsive" "profile" "profile-rack" "custom" -}}
   {{- with resources.Get (printf "rhine/css/%s.css" .) -}}{{- $styles = $styles | append . -}}{{- end -}}
 {{- end -}}
 {{- with $styles -}}

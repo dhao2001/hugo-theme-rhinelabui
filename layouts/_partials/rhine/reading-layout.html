@@ -1,0 +1,6 @@
+{{- $layout := "reading" -}}
+{{- if eq (partial "rhine/kind.html" .) "post" -}}
+  {{- $default := cond (eq .Section "posts") site.Params.rhine.article.layout "reading" -}}
+  {{- if eq (.Params.rhineLayout | default $default) "profile" }}{{ $layout = "profile" }}{{ end -}}
+{{- end -}}
+{{- return $layout -}}

@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { featurePage, featureSite } from "./feature-site.mjs";
+import { exposeScene } from "./film-harness.mjs";
+import { waitLive } from "./harness.mjs";
+
+async function profileSite(t) {
+  const site = await featureSite(t);
+  await site.put("hugo.toml", site.config + '\n[params.rhine.article]\nlayout = "profile"\n');
+  const text = "Enough text to exercise the document scroll range.\n\n".repeat(16);
+  for (const [path, front] of [
+    ["posts/example", "fileNumber: ABC-023"],
+    ["posts/nested/second", "rhineBadge: LAB"],
+    ["posts/classic", "rhineLayout: reading"],
+    ["posts/invalid", "rhineLayout: unexpected"],
+    ["notes/default", ""],
+    ["notes/custom", "rhineLayout: profile"],
+    ["about", "rhineLayout: profile"],
+  ]) {
+    await site.put("content/" + path + ".md", `---
+title: ${path}
+date: 2024-01-01
+${front}
+---
+## Start
+
+${text}
+## Middle
+
+${text}
+## End
+
+${text}`);
+  }
+  return site;
+}
+
+test("profile defaults to posts only, allows per-record overrides and excludes standalone pages", async t => {
+  const site = await profileSite(t);
+  site.build();
+  const html = path => site.read(path + "/index.html");
+  for (const path of ["posts/example", "posts/nested/second", "notes/custom"]) {
+    const page = await html(path);
+    assert.match(page, /<html [^>]*data-rl-profile\b/, path);
+    assert.match(page, /data-reading-layout="profile"/, path);
+    assert.match(page, /class="rl-profile-stage"[^>]*aria-hidden="true"/, path);
+    assert.doesNotMatch(page, /class="rl-stage-slot"/, path);
+  }
+  for (const path of ["posts/classic", "posts/invalid", "notes/default", "about"]) {
+    const page = await html(path);
+    assert.match(page, /data-reading-layout="reading"/, path);
+    assert.doesNotMatch(page, /<html [^>]*data-rl-profile\b|class="rl-profile-stage"/, path);
+  }
+});
+
+async function checkComposition(page, width, height) {
+  await page.setViewportSize({ width, height });
+  const state = await page.evaluate(() => {
+    const box = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
+    return {
+      overflow: document.documentElement.scrollWidth > innerWidth,
+      stage: box(".rl-profile-stage"), badge: box(".rl-profile-badge"), title: box("h1"),
+      rack: box(".rl-profile-rack"), header: box("#rl-hud-top"), reader: box(".rl-reader"),
+    };
+  });
+  const { stage, badge, title, rack, header, reader } = state;
+  const label = width + "×" + height + " " + JSON.stringify(state);
+  assert.ok(!state.overflow && reader.right <= width + 1 && reader.left >= 0, label);
+  assert.ok(rack.width > 0 && rack.height > 0 && badge.width > 0 && badge.top >= header.bottom - 1, label);
+  assert.ok(badge.left >= stage.left && badge.right <= stage.right && badge.bottom <= stage.bottom, label);
+  if (width > height) {
+    assert.ok(stage.right <= reader.left && reader.width >= width * .45, label);
+  } else {
+    assert.ok(stage.bottom <= reader.top && title.bottom < height && reader.width > width * .8, label);
+  }
+}
+
+test("the server-rendered profile fits narrow and wide screens without JS and prints only the article", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t), {}, { js: false });
+  await page.goto(base + "posts/example/");
+  assert.equal(await page.locator(".rl-profile-badge strong").textContent(), "ABC-023");
+  assert.ok(await page.locator('.rl-toc a[href="#middle"]').isVisible());
+  for (const size of [[1440, 900], [390, 844], [320, 568]]) await checkComposition(page, ...size);
+  await page.emulateMedia({ media: "print" });
+  assert.equal(await page.locator(".rl-profile-stage").isVisible(), false);
+  assert.ok(await page.locator(".rl-prose").isVisible());
+  assert.deepEqual(errors, []);
+});
+
+test("profile deep links, reading progress and PJAX history work without downloading a scene", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  const downloads = [];
+  page.on("request", r => { if (/\/scene\.[^/]+\.js|\.glb$|\/poster-[^/]+\.webp$/.test(r.url())) downloads.push(r.url()); });
+  await page.goto(base + "posts/example/#middle");
+  await page.locator('.rl-toc a[href="#middle"][aria-current="location"]').waitFor();
+  const stage = page.locator(".rl-profile-stage");
+  assert.equal(await stage.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
+  const initial = await page.evaluate(() => ({
+    scroll: scrollY, progress: document.querySelector("[data-profile-progress]").textContent,
+    visible: document.querySelector("#middle").getBoundingClientRect().top >=
+      document.querySelector("#rl-hud-top").getBoundingClientRect().bottom - 1,
+  }));
+  assert.ok(initial.scroll > 0 && initial.visible);
+  assert.match(initial.progress, /[1-9]\d?%/);
+  const shell = await page.locator("#rl-main").elementHandle();
+  await page.evaluate(url => Rhine.navigate(url), base + "posts/nested/second/");
+  assert.equal(await page.locator(".rl-profile-badge strong").textContent(), "LAB");
+  assert.equal(await page.evaluate(() => scrollY), 0);
+  await page.evaluate(() => scrollTo({ top: document.scrollingElement.scrollHeight, behavior: "instant" }));
+  await page.waitForFunction(() => document.querySelector("[data-profile-progress]").textContent.includes("100%"));
+  assert.ok(await stage.evaluate(el =>
+    el.querySelector(".rl-profile-rail i").getBoundingClientRect().bottom <=
+      el.querySelector(".rl-profile-badge").getBoundingClientRect().top));
+  await page.goBack();
+  await page.locator('html:not(.rl-swapping) article[data-rl-id="ABC-023"]').waitFor();
+  await page.waitForFunction(value => document.querySelector("[data-profile-progress]").textContent === value, initial.progress);
+  assert.equal(await page.evaluate(() => scrollY), initial.scroll);
+  assert.ok(await shell.evaluate(el => el.isConnected));
+  assert.deepEqual(downloads, []);
+  assert.deepEqual(errors, []);
+});
+
+test("switching from the live archive to profile parks the canvas and restores it for reading and home", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t), {}, { viewport: { width: 480, height: 300 } });
+  await exposeScene(page);
+  page.setDefaultTimeout(90000);
+  await page.goto(base);
+  await waitLive(page);
+  const canvas = await page.locator("#rl-scene canvas").elementHandle();
+  const navigate = path => page.evaluate(url => Rhine.navigate(url), base + path);
+  await navigate("posts/example/");
+  await page.locator("html[data-rl-profile] .rl-profile-badge").waitFor();
+  assert.ok(await page.evaluate(() => scene.paused && !scene.raf));
+  assert.equal(await canvas.isVisible(), false);
+  await navigate("posts/classic/");
+  await page.waitForFunction(() => scene.mode === "detail" && scene.paused);
+  assert.ok(await canvas.isVisible());
+  for (let trip = 0; trip < 3; trip++) {
+    await navigate("posts/example/");
+    await navigate("");
+    await page.waitForFunction(() => scene.mode === "archive" && !scene.paused);
+    assert.ok(await canvas.evaluate(el => el === document.querySelector("#rl-scene canvas")));
+    assert.ok(await canvas.isVisible());
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("profile turns the rack in place between articles and cancels motion when preferences change", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    window.waves = [];
+    document.addEventListener("rl:navigate", () => queueMicrotask(() => {
+      const rack = document.querySelector(".rl-profile-rack");
+      const animations = rack.getAnimations({ subtree: true });
+      waves.push(animations.map(a => a.effect.getKeyframes().some(frame => frame.scale != null) ? "entry" : "turn"));
+      animations.forEach(a => a.pause());
+    }));
+  });
+  await page.goto(base + "posts/example/");
+  await page.waitForFunction(() => window.waves.length);
+  await page.evaluate(url => Rhine.navigate(url), base + "posts/nested/second/");
+  const [first, second] = await page.evaluate(() => window.waves);
+  assert.equal(first.filter(kind => kind === "entry").length, 12);
+  assert.equal(first.filter(kind => kind === "turn").length, 12);
+  assert.deepEqual(second, Array(12).fill("turn"));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector(".rl-profile-rack").getAnimations({ subtree: true }).length);
+  assert.deepEqual(errors, []);
+});

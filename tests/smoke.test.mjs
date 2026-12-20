@@ -256,7 +256,7 @@ describe("reader", () => {
   });
 
   test("direct landing on a post renders article, TOC and copy buttons before WebGL is ready", async () => {
-    const post = (await archive(rootSite)).records.find(r => r.url.startsWith("/posts/"));
+    const post = (await archive(rootSite)).records.find(r => r.path === "/notes/explain-buffers");
     const { context, page, errors } = await openPage(browser);
     let release;
     const pending = new Promise(resolve => { release = resolve; });

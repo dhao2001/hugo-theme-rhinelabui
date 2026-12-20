@@ -722,6 +722,14 @@ class ArchiveScene implements SceneController {
         this.returnY === null && this.outgoing.length === 0 && (this.mode !== "ambient" || !this.model.visible) &&
         (!this.targetDetail || this.decryption.frame.phase === "clear"))) this.settleMode();
   }
+  // Keep this short movement independent of the much longer detail-mode
+  // springs. Cancelling a navigation leaves the archive at its original pose.
+  private profileStart?: number;
+  setProfileLift(active: boolean) {
+    this.profileStart = active && this.mode === "archive" && this.motion.detailTransition
+      ? performance.now() / 1000 : undefined;
+    if (active) this.wakeCadence();
+  }
   selectedCardRect(): DOMRect | null {
     if (!this.loaded || this.data.empty || this.awaitingIntro || this.disposed) return null;
     this.model.updateMatrixWorld(true);
@@ -2556,9 +2564,10 @@ class ArchiveScene implements SceneController {
       }
     }
     this.appearance.setTheme(this.model, this.theme.sample(this.selectedCell, themeTime), 0);
+    const profileLift = this.profileStart === undefined ? 0 : 2.3 * ease((time - this.profileStart) / .19);
     this.model.position.set(
       chosen.x - trackX,
-      chosen.y + field(selectedRow, selectedLane) + this.lift.value + hoverLift(this.selectedCell),
+      chosen.y + field(selectedRow, selectedLane) + this.lift.value + hoverLift(this.selectedCell) + profileLift,
       chosen.z + entryZ + this.rail.value,
     );
     // Extraction only changes elevation. Reframing belongs to the camera.

@@ -50,6 +50,9 @@ summaryLength = 60
     { name = "哥伦比亚防90040102000000号", url = "https://example.com/query?code=90040102000000", icon = "/rhine-badge.png" },
   ]
 
+[params.rhine.article]
+  layout = "profile"
+
 [params.rhine.article.license]
   enabled = true
   default = "本作品采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 许可协议。"
