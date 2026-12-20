@@ -44,10 +44,36 @@ html[data-rl-profile] .rl-profile-stage.rl-profile-arriving { overflow: visible;
 html[data-rl-profile] .rl-profile-arriving .rl-profile-rack { overflow: clip; }
 html[data-rl-profile] .rl-profile-arriving .rl-profile-badge { overflow: hidden; }
 html[data-rl-profile] .rl-profile-arriving .rl-profile-badge::before {
-  animation: rl-profile-scan .7s var(--rl-ease);
+  animation: rl-profile-uncover calc(700 * var(--rl-step)) var(--rl-ease);
 }
-@keyframes rl-profile-scan {
+@keyframes rl-profile-uncover {
   from { background-color: var(--rl-paper); opacity: .95; clip-path: polygon(0 0,100% 0,100% 100%,0 100%); }
   70% { background-color: var(--rl-paper); clip-path: polygon(80% 0,100% 0,100% 100%,100% 100%); }
   to { background-color: transparent; clip-path: polygon(100% 0,100% 0,100% 100%,100% 100%); }
 }
+
+/* Direct visits only reserve the decoration until the reader mounts. */
+.rl-profile-pending :is(.rl-profile-stage,.rl-profile-plate) { visibility: hidden; }
+.rl-profile-rail { transform-origin: top; }
+.rl-profile-scan {
+  position: absolute; top: 16%; height: 60%; width: 1px; opacity: 0;
+  background: white; box-shadow: 0 0 5px #fff9;
+}
+.rl-profile-building::before {
+  transform-origin: top;
+  animation: rl-profile-draw-y calc(470 * var(--rl-step)) var(--rl-ease) calc(520 * var(--rl-step)) backwards;
+}
+.rl-profile-building .rl-profile-terminal::before {
+  transform-origin: left;
+  animation: rl-profile-draw-x calc(230 * var(--rl-step)) var(--rl-ease) calc(650 * var(--rl-step)) backwards;
+}
+.rl-profile-building .rl-profile-terminal + .rl-profile-terminal::before {
+  animation: rl-profile-ticks calc(480 * var(--rl-step)) steps(5,end) calc(1570 * var(--rl-step)) backwards;
+}
+.rl-profile-building .rl-profile-terminal + .rl-profile-terminal::after {
+  transform-origin: left;
+  animation: rl-profile-draw-x calc(450 * var(--rl-step)) var(--rl-ease) calc(1720 * var(--rl-step)) backwards;
+}
+@keyframes rl-profile-draw-y { from { transform: scaleY(0); } }
+@keyframes rl-profile-draw-x { from { transform: scaleX(0); } }
+@keyframes rl-profile-ticks { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }

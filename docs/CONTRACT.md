@@ -95,6 +95,7 @@
 | 属性 / 类名 | 挂在 | 维护者 | 含义 |
 |---|---|---|---|
 | `data-rl-profile` | `html` | 模板 + `shell` | 仅在 `profile` 文章页存在，跳过海报和 WebGL 展示位 |
+| `.rl-profile-pending` | `html` | `preflight` + `shell` | 首次直达时暂隐侧栏与底板，保留可读正文。阅读器挂载、DOMContentLoaded 或 1.2 秒超时均可解除 |
 | `data-rl-kind` | `html` | 模板 + `shell` | 当前页面类型 |
 | `data-rl-theme` | `html` | 模板 + `shell` | 当前逻辑主题（`dark` / `light`） |
 | `data-rl-motion` | `html` | `shell` | `reduced` / `full` |

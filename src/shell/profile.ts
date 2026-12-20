@@ -29,21 +29,31 @@ export function liftProfileCard(root: HTMLElement, url: URL, scene: SceneControl
   };
 }
 
-// Run in parallel with the outgoing PJAX fade. The new document still owns
-// focus, scroll restoration and the lifetime of all incoming animations.
-export function leaveProfile(root: HTMLElement, switching: boolean, signal: AbortSignal) {
+// Pass the selected card's projection to the reader, which owns the whole
+// sequence and cancels it with the page or the reader's motion preference.
+const arrivals = new WeakMap<HTMLElement, DOMRect | null>();
+export function prepareProfile(root: HTMLElement, source: DOMRect | null) {
+  arrivals.set(root, source);
+}
+
+export function leaveProfile(root: HTMLElement, switching: boolean, duration: number, signal: AbortSignal) {
   root.classList.add("rl-profile-leaving");
   const slides: Animation[] = [];
-  const slide = (selector: string, transform: string, delay = 0) => {
+  const slide = (selector: string, transform: string, start: number, end = 1) => {
     const target = root.querySelector(selector);
     if (!target) return;
-    slides.push(target.animate([{ transform: "none", opacity: 1 }, { transform, opacity: 0 }], {
-      duration: 180 - delay, delay, easing: "cubic-bezier(.55,.05,.84,.6)", fill: "forwards",
+    slides.push(target.animate([{ offset: 1, transform, opacity: 0 }], {
+      duration: duration * (end - start), delay: duration * start,
+      easing: "cubic-bezier(.55,.05,.84,.6)", fill: "forwards",
     }));
   };
-  if (!switching) slide(".rl-profile-rack", "translate(-72%,-28%)");
-  slide(".rl-profile-badge", switching ? "translateX(-15%)" : "translateX(-112%) scale(1.18)", 28);
-  slide(".rl-flow", "translateX(16px)");
+  if (!switching) {
+    slide(".rl-profile-rack", "translate(-80%,-34%)", 0, .58);
+    slide(".rl-profile-stage", "none", .66);
+    slide(".rl-profile-rail", "scaleY(0)", .56);
+  }
+  slide(".rl-profile-badge", switching ? "translateX(-15%)" : "translateX(-112%) scale(1.18)", switching ? 0 : .26);
+  slide(".rl-flow", "translateX(16px)", switching ? 0 : .13);
   const cancel = () => {
     root.classList.remove("rl-profile-leaving");
     slides.forEach(a => a.cancel());
@@ -52,39 +62,74 @@ export function leaveProfile(root: HTMLElement, switching: boolean, signal: Abor
   return () => { signal.removeEventListener("abort", cancel); cancel(); };
 }
 
-export function enterProfile(root: HTMLElement, source: DOMRect | null, switching: boolean) {
-  const badge = root.querySelector<HTMLElement>(".rl-profile-badge");
-  const stage = root.querySelector<HTMLElement>(".rl-profile-stage");
-  if (!badge || !stage) return;
+function enterProfile(post: HTMLElement, source: DOMRect | null | undefined, switching: boolean, pace: number, signal: AbortSignal) {
+  const badge = post.querySelector<HTMLElement>(".rl-profile-badge")!;
+  const stage = post.querySelector<HTMLElement>(".rl-profile-stage")!;
   const target = badge.getBoundingClientRect();
-  if (target.bottom < 0 || !target.width) return;
   const from = source?.width && source.height ? source : undefined;
-  const x = from ? from.left + from.width / 2 - target.left - target.width / 2 : target.width * (switching ? .18 : .55);
+  const x = from ? from.left + from.width / 2 - target.left - target.width / 2 : target.width * .14;
   const y = from ? from.top + from.height / 2 - target.top - target.height / 2 : 0;
   const scale = from ? Math.max(.7, Math.min(1.6, from.width / target.width)) : 1;
-  // Let the selected sleeve cross the register's right edge on its way in.
+  const effects: Animation[] = [];
+  const play = (selector: string, delay: number, duration: number, frames: Keyframe[]) => {
+    const el = post.querySelector(selector);
+    if (!el) return;
+    const effect = el.animate(frames, { delay: delay * pace, duration: duration * pace, easing: glide, fill: "backwards" });
+    effects.push(effect);
+    return effect;
+  };
+  const reveal = (selector: string, delay: number, duration: number) => play(selector, delay, duration, [
+    { clipPath: "inset(-1em calc(100% + 1em) -1em -1em)" }, { clipPath: "inset(-1em -1em -1em -1em)" },
+  ]);
+  signal.addEventListener("abort", () => {
+    effects.forEach(effect => effect.cancel());
+    stage.classList.remove("rl-profile-building", "rl-profile-arriving");
+  }, { once: true });
+
+  // The incoming card clears the gutter before the text settles. Direct
+  // visits already have readable server HTML, so never fade it out again.
   if (from) stage.classList.add("rl-profile-arriving");
-  const motion = badge.animate([
+  const arrival = play(".rl-profile-badge", 0, switching ? 420 : 700, [
     { transform: `translate(${x}px,${y}px) perspective(800px) rotateY(${from ? 54 : 0}deg) scale(${scale})`, opacity: from ? .56 : 0 },
     { opacity: 1, offset: .35 }, { transform: "none", opacity: 1 },
-  ], { duration: switching ? 420 : 700, easing: glide });
-  const settle = () => stage.classList.remove("rl-profile-arriving");
-  motion.finished.then(settle, settle);
-  badge.querySelector("strong")?.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }],
-    { duration: 420, delay: 140, easing: glide, fill: "backwards" });
-  root.querySelector(".rl-reader")?.animate([{ opacity: 0, translate: "14px 0" }, { opacity: 1, translate: "0 0" }],
-    { duration: 450, easing: glide });
-  root.querySelector(".rl-reader-eyebrow b")?.animate([
-    { clipPath: "inset(0 100% 0 -1em)" }, { clipPath: "inset(0 0 0 -1em)" },
-  ], { duration: 390, delay: 110, easing: glide, fill: "backwards" });
+  ]);
+  if (from && arrival) arrival.onfinish = () => stage.classList.remove("rl-profile-arriving");
+  if (source !== undefined) {
+    play(".rl-reader", switching ? 0 : 220, 450, [
+      { opacity: 0, translate: "12px 0" }, { opacity: 1, translate: "0 0" },
+    ]);
+    reveal(".rl-reader-eyebrow b", switching ? 60 : 260, 360);
+  }
+
+  const scan = switching ? 100 : 420;
+  play(".rl-profile-badge strong", scan, 490, [
+    { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" },
+  ]);
+  play(".rl-profile-scan", scan, 490, [
+    { left: "3%", opacity: 0 }, { opacity: .9, offset: .1 },
+    { opacity: .8, offset: .82 }, { left: "97%", opacity: 0 },
+  ]);
+  play(".rl-profile-badge small", scan + 300, 300, [
+    { translate: "0 55%", opacity: 0 }, { translate: "0 0", opacity: 1 },
+  ]);
   if (switching) return;
-  root.querySelector(".rl-profile-rail")?.animate([{ transform: "scaleY(0)" }, { transform: "none" }],
-    { duration: 620, easing: glide });
-  root.querySelector(".rl-profile-plate")?.animate([
+
+  stage.style.setProperty("--rl-step", pace + "ms");
+  stage.classList.add("rl-profile-building");
+  play(".rl-profile-rail", 0, 590, [{ transform: "scaleY(0)" }, { transform: "none" }]);
+  play(".rl-profile-rail i", 410, 610, [
+    { transform: "translateY(-9vh)", opacity: 0 }, { opacity: 1, offset: .24 }, { transform: "none" },
+  ]);
+  play(".rl-profile-plate", 90, 780, [
     { transform: "perspective(170vw) rotateY(-24deg) scaleX(.74)", opacity: 0 },
     { opacity: 1, boxShadow: "inset 0 0 0 2px var(--rl-line), inset 18px 0 var(--rl-sheet)", offset: .28 },
     { transform: "none", opacity: 1 },
-  ], { duration: 820, easing: glide });
+  ]);
+  reveal(".rl-profile-terminal b", 740, 350);
+  reveal(".rl-profile-log", 990, 280);
+  reveal(".rl-profile-terminal + .rl-profile-terminal b", 1450, 370);
+  reveal(".rl-profile-terminal + .rl-profile-terminal .rl-profile-log", 1680, 280);
+  reveal(".rl-profile-label", 1870, 490);
 }
 
 // Share the reader's heading lookup, resize observer and scroll frame.
@@ -98,11 +143,15 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
   let motion: AbortController | undefined;
   let wave: (() => void) | undefined;
   // Advance a clipped, three-line log in short bursts when a heading changes.
-  const print = (line: Element, delay = 0) => {
+  const print = (line: Element, delay = 0, duration = 820) => {
     line.getAnimations().forEach(a => a.cancel());
     line.animate({ translate: ["0 100%", "0 0"] },
-      { duration: 820, delay, easing: "steps(12,end)", fill: "backwards" });
+      { duration, delay, easing: "steps(12,end)", fill: "backwards" });
   };
+  const swap = post.closest<HTMLElement>("#rl-swap")!;
+  const source = arrivals.get(swap);
+  const direct = document.documentElement.classList.contains("rl-profile-pending");
+  document.documentElement.classList.remove("rl-profile-pending");
   const sync = (enter = false) => {
     if (!profileMotion(settings)) {
       motion?.abort();
@@ -112,12 +161,16 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
     }
     if (motion) return;
     motion = new AbortController();
-    const switching = enter && !!post.closest(".rl-profile-switch");
-    wave = mountRack(rack, { signal: motion.signal, enter: enter && !switching });
-    if (switching) wave();
-    if (enter) terminals.forEach((line, i) => print(line, 260 + i * 180));
+    const switching = enter && swap.classList.contains("rl-profile-switch");
+    const pace = getComputedStyle(rail.parentElement!).position === "sticky" ? 1 : .54;
+    if (enter) {
+      enterProfile(post, source, switching, pace, motion.signal);
+      terminals.forEach((line, i) => print(line,
+        (switching ? 130 + i * 110 : 1150 + i * 560) * pace, (switching ? 500 : 690) * pace));
+    }
+    wave = mountRack(rack, { signal: motion.signal, entrance: enter && !switching ? pace : 0 });
   };
-  sync(!location.hash && !scrollY);
+  sync((direct || arrivals.has(swap)) && !location.hash && !scrollY);
   const observer = new MutationObserver(() => sync());
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-rl-motion", "class"] });
   settings.motionQuery.addEventListener("change", () => sync(), { signal });

@@ -1,4 +1,5 @@
-import { enterProfile, leaveProfile, liftProfileCard, profileMotion } from "./profile";
+import { keepRack } from "./profile-rack";
+import { prepareProfile, leaveProfile, liftProfileCard, profileMotion } from "./profile";
 import type { SceneManager } from "./scene";
 import { prepareToc } from "./reader";
 import { HudMorph } from "./hud-morph";
@@ -150,7 +151,9 @@ export class Router {
       if (this.requestedURL) this.cache.delete(this.requestedURL);
     }
     const controller = this.controller = new AbortController();
-    const requestURL = new URL(href); requestURL.hash = "";
+    const requestURL = new URL(href);
+    const fragment = requestURL.hash;
+    requestURL.hash = "";
     this.requestedURL = requestURL.href;
     if (!restore) this.remember();
     try {
@@ -165,13 +168,15 @@ export class Router {
       const profile = page.documentElement.hasAttribute("data-rl-profile");
       const previous = document.documentElement.hasAttribute("data-rl-profile");
       const animate = (previous || profile) && profileMotion(this.settings);
-      const lift = animate && profile && !previous
+      const lift = animate && profile && !previous && !restore && !fragment
         ? liftProfileCard(current, requestURL, this.scene.controller, controller.signal) : undefined;
-      const finishExit = animate && previous ? leaveProfile(current, profile, controller.signal) : undefined;
+      const exitTime = animate && previous && !profile && !restore ? 440 : 180;
+      const finishExit = animate && previous ? leaveProfile(current, profile, exitTime, controller.signal) : undefined;
       document.documentElement.classList.add("rl-swapping");
-      if (!this.settings.reduced && document.documentElement.animate) await document.documentElement.animate([], { duration: 180 }).finished;
+      if (!this.settings.reduced && document.documentElement.animate) await document.documentElement.animate([], { duration: exitTime }).finished;
       if (revision !== this.revision) return;
       const sourceRect = lift?.() ?? null;
+      const carry = animate && previous && profile && profileMotion(this.settings) ? keepRack(current) : undefined;
       const morph = this.hud.capture(revision);
       document.dispatchEvent(new CustomEvent("rl:beforeswap", { detail: { url: href } }));
       if (!restore) {
@@ -193,6 +198,7 @@ export class Router {
       });
       const swapped = document.importNode(next, true);
       if (animate && profile && previous) swapped.classList.add("rl-profile-switch");
+      carry?.(swapped);
       current.replaceWith(swapped);
       finishExit?.();
       if (profile || previous) this.scene.setProfile(profile);
@@ -220,8 +226,8 @@ export class Router {
         currentScrollElement().scrollTo({ left: 0, top: 0, behavior: "instant" });
       }
       document.documentElement.classList.remove("rl-swapping");
-      if (animate && profile && !scrollY && !location.hash && profileMotion(this.settings)) {
-        enterProfile(swapped, sourceRect, previous);
+      if (animate && profile && !restore && !scrollY && !location.hash) {
+        prepareProfile(swapped, sourceRect);
       }
       announce(document.title);
       document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: swapped.dataset.rlKind } }));

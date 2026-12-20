@@ -9,7 +9,17 @@ try {
   let values: Preferences = {};
   try { values = JSON.parse(localStorage.getItem("rl-settings") || "{}") ?? {}; } catch { /* Optional storage. */ }
   const home = html.dataset.rlKind === "home";
-  if (home || html.dataset.rlKind === "post" && !html.hasAttribute("data-rl-profile")) {
+  if (html.hasAttribute("data-rl-profile")) {
+    // Reserve only the decorative layer. Even a stalled module must leave the article readable.
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (!location.hash && navigation?.type !== "back_forward" && !liteEffects(values.fullEffects ?? config.fullEffects, compactScreen()) &&
+        values.motion !== "reduced" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      html.classList.add("rl-profile-pending");
+      const reveal = () => html.classList.remove("rl-profile-pending");
+      document.addEventListener("DOMContentLoaded", reveal, { once: true });
+      setTimeout(reveal, 1200);
+    }
+  } else if (home || html.dataset.rlKind === "post") {
     const compact = compactScreen();
     const lite = liteEffects(values.fullEffects ?? config.fullEffects ?? "auto", compact);
     if (home && shouldPlayBoot(true, config.boot, reducedMotion(values.motion, matchMedia("(prefers-reduced-motion: reduce)").matches))) {

@@ -145,27 +145,65 @@ test("switching from the live archive to profile parks the canvas and restores i
   assert.deepEqual(errors, []);
 });
 
-test("profile turns the rack in place between articles and cancels motion when preferences change", async t => {
+test("profile preserves a moving rack between articles and stops it when motion is reduced", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(base + "posts/example/");
+  const rack = await page.locator(".rl-profile-rack").elementHandle();
+  const turn = await rack.evaluateHandle(el => {
+    const swing = el.querySelector(".rl-profile-disk").getAnimations().find(a => a.effect.getKeyframes()[0].transform);
+    swing.pause();
+    swing.currentTime = 4200;
+    return swing;
+  });
+  await page.evaluate(url => Rhine.navigate(url), base + "posts/nested/second/");
+  assert.ok(await rack.evaluate(el => el === document.querySelector(".rl-profile-rack")));
+  assert.ok(await turn.evaluate(a => a.currentTime === 4200 && a.effect.target.getAnimations().includes(a)));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector(".rl-profile-stage").getAnimations({ subtree: true }).length);
+  assert.deepEqual(errors, []);
+});
+
+test("profile settles text before feeding disks, then opens the command log and starts the wave", async t => {
   const { page, base, errors } = await featurePage(t, await profileSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => {
-    window.waves = [];
     document.addEventListener("rl:navigate", () => queueMicrotask(() => {
-      const rack = document.querySelector(".rl-profile-rack");
-      const animations = rack.getAnimations({ subtree: true });
-      waves.push(animations.map(a => a.effect.getKeyframes().some(frame => frame.scale != null) ? "entry" : "turn"));
-      animations.forEach(a => a.pause());
+      const post = document.querySelector(".rl-post--profile");
+      if (!post) return;
+      window.sequence = post.getAnimations({ subtree: true });
+      sequence.forEach(a => a.pause());
     }));
   });
-  await page.goto(base + "posts/example/");
-  await page.waitForFunction(() => window.waves.length);
-  await page.evaluate(url => Rhine.navigate(url), base + "posts/nested/second/");
-  const [first, second] = await page.evaluate(() => window.waves);
-  assert.equal(first.filter(kind => kind === "entry").length, 12);
-  assert.equal(first.filter(kind => kind === "turn").length, 12);
-  assert.deepEqual(second, Array(12).fill("turn"));
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.waitForFunction(() => !document.querySelector(".rl-profile-rack").getAnimations({ subtree: true }).length);
+  await page.goto(base + "about/");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 840 });
+    await page.evaluate(url => Rhine.navigate(url), base + "posts/example/");
+    const timeline = await page.evaluate(() => {
+      const range = (selector, property) => {
+        const el = document.querySelector(selector);
+        const effect = sequence.find(a => a.effect.target === el && property in a.effect.getKeyframes()[0]).effect;
+        const { delay, endTime } = effect.getComputedTiming();
+        return { start: delay, end: endTime };
+      };
+      return {
+        text: range(".rl-reader", "opacity"),
+        first: range(".rl-profile-disk", "scale"),
+        last: range(".rl-profile-sleeve:last-child .rl-profile-disk", "scale"),
+        log: range(".rl-profile-terminal + .rl-profile-terminal span", "translate"),
+        wave: range(".rl-profile-sleeve:last-child .rl-profile-disk", "transform"),
+      };
+    });
+    const { text, first, last, log, wave } = timeline;
+    assert.ok(text.end <= 700 && first.start > text.end && first.end < last.end);
+    assert.ok(log.start > first.end && log.end > last.end && log.end < wave.start);
+    assert.ok(width === 390 ? log.end < 1350 : log.end === 2400);
+    await page.evaluate(url => Rhine.navigate(url), base + "about/");
+    await page.goBack();
+    await page.locator("html[data-rl-profile]:not(.rl-swapping)").waitFor();
+    assert.equal(await page.evaluate(() => window.sequence.length), 0);
+    await page.evaluate(url => Rhine.navigate(url), base + "about/");
+  }
   assert.deepEqual(errors, []);
 });
 
@@ -184,8 +222,8 @@ test("profile repeats the staggered swing even with the 3D background off", asyn
   }));
   await page.waitForFunction(() => document.querySelector(".rl-profile-disk").getAnimations().length);
   const turns = Array.from({ length: 12 }, (_, i) => ({ duration: 2600, delay: (11 - i) * 80 }));
-  assert.deepEqual(await timing(), turns.map(t => ({ ...t, delay: t.delay + 600 })));
-  await page.waitForFunction(() => !document.querySelector(".rl-profile-rack").getAnimations({ subtree: true }).length);
+  assert.deepEqual(await timing(), turns.map(t => ({ ...t, delay: t.delay + 2800 })));
+  await page.waitForFunction(() => !document.querySelector(".rl-profile-rack").getAnimations({ subtree: true }).length, null, { timeout: 9000 });
   await page.waitForFunction(() => document.querySelector(".rl-profile-disk").getAnimations().length);
   assert.deepEqual(await timing(), turns);
   assert.deepEqual(errors, []);

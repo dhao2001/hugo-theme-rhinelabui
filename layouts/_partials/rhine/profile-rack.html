@@ -20,6 +20,11 @@
     </defs>
   </svg>
   {{- range seq 0 11 }}
-  <svg class="rl-profile-disk" style="--rl-rack-slot:{{ . }}" viewBox="0 0 218 156"><use href="#rl-profile-print"/></svg>
+  <div class="rl-profile-sleeve" style="--rl-rack-slot:{{ . }}">
+    <div class="rl-profile-disk">
+      <div class="rl-profile-back"></div>
+      <svg viewBox="0 0 218 156"><use href="#rl-profile-print"/></svg>
+    </div>
+  </div>
   {{- end }}
 </div>
