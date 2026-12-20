@@ -2,13 +2,15 @@
   container-type: size;
   pointer-events: none;
   isolation: isolate;
-  --rl-rack-rim: rgb(from var(--rl-paper) 255 255 255 / calc(.31 + r / 350));
-  --rl-rack-ivory: rgb(from var(--rl-paper) calc(r * .8 + 21) calc(g * .76 + 29) calc(b * .69 + 38));
-  --rl-rack-pearl: rgb(from var(--rl-paper) calc(r + 38) calc(g + 43) calc(b + 46));
+  /* The reader paper follows the palette tween. Warm ivory in daylight,
+     slate blue in the dark, with the same mould and a cooler edge. */
+  --rl-rack-rim: rgb(from var(--rl-paper) 255 255 255 / calc(.29 + r / 320));
+  --rl-rack-glint: rgb(from var(--rl-paper) calc(175 + r) calc(199 + g) 255 / calc(.17 + r / 280));
+  --rl-rack-core: rgb(from var(--rl-paper) calc(r * .77 + 24) calc(g * .71 + 31) calc(b * .60 + 39));
 }
 @supports not (color: rgb(from white r g b)) {
-  .rl-profile-rack { --rl-rack-rim: #ffffff73; --rl-rack-ivory: #26343b; --rl-rack-pearl: #37434a; }
-  [data-rl-theme="light"] .rl-profile-rack { --rl-rack-rim: #fffffffa; --rl-rack-ivory: #d0cbbf; --rl-rack-pearl: white; }
+  .rl-profile-rack { --rl-rack-rim: #ffffff59; --rl-rack-glint: #caedff3b; --rl-rack-core: #223033; }
+  [data-rl-theme="light"] .rl-profile-rack { --rl-rack-rim: white; --rl-rack-glint: white; --rl-rack-core: #ccbdaa; }
 }
 
 /* An arc projected into the stage. The nearest sleeves grow and turn as
@@ -22,14 +24,15 @@
   width: var(--rl-disk-width);
   aspect-ratio: 218 / 156;
   /* Group effects flatten a 3D context, so apply them outside the disk. */
-  opacity: min(.99,calc(.68 + var(--rl-rack-slot) * .05));
+  opacity: min(1,calc(.62 + var(--rl-rack-slot) * .063));
 }
 .rl-profile-sleeve:nth-of-type(-n+5) {
-  filter: blur(calc((.42 - var(--rl-rack-slot) * .085) * 1cqw));
+  filter: blur(calc((.51 - var(--rl-rack-slot) * .099) * 1cqw));
 }
 .rl-profile-disk {
   position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
   --rl-disk-depth: max(1px,calc(var(--rl-disk-width) * .019));
+  --rl-glint-rest: translate(48%, -26%);
   --rl-rack-feed: calc((-23 + 1.2 * var(--rl-rack-slot)) * 1cqw) calc((-8 - 1.45 * var(--rl-rack-slot)) * 1cqh);
   --rl-rack-rest: translate(-50%,-50%) rotateZ(calc((-7 + var(--rl-rack-slot) * 1.28) * 1deg))
     rotateY(calc((14 + var(--rl-rack-slot) * 2.8) * 1deg)) rotateX(calc((-25 + var(--rl-rack-slot) * 1.45) * 1deg));
@@ -47,30 +50,42 @@
 .rl-profile-disk::before {
   width: 100%; height: var(--rl-disk-depth); transform: rotateX(-90deg);
   background:
-    linear-gradient(to bottom,currentColor,transparent 40%,#24201845 88%),
-    linear-gradient(100deg,var(--rl-rack-ivory),var(--rl-rack-pearl) 75%,currentColor);
+    linear-gradient(105deg,currentColor,transparent 48%,var(--rl-rack-glint) 96%),
+    linear-gradient(var(--rl-rack-core),currentColor 68%,transparent);
 }
 .rl-profile-disk::after {
   width: var(--rl-disk-depth); height: 100%; transform: rotateY(90deg);
   background:
-    linear-gradient(to right,currentColor,#24201850 42%,#24201869 84%,currentColor),
-    var(--rl-rack-ivory);
+    linear-gradient(to bottom,currentColor,transparent 18%,var(--rl-rack-glint) 86%,transparent),
+    linear-gradient(to right,currentColor,color-mix(in srgb,var(--rl-rack-core) 26%,currentColor) 42%,currentColor 92%);
 }
 .rl-profile-back,.rl-profile-disk svg {
   position: absolute; inset: 0; width: 100%; height: 100%; border-radius: .75%;
 }
+/* Concentrate the frost at the centre. A little of the underlying rail and
+   the next sleeve shows through the thinner perimeter. */
 .rl-profile-back {
   transform: translateZ(calc(-1 * var(--rl-disk-depth)));
-  background: var(--rl-rack-ivory);
-  box-shadow: inset 0 0 0 1px #24201855;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 80% 98% at 47% 45%,var(--rl-rack-core) 5%,transparent 83%),
+    linear-gradient(160deg,rgba(var(--rl-paper-rgb),.85),rgba(var(--rl-field-rgb),.8) 56%,rgba(var(--rl-panel-rgb),.86));
+}
+/* A moving soft reflection under the fixed print. Only its transform
+   changes with the swing, keeping the gradients out of the frame loop. */
+.rl-profile-reflection {
+  position: absolute; inset: 0;
+  transform: var(--rl-glint-rest);
+  background: radial-gradient(ellipse 50% 50%,var(--rl-rack-glint) 16%,transparent 100%);
 }
 .rl-profile-disk svg {
   background:
-    linear-gradient(94deg,transparent 4%,rgb(255 255 255 / .15) 7%,transparent 12%),
-    radial-gradient(ellipse at 98% 7%,var(--rl-rack-rim),transparent 44%),
-    linear-gradient(160deg,var(--rl-rack-pearl),var(--rl-rack-ivory) 45%,var(--rl-rack-ivory) 62%,var(--rl-rack-pearl));
+    linear-gradient(91deg,currentColor,transparent 3%,var(--rl-rack-glint) 5.2%,transparent 12%),
+    radial-gradient(ellipse at 100% 12%,var(--rl-rack-glint) 5%,transparent 48%),
+    linear-gradient(154deg,transparent,color-mix(in srgb,var(--rl-rack-glint) 67%,transparent) 13%,transparent 30% 65%,var(--rl-rack-glint) 98%),
+    linear-gradient(174deg,transparent 2%,color-mix(in srgb,var(--rl-rack-core) calc(14% + var(--rl-rack-slot) * 2.1%),transparent) 46%,transparent 92%);
   box-shadow:
-    inset 0 0 0 .22cqw var(--rl-rack-rim), inset 0 0 1.2cqw var(--rl-rack-rim),
-    inset .3cqw .36cqw .18cqw rgb(39 33 22 / .19),
-    .15cqw .26cqw .3cqw rgb(39 33 22 / .1), -.45cqw -.48cqw 1.8cqw rgb(58 45 18 / .1);
+    inset 0 .17cqw .38cqw #5a50457d, inset .24cqw 0 .6cqw var(--rl-rack-glint),
+    inset -.18cqw 0 .19cqw currentColor, inset 0 -.22cqw .2cqw currentColor,
+    -.15cqw .24cqw .45cqw #57442b1c;
 }

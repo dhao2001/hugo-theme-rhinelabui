@@ -217,14 +217,23 @@ test("profile repeats the staggered swing even with the 3D background off", asyn
   const timing = () => rack.evaluate(el => [...el.querySelectorAll(".rl-profile-disk")].map(disk => {
     const swing = disk.getAnimations().find(a => a.effect.getKeyframes()[0].transform);
     if (!swing) return null;
-    const { duration, delay } = swing.effect.getTiming();
-    return { duration, delay };
+    const reflection = disk.querySelector(".rl-profile-reflection")?.getAnimations()[0];
+    const profile = animation => {
+      const { duration, delay } = animation.effect.getTiming();
+      const frames = animation.effect.getKeyframes();
+      return { duration, delay, stops: frames.map(frame => Math.round(frame.computedOffset * duration)),
+        moves: frames[0].transform !== frames[1].transform };
+    };
+    return [profile(swing), reflection ? profile(reflection) : null];
   }));
   await page.waitForFunction(() => document.querySelector(".rl-profile-disk").getAnimations().length);
-  const turns = Array.from({ length: 12 }, (_, i) => ({ duration: 2600, delay: (11 - i) * 80 }));
-  assert.deepEqual(await timing(), turns.map(t => ({ ...t, delay: t.delay + 2800 })));
+  const turns = start => Array.from({ length: 12 }, (_, i) => {
+    const motion = { duration: 2600, delay: start + (11 - i) * 80, stops: [0, 900, 1700, 2600], moves: true };
+    return [motion, i < 5 ? null : motion];
+  });
+  assert.deepEqual(await timing(), turns(2800));
   await page.waitForFunction(() => !document.querySelector(".rl-profile-rack").getAnimations({ subtree: true }).length, null, { timeout: 9000 });
   await page.waitForFunction(() => document.querySelector(".rl-profile-disk").getAnimations().length);
-  assert.deepEqual(await timing(), turns);
+  assert.deepEqual(await timing(), turns(0));
   assert.deepEqual(errors, []);
 });

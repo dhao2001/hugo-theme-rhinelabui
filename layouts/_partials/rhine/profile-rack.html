@@ -10,19 +10,24 @@
         </g>
         <!-- Registration pin, serial strip, spine and cover highlights. -->
         <path d="M3 1H215V154H3Z M12 4V153 M3 139H213 M116 6H190L185 10H124Z" fill="none" stroke="currentColor" opacity=".34"/>
-        <path d="M6 4H14V12H6Z M16 18H29V62H16Z" fill="currentColor" opacity=".68"/>
+        <path d="M6 4H16V13H6Z" fill="#978b7c" opacity=".46"/>
+        <path d="M7 13H16V5" fill="none" stroke="currentColor"/>
+        <path d="M16 18H29V62H16Z" fill="currentColor" opacity=".68"/>
         <path d="M18 21V32M20 21V38M23 24V32M18 42V56M26 20V58" stroke="#786d68" opacity=".67"/>
         <path d="M18 35V38M23 53V58M24 46V50" stroke="#3b3532" stroke-width="2"/>
         <circle cx="207" cy="6" r="4.5" fill="currentColor"/>
         <circle cx="206" cy="5" r="3" fill="#726b63"/>
-        <path d="M207 2V8L210 6V3Z" fill="currentColor" opacity=".65"/>
+        <path d="M207 2V8L210 6V3Z" fill="white" opacity=".78"/>
       </symbol>
     </defs>
   </svg>
   {{- range seq 0 11 }}
   <div class="rl-profile-sleeve" style="--rl-rack-slot:{{ . }}">
     <div class="rl-profile-disk">
-      <div class="rl-profile-back"></div>
+      <div class="rl-profile-back">
+        {{- /* The out-of-focus sleeves only need the fixed highlight. */ -}}
+        {{- if ge . 5 }}<div class="rl-profile-reflection"></div>{{ end -}}
+      </div>
       <svg viewBox="0 0 218 156"><use href="#rl-profile-print"/></svg>
     </div>
   </div>

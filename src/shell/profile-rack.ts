@@ -12,11 +12,14 @@ const hold = 800;
 const duration = move * 2 + hold;
 // Symmetric half-cosine approximation, with zero velocity at both stops.
 const easing = "cubic-bezier(.3642,0,.6358,1)";
-const rest = { transform: "var(--rl-rack-rest)", easing };
-const turn = { transform: "var(--rl-rack-turn)", easing };
-const swing = [
-  rest, { ...turn, offset: move / duration }, { ...turn, offset: 1 - move / duration }, rest,
-];
+function oscillation(home: string, tilted: string) {
+  const rest = { transform: home, easing };
+  const turn = { transform: tilted, easing };
+  return [rest, { ...turn, offset: move / duration }, { ...turn, offset: 1 - move / duration }, rest];
+}
+const swing = oscillation("var(--rl-rack-rest)", "var(--rl-rack-turn)");
+// The softbox stays above the rack as the print rotates beneath it.
+const reflection = oscillation("var(--rl-glint-rest)", "translate(33%, 24%)");
 
 // Keep the actual rack (and its current rotation) through an article-to-article
 // swap. The outgoing reader gives up its timer, the next reader resumes it.
@@ -62,7 +65,10 @@ export function mountRack(rack: HTMLElement, { signal, entrance }: RackOptions) 
           { delay, duration: 200 * entrance, fill: "backwards" }));
       }
       const delay = (entry ? firstSwing * entrance : 0) + (disks.length - 1 - index) * stagger;
-      active.push(disk.animate(swing, { delay, duration }));
+      const timing = { delay, duration };
+      active.push(disk.animate(swing, timing));
+      const light = disk.querySelector(".rl-profile-reflection");
+      if (light) active.push(light.animate(reflection, timing));
     }
     // Count from the first disk's turn, including after a manual TOC jump.
     schedule(period + (entry ? firstSwing * entrance : 0));
