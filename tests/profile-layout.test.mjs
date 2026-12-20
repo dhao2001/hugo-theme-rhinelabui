@@ -168,3 +168,25 @@ test("profile turns the rack in place between articles and cancels motion when p
   await page.waitForFunction(() => !document.querySelector(".rl-profile-rack").getAnimations({ subtree: true }).length);
   assert.deepEqual(errors, []);
 });
+
+test("profile repeats the staggered swing even with the 3D background off", async t => {
+  const site = await profileSite(t);
+  await site.put("hugo.toml", site.config + '\n[params.rhine]\nliveBackground = "off"\n[params.rhine.article]\nlayout = "profile"\n');
+  const { page, base, errors } = await featurePage(t, site);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(base + "posts/example/");
+  const rack = page.locator(".rl-profile-rack");
+  const timing = () => rack.evaluate(el => [...el.querySelectorAll(".rl-profile-disk")].map(disk => {
+    const swing = disk.getAnimations().find(a => a.effect.getKeyframes()[0].transform);
+    if (!swing) return null;
+    const { duration, delay } = swing.effect.getTiming();
+    return { duration, delay };
+  }));
+  await page.waitForFunction(() => document.querySelector(".rl-profile-disk").getAnimations().length);
+  const turns = Array.from({ length: 12 }, (_, i) => ({ duration: 2600, delay: (11 - i) * 80 }));
+  assert.deepEqual(await timing(), turns.map(t => ({ ...t, delay: t.delay + 600 })));
+  await page.waitForFunction(() => !document.querySelector(".rl-profile-rack").getAnimations({ subtree: true }).length);
+  await page.waitForFunction(() => document.querySelector(".rl-profile-disk").getAnimations().length);
+  assert.deepEqual(await timing(), turns);
+  assert.deepEqual(errors, []);
+});

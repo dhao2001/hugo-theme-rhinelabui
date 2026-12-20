@@ -44,7 +44,7 @@ html[data-rl-profile] .rl-profile-stage.rl-profile-arriving { overflow: visible;
 html[data-rl-profile] .rl-profile-arriving .rl-profile-rack { overflow: clip; }
 html[data-rl-profile] .rl-profile-arriving .rl-profile-badge { overflow: hidden; }
 html[data-rl-profile] .rl-profile-arriving .rl-profile-badge::before {
-  animation: rl-profile-scan .4s var(--rl-ease);
+  animation: rl-profile-scan .7s var(--rl-ease);
 }
 @keyframes rl-profile-scan {
   from { background-color: var(--rl-paper); opacity: .95; clip-path: polygon(0 0,100% 0,100% 100%,0 100%); }

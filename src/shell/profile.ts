@@ -3,10 +3,10 @@ import type { Settings } from "./settings";
 import { pad } from "./settings";
 import { mountRack } from "./profile-rack";
 
-const glide = "cubic-bezier(.19,.74,.2,1)";
+const glide = "cubic-bezier(.24,.55,.25,1)";
 export function profileMotion(settings: Settings) {
   return !settings.lite && !settings.reduced && !settings.motionQuery.matches &&
-    settings.config.liveBackground !== "off" && !!document.documentElement.animate;
+    !!document.documentElement.animate;
 }
 
 // Lift only the card actually opened. A search result, list row or history
@@ -67,24 +67,24 @@ export function enterProfile(root: HTMLElement, source: DOMRect | null, switchin
   const motion = badge.animate([
     { transform: `translate(${x}px,${y}px) perspective(800px) rotateY(${from ? 54 : 0}deg) scale(${scale})`, opacity: from ? .56 : 0 },
     { opacity: 1, offset: .35 }, { transform: "none", opacity: 1 },
-  ], { duration: switching ? 240 : 390, easing: glide });
+  ], { duration: switching ? 420 : 700, easing: glide });
   const settle = () => stage.classList.remove("rl-profile-arriving");
   motion.finished.then(settle, settle);
   badge.querySelector("strong")?.animate([{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }],
-    { duration: 210, delay: 70, easing: glide, fill: "backwards" });
+    { duration: 420, delay: 140, easing: glide, fill: "backwards" });
   root.querySelector(".rl-reader")?.animate([{ opacity: 0, translate: "14px 0" }, { opacity: 1, translate: "0 0" }],
-    { duration: 220, easing: glide });
+    { duration: 450, easing: glide });
   root.querySelector(".rl-reader-eyebrow b")?.animate([
     { clipPath: "inset(0 100% 0 -1em)" }, { clipPath: "inset(0 0 0 -1em)" },
-  ], { duration: 210, delay: 60, easing: glide, fill: "backwards" });
+  ], { duration: 390, delay: 110, easing: glide, fill: "backwards" });
   if (switching) return;
   root.querySelector(".rl-profile-rail")?.animate([{ transform: "scaleY(0)" }, { transform: "none" }],
-    { duration: 340, easing: glide });
+    { duration: 620, easing: glide });
   root.querySelector(".rl-profile-plate")?.animate([
     { transform: "perspective(170vw) rotateY(-24deg) scaleX(.74)", opacity: 0 },
     { opacity: 1, boxShadow: "inset 0 0 0 2px var(--rl-line), inset 18px 0 var(--rl-sheet)", offset: .28 },
     { transform: "none", opacity: 1 },
-  ], { duration: 530, easing: glide });
+  ], { duration: 820, easing: glide });
 }
 
 // Share the reader's heading lookup, resize observer and scroll frame.
@@ -101,7 +101,7 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
   const print = (line: Element, delay = 0) => {
     line.getAnimations().forEach(a => a.cancel());
     line.animate({ translate: ["0 100%", "0 0"] },
-      { duration: 570, delay, easing: "steps(12,end)", fill: "backwards" });
+      { duration: 820, delay, easing: "steps(12,end)", fill: "backwards" });
   };
   const sync = (enter = false) => {
     if (!profileMotion(settings)) {
@@ -113,9 +113,9 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
     if (motion) return;
     motion = new AbortController();
     const switching = enter && !!post.closest(".rl-profile-switch");
-    wave = mountRack(rack, { signal: motion.signal, enter: enter && !switching, ambient: settings.config.liveBackground === "all" });
+    wave = mountRack(rack, { signal: motion.signal, enter: enter && !switching });
     if (switching) wave();
-    if (enter) terminals.forEach((line, i) => print(line, 160 + i * 120));
+    if (enter) terminals.forEach((line, i) => print(line, 260 + i * 180));
   };
   sync(!location.hash && !scrollY);
   const observer = new MutationObserver(() => sync());
