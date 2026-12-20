@@ -217,23 +217,46 @@ test("profile repeats the staggered swing even with the 3D background off", asyn
   const timing = () => rack.evaluate(el => [...el.querySelectorAll(".rl-profile-disk")].map(disk => {
     const swing = disk.getAnimations().find(a => a.effect.getKeyframes()[0].transform);
     if (!swing) return null;
-    const reflection = disk.querySelector(".rl-profile-reflection")?.getAnimations()[0];
+    const light = disk.querySelector(".rl-profile-reflection");
+    const reflection = light?.getAnimations()[0];
     const profile = animation => {
       const { duration, delay } = animation.effect.getTiming();
       const frames = animation.effect.getKeyframes();
       return { duration, delay, stops: frames.map(frame => Math.round(frame.computedOffset * duration)),
-        moves: frames[0].transform !== frames[1].transform };
+        moves: frames[0].transform !== frames[1].transform,
+        steady: frames.at(frames.length / 2 - 1).transform === frames.at(frames.length / 2).transform };
     };
-    return [profile(swing), reflection ? profile(reflection) : null];
+    return [profile(swing), disk.parentElement.dataset.rackDepth, light ? {
+      ...profile(reflection), count: light.getAnimations().length,
+      opacity: reflection.effect.getKeyframes().map(frame => frame.opacity),
+    } : null];
   }));
   await page.waitForFunction(() => document.querySelector(".rl-profile-disk").getAnimations().length);
   const turns = start => Array.from({ length: 12 }, (_, i) => {
-    const motion = { duration: 2600, delay: start + (11 - i) * 80, stops: [0, 900, 1700, 2600], moves: true };
-    return [motion, i < 5 ? null : motion];
+    const motion = { duration: 2600, delay: start + (11 - i) * 80, stops: [0, 900, 1700, 2600], moves: true, steady: true };
+    return [motion, i < 5 ? "far" : "near", i < 5 ? null : {
+      ...motion, count: 1, stops: [0, 270, 540, 720, 900, 1700, 1880, 2060, 2330, 2600],
+      opacity: ["var(--rl-glint-opacity)", "0.48", "0.98", "0.76", "0.6", "0.6", "0.76", "0.98", "0.48", "var(--rl-glint-opacity)"],
+    }];
   });
   assert.deepEqual(await timing(), turns(2800));
   await page.waitForFunction(() => !document.querySelector(".rl-profile-rack").getAnimations({ subtree: true }).length, null, { timeout: 9000 });
   await page.waitForFunction(() => document.querySelector(".rl-profile-disk").getAnimations().length);
   assert.deepEqual(await timing(), turns(0));
+  const samples = await rack.evaluate(el => {
+    const light = el.querySelector('[data-rack-depth="near"] .rl-profile-reflection');
+    const animation = light.getAnimations()[0];
+    animation.pause();
+    return [0, 540, 900, 1700, 2600].map(time => {
+      animation.currentTime = animation.effect.getTiming().delay + time;
+      const style = getComputedStyle(light);
+      return { opacity: Number(style.opacity), transform: style.transform, visible: light.checkVisibility() };
+    });
+  });
+  assert.ok(samples.every(sample => sample.visible));
+  assert.deepEqual(samples.map(sample => sample.opacity), [.24, .98, .6, .6, .24]);
+  assert.notEqual(samples[0].transform, samples[1].transform);
+  assert.deepEqual(samples[2], samples[3]);
+  assert.deepEqual(samples[0], samples[4]);
   assert.deepEqual(errors, []);
 });

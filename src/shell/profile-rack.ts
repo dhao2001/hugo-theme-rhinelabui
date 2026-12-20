@@ -19,7 +19,18 @@ function oscillation(home: string, tilted: string) {
 }
 const swing = oscillation("var(--rl-rack-rest)", "var(--rl-rack-turn)");
 // The softbox stays above the rack as the print rotates beneath it.
-const reflection = oscillation("var(--rl-glint-rest)", "translate(33%, 24%)");
+// Sample the turn, then retrace the same light angles on the way back.
+const sweep = [
+  { time: 0, transform: "var(--rl-glint-rest)", opacity: "var(--rl-glint-opacity)" },
+  { time: 270, transform: "translateX(16%)", opacity: ".48" },
+  { time: 540, transform: "translateX(-3%)", opacity: ".98" },
+  { time: 720, transform: "translateX(-13%)", opacity: ".76" },
+  { time: move, transform: "translateX(-18%)", opacity: ".60" },
+];
+const reflection = [
+  ...sweep,
+  ...sweep.slice().reverse().map(frame => ({ ...frame, time: duration - frame.time })),
+].map(({ time, ...frame }) => ({ ...frame, offset: time / duration }));
 
 // Keep the actual rack (and its current rotation) through an article-to-article
 // swap. The outgoing reader gives up its timer, the next reader resumes it.

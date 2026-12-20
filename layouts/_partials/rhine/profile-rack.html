@@ -3,32 +3,34 @@
     <defs>
       <symbol id="rl-profile-print" viewBox="0 0 218 156">
         <!-- The same imprint as the archive label in src/scene/brand.ts. -->
-        <g transform="translate(59 43) scale(.32)" fill="none" stroke="currentColor">
+        <g transform="translate(59 43) scale(.32)" fill="none" stroke="var(--rl-rack-print)">
           <path d="M156 75C127 48 103 15 70 15C37 15 15 39 15 70S38 128 70 128C103 128 127 96 176 52M155 75C182 99 208 128 240 128C273 128 295 105 295 73S273 15 240 15C221 15 207 23 192 38" stroke-width="26"/>
           <path d="M44 70h50M69 45v50M219 70h44" stroke-width="15"/>
           <path d="M32 181h248" stroke-dasharray="8 14" stroke-width="12"/>
         </g>
         <!-- Registration pin, serial strip, spine and cover highlights. -->
         <path d="M3 1H215V154H3Z M12 4V153 M3 139H213 M116 6H190L185 10H124Z" fill="none" stroke="currentColor" opacity=".34"/>
-        <path d="M6 4H16V13H6Z" fill="#978b7c" opacity=".46"/>
+        <path d="M6 4H16V13H6Z" fill="#929da6" opacity=".46"/>
         <path d="M7 13H16V5" fill="none" stroke="currentColor"/>
         <path d="M16 18H29V62H16Z" fill="currentColor" opacity=".68"/>
-        <path d="M18 21V32M20 21V38M23 24V32M18 42V56M26 20V58" stroke="#786d68" opacity=".67"/>
-        <path d="M18 35V38M23 53V58M24 46V50" stroke="#3b3532" stroke-width="2"/>
+        <path d="M18 21V32M20 21V38M23 24V32M18 42V56M26 20V58" stroke="#65717b" opacity=".67"/>
+        <path d="M18 35V38M23 53V58M24 46V50" stroke="#343f48" stroke-width="2"/>
         <circle cx="207" cy="6" r="4.5" fill="currentColor"/>
-        <circle cx="206" cy="5" r="3" fill="#726b63"/>
+        <circle cx="206" cy="5" r="3" fill="#62717e"/>
         <path d="M207 2V8L210 6V3Z" fill="white" opacity=".78"/>
       </symbol>
     </defs>
   </svg>
   {{- range seq 0 11 }}
-  <div class="rl-profile-sleeve" style="--rl-rack-slot:{{ . }}">
+  {{- $near := ge . 5 }}
+  <div class="rl-profile-sleeve" data-rack-depth="{{ if $near }}near{{ else }}far{{ end }}" style="--rl-rack-slot:{{ . }}">
     <div class="rl-profile-disk">
-      <div class="rl-profile-back">
+      <div class="rl-profile-back"></div>
+      <div class="rl-profile-face">
         {{- /* The out-of-focus sleeves only need the fixed highlight. */ -}}
-        {{- if ge . 5 }}<div class="rl-profile-reflection"></div>{{ end -}}
+        {{- if $near }}<div class="rl-profile-reflection"></div>{{ end -}}
+        <svg viewBox="0 0 218 156"><use href="#rl-profile-print"/></svg>
       </div>
-      <svg viewBox="0 0 218 156"><use href="#rl-profile-print"/></svg>
     </div>
   </div>
   {{- end }}
