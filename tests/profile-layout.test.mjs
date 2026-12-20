@@ -219,15 +219,15 @@ test("profile repeats the staggered swing even with the 3D background off", asyn
     if (!swing) return null;
     const light = disk.querySelector(".rl-profile-reflection");
     const reflection = light?.getAnimations()[0];
-    const profile = animation => {
+    const profile = (animation, property) => {
       const { duration, delay } = animation.effect.getTiming();
       const frames = animation.effect.getKeyframes();
       return { duration, delay, stops: frames.map(frame => Math.round(frame.computedOffset * duration)),
-        moves: frames[0].transform !== frames[1].transform,
-        steady: frames.at(frames.length / 2 - 1).transform === frames.at(frames.length / 2).transform };
+        moves: frames.some(frame => frame.transform !== undefined && frame.transform !== frames[0].transform),
+        steady: frames.at(frames.length / 2 - 1)[property] === frames.at(frames.length / 2)[property] };
     };
-    return [profile(swing), disk.parentElement.dataset.rackDepth, light ? {
-      ...profile(reflection), count: light.getAnimations().length,
+    return [profile(swing, "transform"), disk.parentElement.dataset.rackDepth, light ? {
+      ...profile(reflection, "opacity"), count: light.getAnimations().length,
       opacity: reflection.effect.getKeyframes().map(frame => frame.opacity),
     } : null];
   }));
@@ -235,8 +235,7 @@ test("profile repeats the staggered swing even with the 3D background off", asyn
   const turns = start => Array.from({ length: 12 }, (_, i) => {
     const motion = { duration: 2600, delay: start + (11 - i) * 80, stops: [0, 900, 1700, 2600], moves: true, steady: true };
     return [motion, i < 5 ? "far" : "near", i < 5 ? null : {
-      ...motion, count: 1, stops: [0, 270, 540, 720, 900, 1700, 1880, 2060, 2330, 2600],
-      opacity: ["var(--rl-glint-opacity)", "0.48", "0.98", "0.76", "0.6", "0.6", "0.76", "0.98", "0.48", "var(--rl-glint-opacity)"],
+      ...motion, moves: false, count: 1, opacity: ["0", "1", "1", "0"],
     }];
   });
   assert.deepEqual(await timing(), turns(2800));
@@ -247,15 +246,19 @@ test("profile repeats the staggered swing even with the 3D background off", asyn
     const light = el.querySelector('[data-rack-depth="near"] .rl-profile-reflection');
     const animation = light.getAnimations()[0];
     animation.pause();
-    return [0, 540, 900, 1700, 2600].map(time => {
+    return [0, 450, 900, 1700, 2600].map(time => {
       animation.currentTime = animation.effect.getTiming().delay + time;
       const style = getComputedStyle(light);
       return { opacity: Number(style.opacity), transform: style.transform, visible: light.checkVisibility() };
     });
   });
   assert.ok(samples.every(sample => sample.visible));
-  assert.deepEqual(samples.map(sample => sample.opacity), [.24, .98, .6, .6, .24]);
-  assert.notEqual(samples[0].transform, samples[1].transform);
+  assert.equal(samples[0].opacity, 0);
+  assert.ok(samples[1].opacity > 0 && samples[1].opacity < 1);
+  assert.equal(samples[2].opacity, 1);
+  assert.equal(samples[3].opacity, 1);
+  assert.equal(samples[4].opacity, 0);
+  assert.ok(samples.every(sample => sample.transform === "none"));
   assert.deepEqual(samples[2], samples[3]);
   assert.deepEqual(samples[0], samples[4]);
   assert.deepEqual(errors, []);

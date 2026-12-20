@@ -12,25 +12,14 @@ const hold = 800;
 const duration = move * 2 + hold;
 // Symmetric half-cosine approximation, with zero velocity at both stops.
 const easing = "cubic-bezier(.3642,0,.6358,1)";
-function oscillation(home: string, tilted: string) {
-  const rest = { transform: home, easing };
-  const turn = { transform: tilted, easing };
+function oscillation(property: "transform" | "opacity", home: string, tilted: string) {
+  const rest = { [property]: home, easing };
+  const turn = { [property]: tilted, easing };
   return [rest, { ...turn, offset: move / duration }, { ...turn, offset: 1 - move / duration }, rest];
 }
-const swing = oscillation("var(--rl-rack-rest)", "var(--rl-rack-turn)");
-// The softbox stays above the rack as the print rotates beneath it.
-// Sample the turn, then retrace the same light angles on the way back.
-const sweep = [
-  { time: 0, transform: "var(--rl-glint-rest)", opacity: "var(--rl-glint-opacity)" },
-  { time: 270, transform: "translateX(16%)", opacity: ".48" },
-  { time: 540, transform: "translateX(-3%)", opacity: ".98" },
-  { time: 720, transform: "translateX(-13%)", opacity: ".76" },
-  { time: move, transform: "translateX(-18%)", opacity: ".60" },
-];
-const reflection = [
-  ...sweep,
-  ...sweep.slice().reverse().map(frame => ({ ...frame, time: duration - frame.time })),
-].map(({ time, ...frame }) => ({ ...frame, offset: time / duration }));
+const swing = oscillation("transform", "var(--rl-rack-rest)", "var(--rl-rack-turn)");
+// Full-face diffused ambient lift synced with the physical disk turn.
+const reflection = oscillation("opacity", "0", "1");
 
 // Keep the actual rack (and its current rotation) through an article-to-article
 // swap. The outgoing reader gives up its timer, the next reader resumes it.

@@ -5,32 +5,38 @@
   /* Normalize the reader paper red channel from slate (17) to pearl (234).
      Keep the fallback colors below in sync with these two stops. */
   --rl-day: calc((r - 17) / 217);
-  --rl-rack-core: rgb(from var(--rl-paper) calc(37 + 175 * var(--rl-day)) calc(48 + 160 * var(--rl-day)) calc(55 + 149 * var(--rl-day)));
-  --rl-rack-rim: rgb(from var(--rl-paper) calc(220 + 35 * var(--rl-day)) calc(238 + 17 * var(--rl-day)) 255 / calc(.42 + .46 * var(--rl-day)));
+  --rl-rack-core-lo: rgb(from var(--rl-paper) calc(37 + 175 * var(--rl-day)) calc(49 + 158 * var(--rl-day)) calc(57 + 144 * var(--rl-day)) / calc(.84 + .02 * var(--rl-day)));
+  --rl-rack-core-hi: rgb(from var(--rl-paper) calc(56 + 174 * var(--rl-day)) calc(71 + 156 * var(--rl-day)) calc(80 + 143 * var(--rl-day)) / calc(.84 + .02 * var(--rl-day)));
+  --rl-rack-rim: rgb(from var(--rl-paper) calc(220 + 35 * var(--rl-day)) calc(238 + 17 * var(--rl-day)) 255 / calc(.46 + .44 * var(--rl-day)));
   --rl-rack-glint: rgb(from var(--rl-paper) calc(217 + 38 * var(--rl-day)) calc(241 + 13 * var(--rl-day)) calc(255 - 3 * var(--rl-day)));
-  --rl-rack-print: rgb(from var(--rl-paper) calc(243 + 12 * var(--rl-day)) calc(250 + 5 * var(--rl-day)) 255 / calc(.58 + .42 * var(--rl-day)));
-  --rl-rack-refract: rgb(from var(--rl-paper) 41 57 72 / calc(.15 - .05 * var(--rl-day)));
-  --rl-rack-shadow: rgb(from var(--rl-paper) 16 29 43 / calc(.28 - .16 * var(--rl-day)));
-  --rl-rack-skirt: rgb(from var(--rl-rack-core) r g b / calc(.27 + .08 * (r - 37) / 175));
+  --rl-rack-ambient: rgb(from var(--rl-paper) calc(217 + 38 * var(--rl-day)) calc(241 + 13 * var(--rl-day)) calc(255 - 3 * var(--rl-day)) / calc(.16 + .18 * var(--rl-day)));
+  --rl-rack-print: rgb(from var(--rl-paper) calc(243 + 12 * var(--rl-day)) calc(250 + 5 * var(--rl-day)) 255 / calc(.67 + .33 * var(--rl-day)));
+  --rl-rack-refract: rgb(from var(--rl-paper) 41 57 72 / calc(.16 - .06 * var(--rl-day)));
+  --rl-rack-shadow: rgb(from var(--rl-paper) 16 29 43 / calc(.30 - .18 * var(--rl-day)));
+  --rl-rack-skirt: rgb(from var(--rl-paper) calc(37 + 199 * var(--rl-day)) calc(49 + 184 * var(--rl-day)) calc(57 + 172 * var(--rl-day)) / calc(.25 + .09 * var(--rl-day)));
 }
 @supports not (color: rgb(from white r g b)) {
   .rl-profile-rack {
-    --rl-rack-core: #253037;
-    --rl-rack-rim: rgb(220 238 255 / .42);
+    --rl-rack-core-lo: rgb(37 49 57 / .84);
+    --rl-rack-core-hi: rgb(56 71 80 / .84);
+    --rl-rack-rim: rgb(220 238 255 / .46);
     --rl-rack-glint: #d9f1ff;
-    --rl-rack-print: rgb(243 250 255 / .58);
-    --rl-rack-refract: rgb(41 57 72 / .15);
-    --rl-rack-shadow: rgb(16 29 43 / .28);
-    --rl-rack-skirt: rgb(37 48 55 / .27);
+    --rl-rack-ambient: rgb(217 241 255 / .16);
+    --rl-rack-print: rgb(243 250 255 / .67);
+    --rl-rack-refract: rgb(41 57 72 / .16);
+    --rl-rack-shadow: rgb(16 29 43 / .30);
+    --rl-rack-skirt: rgb(37 49 57 / .25);
   }
   [data-rl-theme="light"] .rl-profile-rack {
-    --rl-rack-core: #d4d0cc;
-    --rl-rack-rim: rgb(255 255 255 / .88);
+    --rl-rack-core-lo: rgb(212 207 201 / .86);
+    --rl-rack-core-hi: rgb(230 227 223 / .86);
+    --rl-rack-rim: rgb(255 255 255 / .90);
     --rl-rack-glint: #fffefc;
+    --rl-rack-ambient: rgb(255 254 252 / .34);
     --rl-rack-print: white;
     --rl-rack-refract: rgb(41 57 72 / .10);
     --rl-rack-shadow: rgb(16 29 43 / .12);
-    --rl-rack-skirt: rgb(212 208 204 / .35);
+    --rl-rack-skirt: rgb(236 233 229 / .34);
   }
 }
 
@@ -53,8 +59,6 @@
 .rl-profile-disk {
   position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
   --rl-disk-depth: max(1px,calc(var(--rl-disk-width) * .019));
-  --rl-glint-rest: translateX(24%);
-  --rl-glint-opacity: .24;
   --rl-rack-feed: calc((-23 + 1.2 * var(--rl-rack-slot)) * 1cqw) calc((-8 - 1.45 * var(--rl-rack-slot)) * 1cqh);
   --rl-rack-rest: translate(-50%,-50%) rotateZ(calc((-7 + var(--rl-rack-slot) * 1.28) * 1deg))
     rotateY(calc((14 + var(--rl-rack-slot) * 2.8) * 1deg)) rotateX(calc((-25 + var(--rl-rack-slot) * 1.45) * 1deg));
@@ -89,30 +93,31 @@
   background: var(--rl-rack-skirt);
   box-shadow: -.15cqw .24cqw .45cqw var(--rl-rack-shadow);
 }
-/* The insert covers 62% of what passes through the skirt (75% / 72% total). */
+/* Dense high-haze frosted body (~94% interior) framed by a narrow cut-glass rim. */
 .rl-profile-back::before {
-  content: ""; position: absolute; inset: 6.4% 4.6%; border-radius: 3%;
-  background: var(--rl-rack-core);
-  box-shadow: 0 0 .55cqw .12cqw var(--rl-rack-core);
-  opacity: .62;
+  content: ""; position: absolute; inset: 2.6% 1.9%; border-radius: 2%;
+  background: linear-gradient(42deg,
+    var(--rl-rack-core-lo),
+    color-mix(in srgb,var(--rl-rack-core-lo) 68%,var(--rl-rack-core-hi)) 50%,
+    var(--rl-rack-core-hi));
+  box-shadow: 0 0 .38cqw .06cqw color-mix(in srgb,var(--rl-rack-core-lo) 65%,var(--rl-rack-core-hi));
 }
 .rl-profile-face {
   overflow: clip;
   background:
-    radial-gradient(ellipse at 100% 12%,color-mix(in srgb,currentColor 62%,transparent),transparent 43%),
+    radial-gradient(ellipse at 100% 12%,color-mix(in srgb,currentColor 30%,transparent),transparent 50%),
     linear-gradient(154deg,transparent,currentColor 1%,transparent 6% 78%,var(--rl-rack-skirt));
   box-shadow: inset 0 0 0 .12cqw currentColor, inset 0 0 0 .28cqw var(--rl-rack-refract),
-    inset .55cqw .32cqw .55cqw color-mix(in srgb,currentColor 54%,transparent);
+    inset .55cqw .32cqw .55cqw color-mix(in srgb,currentColor 48%,transparent);
 }
-/* Twice the face width keeps both tails clear of the moving crest. */
+/* Full-face diffused ambient light veil synced with the disk swing. */
 .rl-profile-reflection {
-  position: absolute; inset: 0 -50%;
-  transform: var(--rl-glint-rest);
-  opacity: var(--rl-glint-opacity);
-  background: linear-gradient(116deg,transparent 25%,var(--rl-rack-refract) 37%,transparent 43%,
-    color-mix(in srgb,var(--rl-rack-glint) 39%,transparent) 48%,var(--rl-rack-glint) 50%,
-    color-mix(in srgb,var(--rl-rack-glint) 44%,transparent) 52%,transparent 69%);
-}
-.rl-profile-face svg {
-  filter: drop-shadow(0 .07cqw .16cqw #31465c40);
+  position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(ellipse 135% 125% at 82% 16%,
+    var(--rl-rack-ambient),
+    color-mix(in srgb,var(--rl-rack-ambient) 58%,transparent) 52%,
+    color-mix(in srgb,var(--rl-rack-ambient) 34%,transparent));
+  box-shadow:
+    inset 0 .16cqw .34cqw color-mix(in srgb,currentColor 48%,transparent),
+    inset .16cqw 0 .34cqw color-mix(in srgb,currentColor 38%,transparent);
 }
