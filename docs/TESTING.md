@@ -130,21 +130,13 @@ npm run test:ci
 
 ## 示例站 CI 与 GitHub Pages
 
-`.github/workflows/pages.yml` 独立于上面的开发测试流程，直接使用 Git 中的 JavaScript 产物，无需安装 Node.js。推送到 `ci`、`dev`、`main`，向 `main` 提交 PR，或手动触发工作流时，都会构建并检查根路径和项目子路径。只有推送到 `main` 或在 `main` 手动执行时，工作流才会读取 Pages 地址、重新构建并检查正式站点，随后上传该目录并部署到 `github-pages` 环境。仓库 Settings → Pages 的 Source 需选择 GitHub Actions。
+`.github/workflows/pages.yml` 在推送到 `dev` / `main`、向 `main` 提 PR 或手动触发时运行：先在 Node 24 下校验 `typecheck`、`build:check` 与 `test:unit`，再用指定版本 Hugo 分别按根路径与项目子路径构建 `exampleSite` 并执行离线产物校验；`main` 分支通过后自动发布到 GitHub Pages。
 
-升级时修改工作流的 `HUGO_VERSION`。Linux amd64 安装脚本通过 GitHub Release API 精确匹配标准版压缩包，读取 `digest` 并在解压前校验 SHA-256。查询失败、缺失摘要、校验失败或版本不符均会停止构建。工作流用内置令牌查询 API，本地可用 `GH_TOKEN` 提高请求额度。
+在主题仓库根目录本地复现子路径构建与离线产物检查（需 Hugo `≥ 0.172.0` 与 Python 3.9+）：
 
-已安装相应 Hugo 和 Python 3.9+ 时，在主题仓库根目录复现路径检查：
-
-```bash
-out=$(mktemp -d)
-for path in root project; do
-  base=https://example.org/
-  if [ "$path" = project ]; then base="${base}hugo-theme-rhinelabui/"; fi
-  hugo --source exampleSite --themesDir "$PWD/.." --theme "${PWD##*/}" \
-    --environment production --baseURL "$base" --destination "$out/$path" &&
-    python3 scripts/ci/check-site.py "$out/$path" "$base" || break
-done
+```sh
+hugo --source exampleSite --themesDir "$PWD/.." --theme "${PWD##*/}" \
+  --environment production --baseURL "https://example.org/hugo-theme-rhinelabui/" \
+  --destination /tmp/rhine-pages-check
+python3 scripts/ci/check-site.py /tmp/rhine-pages-check "https://example.org/hugo-theme-rhinelabui/"
 ```
-
-检查脚本只依赖 Python 标准库。它校验示例站的 HTML 引用、运行时配置、模型和海报、档案记录、搜索分片、RSS、Sitemap 与 robots.txt。脚本不请求外链，也不执行浏览器交互。首次部署后仍需在线验证开场、3D 场景、搜索、换页和移动端回退。
