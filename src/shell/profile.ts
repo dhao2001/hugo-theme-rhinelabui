@@ -1,3 +1,5 @@
+import { articleSwitch, bannerScale, chapterPrint, decoration, entrance, scanDuration,
+  stageTiming, subtitle, swapMs } from "../shared/profile-timing";
 import type { SceneController } from "../shared/contract";
 import type { Settings } from "./settings";
 import { pad } from "./settings";
@@ -5,8 +7,7 @@ import { mountRack } from "./profile-rack";
 
 const glide = "cubic-bezier(.24,.55,.25,1)";
 export function profileMotion(settings: Settings) {
-  return !settings.lite && !settings.reduced && !settings.motionQuery.matches &&
-    !!document.documentElement.animate;
+  return !settings.lite && !settings.reduced && !!document.documentElement.animate;
 }
 
 // Lift only the card actually opened. A search result, list row or history
@@ -18,7 +19,7 @@ export function liftProfileCard(root: HTMLElement, url: URL, scene: SceneControl
 
   scene.setProfileLift(true);
   const fade = document.getElementById("rl-scene")?.animate(
-    { opacity: [1, .18] }, { duration: 180, easing: "ease-in", fill: "forwards" });
+    { opacity: [1, .18] }, { duration: swapMs, easing: "ease-in", fill: "forwards" });
   const reset = () => { fade?.cancel(); scene.setProfileLift(false); };
   signal.addEventListener("abort", reset, { once: true });
   return () => {
@@ -31,9 +32,10 @@ export function liftProfileCard(root: HTMLElement, url: URL, scene: SceneControl
 
 // Pass the selected card's projection to the reader, which owns the whole
 // sequence and cancels it with the page or the reader's motion preference.
-const arrivals = new WeakMap<HTMLElement, DOMRect | null>();
+type Arrival = { source: DOMRect | null };
+const arrivals = new WeakMap<HTMLElement, Arrival>();
 export function prepareProfile(root: HTMLElement, source: DOMRect | null) {
-  arrivals.set(root, source);
+  arrivals.set(root, { source });
 }
 
 export function leaveProfile(root: HTMLElement, switching: boolean, duration: number, signal: AbortSignal) {
@@ -62,10 +64,12 @@ export function leaveProfile(root: HTMLElement, switching: boolean, duration: nu
   return () => { signal.removeEventListener("abort", cancel); cancel(); };
 }
 
-function enterProfile(post: HTMLElement, source: DOMRect | null | undefined, switching: boolean, pace: number, signal: AbortSignal) {
+function enterProfile(post: HTMLElement, entry: Arrival | undefined, switching: boolean, pace: number, signal: AbortSignal) {
   const badge = post.querySelector<HTMLElement>(".rl-profile-badge")!;
   const stage = post.querySelector<HTMLElement>(".rl-profile-stage")!;
   const target = badge.getBoundingClientRect();
+  const source = entry?.source;
+  const cue = switching ? articleSwitch : entrance;
   const from = source?.width && source.height ? source : undefined;
   const x = from ? from.left + from.width / 2 - target.left - target.width / 2 : target.width * .14;
   const y = from ? from.top + from.height / 2 - target.top - target.height / 2 : 0;
@@ -89,88 +93,95 @@ function enterProfile(post: HTMLElement, source: DOMRect | null | undefined, swi
   // The incoming card clears the gutter before the text settles. Direct
   // visits already have readable server HTML, so never fade it out again.
   if (from) stage.classList.add("rl-profile-arriving");
-  const arrival = play(".rl-profile-badge", 0, switching ? 420 : 700, [
+  const arrival = play(".rl-profile-badge", 0, cue.badge, [
     { transform: `translate(${x}px,${y}px) perspective(800px) rotateY(${from ? 54 : 0}deg) scale(${scale})`, opacity: from ? .56 : 0 },
     { opacity: 1, offset: .35 }, { transform: "none", opacity: 1 },
   ]);
   if (from && arrival) arrival.onfinish = () => stage.classList.remove("rl-profile-arriving");
-  if (source !== undefined) {
-    play(".rl-reader", switching ? 0 : 220, 450, [
+  if (entry) {
+    play(".rl-reader", cue.text[0], cue.text[1], [
       { opacity: 0, translate: "12px 0" }, { opacity: 1, translate: "0 0" },
     ]);
-    reveal(".rl-reader-eyebrow b", switching ? 60 : 260, 360);
+    reveal(".rl-reader-eyebrow b", cue.eyebrow[0], cue.eyebrow[1]);
   }
 
-  const scan = switching ? 100 : 420;
-  play(".rl-profile-badge strong", scan, 490, [
+  const scan = cue.scan;
+  play(".rl-profile-badge strong", scan, scanDuration, [
     { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" },
   ]);
-  play(".rl-profile-scan", scan, 490, [
+  play(".rl-profile-scan", scan, scanDuration, [
     { left: "3%", opacity: 0 }, { opacity: .9, offset: .1 },
     { opacity: .8, offset: .82 }, { left: "97%", opacity: 0 },
   ]);
-  play(".rl-profile-badge small", scan + 300, 300, [
+  play(".rl-profile-badge small", scan + subtitle.delay, subtitle.duration, [
     { translate: "0 55%", opacity: 0 }, { translate: "0 0", opacity: 1 },
   ]);
   if (switching) return;
 
-  stage.style.setProperty("--rl-step", pace + "ms");
+  stage.style.setProperty("--rl-uncover", cue.badge * pace + "ms");
+  for (const [name, [delay, duration]] of Object.entries(decoration)) {
+    stage.style.setProperty("--rl-" + name, duration * pace + "ms " + delay * pace + "ms");
+  }
   stage.classList.add("rl-profile-building");
-  play(".rl-profile-rail", 0, 590, [{ transform: "scaleY(0)" }, { transform: "none" }]);
-  play(".rl-profile-rail i", 410, 610, [
+  play(".rl-profile-rail", ...stageTiming.rail, [{ transform: "scaleY(0)" }, { transform: "none" }]);
+  play(".rl-profile-rail i", ...stageTiming.cursor, [
     { transform: "translateY(-9vh)", opacity: 0 }, { opacity: 1, offset: .24 }, { transform: "none" },
   ]);
-  play(".rl-profile-plate", 90, 780, [
+  play(".rl-profile-plate", ...stageTiming.plate, [
     { transform: "perspective(170vw) rotateY(-24deg) scaleX(.74)", opacity: 0 },
     { opacity: 1, boxShadow: "inset 0 0 0 2px var(--rl-line), inset 18px 0 var(--rl-sheet)", offset: .28 },
     { transform: "none", opacity: 1 },
   ]);
-  reveal(".rl-profile-terminal b", 740, 350);
-  reveal(".rl-profile-log", 990, 280);
-  reveal(".rl-profile-terminal + .rl-profile-terminal b", 1450, 370);
-  reveal(".rl-profile-terminal + .rl-profile-terminal .rl-profile-log", 1680, 280);
-  reveal(".rl-profile-label", 1870, 490);
+  reveal(".rl-profile-terminal b", ...stageTiming.terminal);
+  reveal(".rl-profile-log", ...stageTiming.log);
+  reveal(".rl-profile-terminal + .rl-profile-terminal b", ...stageTiming.secondTerminal);
+  reveal(".rl-profile-terminal + .rl-profile-terminal .rl-profile-log", ...stageTiming.secondLog);
+  reveal(".rl-profile-label", ...stageTiming.label);
+  const built = () => stage.classList.remove("rl-profile-building");
+  Promise.allSettled(effects.map(effect => effect.finished)).then(built);
 }
 
 // Share the reader's heading lookup, resize observer and scroll frame.
 export function profileReadout(post: HTMLElement, settings: Settings, signal: AbortSignal) {
-  const rack = post.querySelector<HTMLElement>(".rl-profile-rack");
-  const rail = post.querySelector<HTMLElement>(".rl-profile-rail");
-  const progress = post.querySelector<HTMLElement>("[data-profile-progress]");
-  const section = post.querySelector<HTMLElement>("[data-profile-section]");
-  if (!rack || !rail || !progress || !section) return;
+  const rack = post.querySelector<HTMLElement>(".rl-profile-rack")!;
+  const rail = post.querySelector<HTMLElement>(".rl-profile-rail")!;
+  const progress = post.querySelector<HTMLElement>("[data-profile-progress]")!;
+  const section = post.querySelector<HTMLElement>("[data-profile-section]")!;
   const terminals = [...post.querySelectorAll(".rl-profile-terminal span")];
   let motion: AbortController | undefined;
   let wave: (() => void) | undefined;
   // Advance a clipped, three-line log in short bursts when a heading changes.
-  const print = (line: Element, delay = 0, duration = 820) => {
+  const print = (line: Element, delay = 0, duration = chapterPrint) => {
     line.getAnimations().forEach(a => a.cancel());
     line.animate({ translate: ["0 100%", "0 0"] },
       { duration, delay, easing: "steps(12,end)", fill: "backwards" });
   };
   const swap = post.closest<HTMLElement>("#rl-swap")!;
-  const source = arrivals.get(swap);
+  const entry = arrivals.get(swap);
+  arrivals.delete(swap);
   const direct = document.documentElement.classList.contains("rl-profile-pending");
   document.documentElement.classList.remove("rl-profile-pending");
   const sync = (enter = false) => {
-    if (!profileMotion(settings)) {
+    const enabled = profileMotion(settings);
+    if (Boolean(motion) === enabled) return;
+    if (!enabled) {
       motion?.abort();
-      if (motion) terminals.forEach(line => line.getAnimations().forEach(a => a.cancel()));
+      terminals.forEach(line => line.getAnimations().forEach(a => a.cancel()));
       motion = wave = undefined;
       return;
     }
-    if (motion) return;
     motion = new AbortController();
     const switching = enter && swap.classList.contains("rl-profile-switch");
-    const pace = getComputedStyle(rail.parentElement!).position === "sticky" ? 1 : .54;
+    const pace = getComputedStyle(rail.parentElement!).position === "sticky" ? 1 : bannerScale;
     if (enter) {
-      enterProfile(post, source, switching, pace, motion.signal);
+      enterProfile(post, entry, switching, pace, motion.signal);
+      const cue = switching ? articleSwitch : entrance;
       terminals.forEach((line, i) => print(line,
-        (switching ? 130 + i * 110 : 1150 + i * 560) * pace, (switching ? 500 : 690) * pace));
+        (cue.print + i * cue.printStep) * pace, cue.printDuration * pace));
     }
     wave = mountRack(rack, { signal: motion.signal, entrance: enter && !switching ? pace : 0 });
   };
-  sync((direct || arrivals.has(swap)) && !location.hash && !scrollY);
+  sync((direct || !!entry) && !location.hash && !scrollY);
   const observer = new MutationObserver(() => sync());
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-rl-motion", "class"] });
   settings.motionQuery.addEventListener("change", () => sync(), { signal });
@@ -186,8 +197,8 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
     rail.style.setProperty("--rl-progress", ratio.toFixed(4));
     if (percent !== last) progress.textContent = "READING PROGRESS " + String(percent).padStart(3, "0") + "%";
     last = percent;
-    if (count && chapter !== index) {
-      section.textContent = "SECTION " + pad(index + 1) + " / " + pad(count);
+    if (chapter !== index) {
+      section.textContent = "SECTION " + pad(index + 1) + " / " + pad(count || 1);
       if (motion && chapter !== -1 && terminals[0]) print(terminals[0]);
       chapter = index;
     }

@@ -1,3 +1,4 @@
+import { exitMs, sceneFade, swapMs } from "../shared/profile-timing";
 import { keepRack } from "./profile-rack";
 import { prepareProfile, leaveProfile, liftProfileCard, profileMotion } from "./profile";
 import type { SceneManager } from "./scene";
@@ -48,6 +49,7 @@ function followFragment(swap: HTMLElement, hash: string) {
 export class Router {
   private cache = new Map<string, Promise<string>>();
   private controller?: AbortController;
+  private fade?: Animation;
   private hud: HudMorph;
   private revision = 0;
   private entry: Entry;
@@ -145,6 +147,8 @@ export class Router {
 
   async navigate(href: string, restore?: Entry) {
     href = new URL(href, location.href).href;
+    this.fade?.cancel();
+    this.fade = undefined;
     const revision = ++this.revision;
     if (this.controller && !this.controller.signal.aborted) {
       this.controller.abort();
@@ -170,13 +174,19 @@ export class Router {
       const animate = (previous || profile) && profileMotion(this.settings);
       const lift = animate && profile && !previous && !restore && !fragment
         ? liftProfileCard(current, requestURL, this.scene.controller, controller.signal) : undefined;
-      const exitTime = animate && previous && !profile && !restore ? 440 : 180;
-      const finishExit = animate && previous ? leaveProfile(current, profile, exitTime, controller.signal) : undefined;
+      const exitTime = animate && previous && !profile && !restore ? exitMs : swapMs;
+      const finishExit = animate && previous && !restore ? leaveProfile(current, profile, exitTime, controller.signal) : undefined;
       document.documentElement.classList.add("rl-swapping");
-      if (!this.settings.reduced && document.documentElement.animate) await document.documentElement.animate([], { duration: exitTime }).finished;
+      if (!this.settings.reduced && document.documentElement.animate) {
+        const wait = document.documentElement.animate([], { duration: exitTime });
+        const cancel = () => wait.cancel();
+        controller.signal.addEventListener("abort", cancel, { once: true });
+        await wait.finished;
+        controller.signal.removeEventListener("abort", cancel);
+      }
       if (revision !== this.revision) return;
       const sourceRect = lift?.() ?? null;
-      const carry = animate && previous && profile && profileMotion(this.settings) ? keepRack(current) : undefined;
+      const carry = animate && previous && profile && profileMotion(this.settings) ? keepRack(current, controller.signal) : undefined;
       const morph = this.hud.capture(revision);
       document.dispatchEvent(new CustomEvent("rl:beforeswap", { detail: { url: href } }));
       if (!restore) {
@@ -197,16 +207,16 @@ export class Router {
         if (state) link.setAttribute("aria-current", state); else link.removeAttribute("aria-current");
       });
       const swapped = document.importNode(next, true);
-      if (animate && profile && previous) swapped.classList.add("rl-profile-switch");
-      carry?.(swapped);
+      if (animate && profile && previous && !restore) swapped.classList.add("rl-profile-switch");
+      carry?.swap(swapped);
       current.replaceWith(swapped);
       finishExit?.();
+      document.documentElement.dataset.rlKind = swapped.dataset.rlKind;
       if (profile || previous) this.scene.setProfile(profile);
       if (animate && previous && !profile && document.documentElement.classList.contains("rl-live")) {
-        document.getElementById("rl-scene")?.animate({ opacity: [0, 1] },
-          { duration: 320, delay: 50, easing: "ease-out", fill: "backwards" });
+        this.fade = document.getElementById("rl-scene")?.animate({ opacity: [0, 1] },
+          { ...sceneFade, easing: "ease-out", fill: "backwards" });
       }
-      document.documentElement.dataset.rlKind = swapped.dataset.rlKind;
       for (const old of swapped.querySelectorAll("script")) {
         const fresh = document.createElement("script");
         for (const attribute of old.attributes) fresh.setAttribute(attribute.name, attribute.value);
@@ -231,9 +241,11 @@ export class Router {
       }
       announce(document.title);
       document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: swapped.dataset.rlKind } }));
+      carry?.cancel(); // Release an unclaimed rack if motion changed during the swap.
       swapped.classList.remove("rl-profile-switch");
     } catch (error) {
-      if (revision === this.revision && !controller.signal.aborted) location.assign(href);
+      controller.abort();
+      if (revision === this.revision) location.assign(href);
     } finally {
       if (revision === this.revision) document.documentElement.classList.remove("rl-swapping");
     }

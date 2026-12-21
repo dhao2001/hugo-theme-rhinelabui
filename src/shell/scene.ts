@@ -50,6 +50,10 @@ export class SceneManager {
   // Profile owns a DOM stage, including on first paint. Park a warm canvas
   // for the return trip, without reserving a second reading showcase.
   private parked = false;
+  private restoring = false;
+  private get usesScene() {
+    return kind() === "home" || kind() === "post" || this.settings.config.liveBackground === "all";
+  }
   setProfile(profile: boolean) {
     const html = document.documentElement;
     html.toggleAttribute("data-rl-profile", profile);
@@ -58,7 +62,9 @@ export class SceneManager {
       html.classList.remove("rl-live", "rl-scene-pending");
       this.controller?.pause();
     } else {
-      if (this.parked && this.controller) html.classList.add("rl-live");
+      this.restoring = this.parked && !!this.controller && this.usesScene;
+      this.parked = false;
+      if (this.restoring) html.classList.add("rl-live");
       html.classList.toggle("rl-scene-pending", !this.failed && !html.classList.contains("rl-live") &&
         !this.settings.lite && this.settings.config.liveBackground !== "off");
     }
@@ -137,7 +143,7 @@ export class SceneManager {
     this.archive.syncArticle();
     if (document.hidden || document.documentElement.hasAttribute("data-rl-profile")) return;
     if (!this.controller) {
-      if (kind() === "home" || kind() === "post" || this.settings.config.liveBackground === "all") await this.mount();
+      if (this.usesScene) await this.mount();
       else await this.loading;
     }
     const controller = this.controller;
@@ -146,8 +152,8 @@ export class SceneManager {
     if (!cold) controller.resume();
     // Publish the latest route before preparation submits the first visible frame.
     controller.setLayout(measureLayout());
-    const transition = controller.setMode(this.mode, cold || this.parked, this.archive.selection);
-    this.parked = false;
+    const transition = controller.setMode(this.mode, cold || this.restoring, this.archive.selection);
+    this.restoring = false;
     if (cold && !await this.waitUntilReady(controller)) return;
     if (!await transition || revision !== this.modeRevision) return;
     if (cold) {

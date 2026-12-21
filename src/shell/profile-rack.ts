@@ -1,14 +1,12 @@
+import { rackTiming } from "../shared/profile-timing";
+
 interface RackOptions {
   signal: AbortSignal;
   // Scale only the entrance, keeping the ongoing oscillation at its natural speed.
   entrance: number;
 }
 
-const period = 5000;
-const firstSwing = 2800;
-const stagger = 80;
-const move = 900;
-const hold = 800;
+const { period, firstSwing, stagger, move, hold } = rackTiming;
 const duration = move * 2 + hold;
 // Symmetric half-cosine approximation, with zero velocity at both stops.
 const easing = "cubic-bezier(.3642,0,.6358,1)";
@@ -23,20 +21,32 @@ const reflection = oscillation("opacity", "0", "1");
 
 // Keep the actual rack (and its current rotation) through an article-to-article
 // swap. The outgoing reader gives up its timer, the next reader resumes it.
-const handoffs = new WeakMap<HTMLElement, number>();
-export function keepRack(root: HTMLElement) {
-  const rack = root.querySelector<HTMLElement>(".rl-profile-rack");
-  if (!rack) return;
-  handoffs.set(rack, 0);
-  return (next: HTMLElement) => next.querySelector(".rl-profile-rack")?.replaceWith(rack);
+let pending: { rack: HTMLElement; next?: number; active: Animation[]; release(): void } | undefined;
+export function keepRack(root: HTMLElement, signal: AbortSignal) {
+  const rack = root.querySelector<HTMLElement>(".rl-profile-rack")!;
+  function release() {
+    signal.removeEventListener("abort", cancel);
+    pending = undefined;
+  }
+  function cancel() {
+    if (pending?.rack !== rack) return;
+    pending.active.forEach(animation => animation.cancel());
+    release();
+  }
+  pending = { rack, active: [], release };
+  signal.addEventListener("abort", cancel, { once: true });
+  return {
+    swap(next: HTMLElement) { next.querySelector(".rl-profile-rack")!.replaceWith(rack); },
+    cancel,
+  };
 }
 
 /** The feed advances towards the reader, while the roll travels back up the rail. */
 export function mountRack(rack: HTMLElement, { signal, entrance }: RackOptions) {
   const disks = Array.from(rack.querySelectorAll<HTMLElement>(".rl-profile-disk"));
-  const resume = handoffs.get(rack);
-  handoffs.delete(rack);
-  let active = rack.getAnimations({ subtree: true });
+  const transfer = pending?.rack === rack ? pending : undefined;
+  transfer?.release();
+  let active = transfer?.active ?? [];
   let next = 0;
   let timer: number;
 
@@ -55,14 +65,14 @@ export function mountRack(rack: HTMLElement, { signal, entrance }: RackOptions) 
     active = [];
     for (const [index, disk] of disks.entries()) {
       if (entry) {
-        const delay = (950 + index * 24) * entrance;
+        const delay = (rackTiming.feed + index * rackTiming.feedStep) * entrance;
         active.push(disk.animate([
           { translate: "var(--rl-rack-feed)", scale: ".88" },
           { translate: "0 0", scale: "1" },
-        ], { delay, duration: 540 * entrance, easing: "cubic-bezier(.22,.56,.28,1)", fill: "backwards" }));
+        ], { delay, duration: rackTiming.slide * entrance, easing: "cubic-bezier(.22,.56,.28,1)", fill: "backwards" }));
         // Keep opacity on the sleeve so the rotating disk retains its 3D edges.
         active.push(disk.parentElement!.animate([{ opacity: 0 }, {}],
-          { delay, duration: 200 * entrance, fill: "backwards" }));
+          { delay, duration: rackTiming.sleeve * entrance, fill: "backwards" }));
       }
       const delay = (entry ? firstSwing * entrance : 0) + (disks.length - 1 - index) * stagger;
       const timing = { delay, duration };
@@ -76,12 +86,17 @@ export function mountRack(rack: HTMLElement, { signal, entrance }: RackOptions) 
   };
 
   if (!signal.aborted) {
-    if (resume) schedule(Math.max(0, resume - performance.now()));
+    if (transfer?.next !== undefined) schedule(Math.max(0, transfer.next - performance.now()));
     else if (!entrance || !roll(true)) schedule();
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && performance.now() >= next && !roll()) schedule();
+    }, { signal });
     signal.addEventListener("abort", () => {
       clearTimeout(timer);
-      if (handoffs.has(rack)) handoffs.set(rack, next);
-      else for (const animation of active) animation.cancel();
+      if (pending?.rack === rack) {
+        pending.next = next;
+        pending.active = active;
+      } else for (const animation of active) animation.cancel();
     }, { once: true });
   }
   return () => roll();

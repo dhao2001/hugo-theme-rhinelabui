@@ -44,7 +44,7 @@ html[data-rl-profile] .rl-profile-stage.rl-profile-arriving { overflow: visible;
 html[data-rl-profile] .rl-profile-arriving .rl-profile-rack { overflow: clip; }
 html[data-rl-profile] .rl-profile-arriving .rl-profile-badge { overflow: hidden; }
 html[data-rl-profile] .rl-profile-arriving .rl-profile-badge::before {
-  animation: rl-profile-uncover calc(700 * var(--rl-step)) var(--rl-ease);
+  animation: rl-profile-uncover var(--rl-uncover, 700ms) var(--rl-ease);
 }
 @keyframes rl-profile-uncover {
   from { background-color: var(--rl-paper); opacity: .95; clip-path: polygon(0 0,100% 0,100% 100%,0 100%); }
@@ -61,18 +61,18 @@ html[data-rl-profile] .rl-profile-arriving .rl-profile-badge::before {
 }
 .rl-profile-building::before {
   transform-origin: top;
-  animation: rl-profile-draw-y calc(470 * var(--rl-step)) var(--rl-ease) calc(520 * var(--rl-step)) backwards;
+  animation: rl-profile-draw-y var(--rl-spine) var(--rl-ease) backwards;
 }
 .rl-profile-building .rl-profile-terminal::before {
   transform-origin: left;
-  animation: rl-profile-draw-x calc(230 * var(--rl-step)) var(--rl-ease) calc(650 * var(--rl-step)) backwards;
+  animation: rl-profile-draw-x var(--rl-rule) var(--rl-ease) backwards;
 }
 .rl-profile-building .rl-profile-terminal + .rl-profile-terminal::before {
-  animation: rl-profile-ticks calc(480 * var(--rl-step)) steps(5,end) calc(1570 * var(--rl-step)) backwards;
+  animation: rl-profile-ticks var(--rl-ticks) steps(5,end) backwards;
 }
 .rl-profile-building .rl-profile-terminal + .rl-profile-terminal::after {
   transform-origin: left;
-  animation: rl-profile-draw-x calc(450 * var(--rl-step)) var(--rl-ease) calc(1720 * var(--rl-step)) backwards;
+  animation: rl-profile-draw-x var(--rl-underline) var(--rl-ease) backwards;
 }
 @keyframes rl-profile-draw-y { from { transform: scaleY(0); } }
 @keyframes rl-profile-draw-x { from { transform: scaleX(0); } }

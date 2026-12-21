@@ -1,4 +1,5 @@
 // Ported from RhineLabUI. Copyright (c) 2026 LBEILC, MIT.
+import { liftMs } from "../shared/profile-timing";
 import * as THREE from "three";
 import { ArchiveVisibility } from "./archive-visibility";
 import { ArchiveDrawCoverage, ArchiveShadowCoverage } from "./archive-draw-coverage";
@@ -226,6 +227,7 @@ class ArchiveScene implements SceneController {
     this.cancelPointer();
     this.setHover(null);
     const previous = this.mode;
+    if (mode !== previous && this.profileStart !== undefined) this.setProfileLift(false);
     this.mode = mode;
     this.looping = true;
     this.targetReveal = 1;
@@ -728,7 +730,8 @@ class ArchiveScene implements SceneController {
   setProfileLift(active: boolean) {
     this.profileStart = active && this.mode === "archive" && this.motion.detailTransition
       ? performance.now() / 1000 : undefined;
-    if (active) this.wakeCadence();
+    this.wakeCadence();
+    this.renderState.invalidate();
   }
   selectedCardRect(): DOMRect | null {
     if (!this.loaded || this.data.empty || this.awaitingIntro || this.disposed) return null;
@@ -2564,7 +2567,7 @@ class ArchiveScene implements SceneController {
       }
     }
     this.appearance.setTheme(this.model, this.theme.sample(this.selectedCell, themeTime), 0);
-    const profileLift = this.profileStart === undefined ? 0 : 2.3 * ease((time - this.profileStart) / .19);
+    const profileLift = this.profileStart === undefined ? 0 : 2.3 * ease((time - this.profileStart) * 1000 / liftMs);
     this.model.position.set(
       chosen.x - trackX,
       chosen.y + field(selectedRow, selectedLane) + this.lift.value + hoverLift(this.selectedCell) + profileLift,

@@ -71,7 +71,7 @@
   links = []
 
 [params.rhine.article]
-  # Default for posts: "reading" | "profile". Override per archive article with rhineLayout.
+  # Default for archive articles: "reading" | "profile". Override per article with rhineLayout.
   layout = "reading"
   cover = true
   readingTime = true

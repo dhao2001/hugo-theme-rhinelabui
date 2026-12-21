@@ -13,7 +13,7 @@ try {
     // Reserve only the decorative layer. Even a stalled module must leave the article readable.
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     if (!location.hash && navigation?.type !== "back_forward" && !liteEffects(values.fullEffects ?? config.fullEffects, compactScreen()) &&
-        values.motion !== "reduced" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        !reducedMotion(values.motion, matchMedia("(prefers-reduced-motion: reduce)").matches)) {
       html.classList.add("rl-profile-pending");
       const reveal = () => html.classList.remove("rl-profile-pending");
       document.addEventListener("DOMContentLoaded", reveal, { once: true });
