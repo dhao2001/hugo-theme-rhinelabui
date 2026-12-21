@@ -24,7 +24,7 @@
   - `src/scene/index.ts` → `assets/rhine/js/scene.js`（ESM，由 `shell` 动态 `import()`，默认导出符合 `MountScene`）
   - `src/boot/index.ts` → `assets/rhine/js/boot.js`（ESM，由 `shell` 动态 `import()`，默认导出符合 `RunBoot`）
   - `src/shell/preflight.ts` → `assets/rhine/js/preflight.js`（IIFE，内联于 `<head>` 中 `rl-config` 之后执行）
-- **共享模块**：跨 bundle 仅从 `src/shared/contract.ts` 导入类型；`preflight` 与 `shell` 共享 `src/shared/boot-policy.ts`（开场判定、存储键与减少动效判定）；`shell` 与 `scene` 共享 `src/shared/theme-motion.ts` 的过渡时间基。
+- **共享模块**：跨 bundle 仅从 `src/shared/contract.ts` 导入类型；`preflight` 与 `shell` 共享 `src/shared/boot-policy.ts`（开场判定、存储键与减少动效判定）；`shell` 与 `scene` 共享 `src/shared/theme-motion.ts` 的过渡时间基及 `src/shared/profile-timing.ts` 的版式交接时序。
 - **静态资源与 URL**：JS、CSS 与 `assets/rhine/visit/{visit-lighting.bin,visit-stock.json,visit-hero.json,visit-rotors.bin}` 经 Hugo `resources.Get | fingerprint` 处理（生产环境压缩 JS/CSS）；站内 URL 统一经 `relURL` / `.RelPermalink` 生成，兼容子路径部署。
 
 ## 3. Hugo 数据与站点配置
