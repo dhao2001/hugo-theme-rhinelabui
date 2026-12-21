@@ -2,6 +2,7 @@
 
 import json
 import sys
+from functools import cache
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
@@ -15,7 +16,8 @@ def require(condition, message):
 
 def srcset_urls(value):
     for candidate in value.split(","):
-        yield candidate.strip().split(" ", 1)[0]
+        if parts := candidate.split(None, 1):
+            yield parts[0]
 
 
 class Page(HTMLParser):
@@ -23,20 +25,23 @@ class Page(HTMLParser):
         super().__init__()
         self.urls = []
         self.kind = self.shell = self.css = self.config = None
-        self.in_config = False
+        self.config_chunks = None
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "html":
             self.kind = attrs.get("data-rl-kind")
         if tag == "script":
-            self.in_config = attrs.get("id") == "rl-config"
+            if attrs.get("id") == "rl-config":
+                self.config_chunks = []
             if attrs.get("id") == "rl-shell":
                 self.shell = attrs.get("src")
         if tag == "link" and attrs.get("rel") == "stylesheet":
             self.css = attrs.get("href")
-        if attrs.get("property") in ("og:image", "og:url") or attrs.get("name") == "twitter:image":
-            self.urls.append(attrs.get("content"))
+        if tag == "meta" and (attrs.get("property") in ("og:image", "og:url")
+                              or attrs.get("name") == "twitter:image"):
+            require(attrs.get("content"), "Missing social meta content")
+            self.urls.append(attrs["content"])
         for name in ("href", "src", "poster", "data-src"):
             if attrs.get(name):
                 self.urls.append(attrs[name])
@@ -44,18 +49,20 @@ class Page(HTMLParser):
             self.urls.extend(srcset_urls(attrs["srcset"]))
 
     def handle_data(self, data):
-        if self.in_config:
-            self.config = json.loads(data)
+        if self.config_chunks is not None:
+            self.config_chunks.append(data)
 
     def handle_endtag(self, tag):
-        if tag == "script":
-            self.in_config = False
+        if tag == "script" and self.config_chunks is not None:
+            self.config = json.loads("".join(self.config_chunks))
+            self.config_chunks = None
 
 
 def check_site(root, base):
     origin = urlsplit(base)
     require(origin.hostname and base.endswith("/"), f"Invalid base URL: {base}")
 
+    @cache
     def check_url(ref, page=base, *, external=False):
         require(ref, f"Empty URL on {page}")
         url = urlsplit(urljoin(page, ref))
@@ -72,20 +79,25 @@ def check_site(root, base):
                 f"{page}: missing or empty target for {ref}")
         return target
 
+    def check_refs(value, key=None):
+        if isinstance(value, dict):
+            for name, child in value.items():
+                check_refs(child, name)
+        elif isinstance(value, list):
+            for child in value:
+                check_refs(child, key)
+        elif isinstance(value, str):
+            refs = list(srcset_urls(value)) if key == "srcset" else (value,)
+            require(refs, "Empty srcset")
+            for ref in refs:
+                check_url(ref)
+
     def check_config(config):
         require(check_url(config["homeURL"]) == root / "index.html", "Incorrect homeURL")
         require(check_url(config["archiveURL"]) == root / "archive.json", "Incorrect archiveURL")
         for key in ("bootURL", "sceneURL", "modelURL", "searchClientURL"):
             check_url(config[key])
-        for key in ("stock", "hero", "lighting", "rotors"):
-            check_url(config["visitURL"][key])
-        posters = config["posterURL"]
-        for mode in ("dark", "light"):
-            check_url(posters[mode])
-            for group in (posters["home"], posters["post"]["portrait"], posters["post"]["landscape"]):
-                check_url(group[mode]["src"])
-                for ref in srcset_urls(group[mode]["srcset"]):
-                    check_url(ref)
+        check_refs({k: v for k, v in config.items() if k.endswith("URL")})
 
     for name in ("index.html", "404.html", "robots.txt"):
         check_url(name)
@@ -95,23 +107,23 @@ def check_site(root, base):
         for link in links:
             check_url(link.text)
 
-    archive = json.loads(check_url("archive.json").read_text())
+    archive = json.loads(check_url("archive.json").read_text(encoding="utf-8"))
     require(archive["site"]["baseURL"] == base, "Unexpected archive baseURL")
     require(archive["columns"] and archive["records"], "Empty archive")
     for entry in archive["columns"] + archive["records"]:
         check_url(entry["url"])
 
-    meta = json.loads(check_url("_search/meta.json").read_text())
+    meta = json.loads(check_url("_search/meta.json").read_text(encoding="utf-8"))
     require(meta["pages"] and meta["chunks"], "Empty search index")
     for entry in meta["pages"]:
         check_url(entry[0])
     for chunk in meta["chunks"]:
-        json.loads(check_url(chunk[2], base + "_search/").read_text())
+        json.loads(check_url(chunk[2], base + "_search/").read_text(encoding="utf-8"))
 
     posts = 0
     for file in root.rglob("*.html"):
         page = Page()
-        page.feed(file.read_text())
+        page.feed(file.read_text(encoding="utf-8"))
         page.close()
         address = base + file.relative_to(root).as_posix()
         for ref in page.urls:
