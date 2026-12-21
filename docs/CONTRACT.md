@@ -8,7 +8,7 @@
 
 | 模块 | 负责范围 |
 |---|---|
-| `templates` | `layouts/`（除 `home.html`、`_partials/rhine/home-hud.html`）；`assets/rhine/css/{tokens,base,frame,reader,lists,syntax,responsive}.css`；`assets/rhine/icons/`；`layouts/_shortcodes/`；`archetypes/`；`i18n/`；`data/rhine/` |
+| `templates` | `layouts/`（除 `home.html`、`_partials/rhine/home-hud.html`）；`assets/rhine/css/{tokens,base,frame,reader,profile,profile-rack,lists,syntax,responsive}.css`；`assets/rhine/icons/`；`layouts/_shortcodes/`；`archetypes/`；`i18n/`；`data/rhine/` |
 | `shell` | `src/shell/**`；`layouts/home.html`；`layouts/_partials/rhine/home-hud.html`；`assets/rhine/css/{home,modals,transitions,scroll}.css` |
 | `boot` | `src/boot/**`；`assets/rhine/css/boot.css` |
 | `scene` | `src/scene/**` |
@@ -45,7 +45,7 @@
 ### 文章 Front Matter 与扩展插槽
 
 - **常用字段**：`title`、`date`、`subtitle`、`summary`、`description`、`tags`、`categories`、`clearance`（默认 `LEVEL 1`）、`fileNumber`、`rhineLayout`、`rhineBadge`、`image` / `imageAlt` / `imageCaption` / `cover`、`toc` / `tocNumbered` / `numberHeadings`、`readingTime` / `wordCount` / `headingAnchor`、`math`、`related`、`comments`、`license`、`links`、`canonicalUrl`、`robots`。
-- `_partials/rhine/reading-layout.html` 统一解析文章版式。`params.rhine.article.layout` 默认为 `reading`，仅用于 `.Section == "posts"` 的归档文章。所有归档文章均可通过 `rhineLayout` 选用 `reading` 或 `profile`。未知值、非归档页面均回退到 `reading`。短标签 `rhineBadge` 只替换标牌文字，保留真实档案编号和收藏键。
+- **文章版式解析**：`_partials/rhine/reading-layout.html` 将归档文章版式统一解析为 `"reading"` 或 `"profile"`（站点默认 `params.rhine.article.layout` 默认为 `"reading"`，单篇可通过 `rhineLayout` 覆盖；普通独立页面固定为 `"reading"`）。`profile` 版式下可用 `rhineBadge` 自定义黑色标牌短文案。
 - **RSS 与日期**：`layouts/rss.xml` 受 `params.rhine.rss` 与 `services.rss.limit` 控制；日期统一经 `_partials/rhine/format-date.html` 按 `params.rhine.dateFormat` 格式化。
 - **用户覆盖点**：`_partials/rhine/extend/{head,footer,site-footer,article-before,article-after}.html`、`assets/rhine/css/custom.css`、`assets/rhine/js/custom.js`。第三方库版本集中声明在 `data/rhine/external.toml` 并经 `_partials/rhine/external.html` 读取。
 
@@ -94,8 +94,8 @@
 
 | 属性 / 类名 | 挂在 | 维护者 | 含义 |
 |---|---|---|---|
-| `data-rl-profile` | `html` | 模板 + `shell` | 仅在 `profile` 文章页存在，跳过海报和 WebGL 展示位 |
-| `.rl-profile-pending` | `html` | `preflight` + `shell` | 首次直达时暂隐侧栏与底板，保留可读正文。阅读器挂载、DOMContentLoaded 或 1.2 秒超时均可解除 |
+| `data-rl-profile` | `html` | 模板 + `shell` | 当前为 `profile` 文章页时存在，跳过静态海报与 3D 舞台展示 |
+| `.rl-profile-pending` | `html` | `preflight` → `shell` | 首屏直达 `profile` 文章页待播放入场动效时暂隐侧栏装饰，保持正文立即可读 |
 | `data-rl-kind` | `html` | 模板 + `shell` | 当前页面类型 |
 | `data-rl-theme` | `html` | 模板 + `shell` | 当前逻辑主题（`dark` / `light`） |
 | `data-rl-motion` | `html` | `shell` | `reduced` / `full` |
@@ -119,8 +119,7 @@
 ### `#rl-swap` 关键语义约定
 
 - **主页（`layouts/home.html`）**：包含卡片 HUD 与服务端渲染的 `.rl-fallback` 列表；`button.rl-list-toggle` 切换视图；`.rl-hover-label` 在宽屏精确指针 3D 卡片态显示悬停卡预览。
-- **文章页与普通文档页**：默认文章页结构为 `.rl-post > (.rl-stage > .rl-stage-slot + .rl-caption) + .rl-flow > article.rl-reader`；普通文档带 `.rl-reader--page` 且不含舞台与归档属性。
-- `.rl-reader[data-reading-layout="profile"]` 位于 `.rl-post--profile > .rl-flow` 中，左栏换为隐藏于辅助技术的 `.rl-profile-stage`，没有 `.rl-stage-slot`。目录、标题、正文和文末动作共用同一套模板。
+- **文章页与普通文档页**：`reading` 文章页结构为 `.rl-post > (.rl-stage > .rl-stage-slot + .rl-caption) + .rl-flow > article.rl-reader`；`profile` 文章页结构为 `.rl-post.rl-post--profile > .rl-profile-stage + (.rl-flow > .rl-profile-plate + article.rl-reader[data-reading-layout="profile"])`；普通文档页直接渲染 `article.rl-reader.rl-reader--page`。
 - **动作与插槽**：`[data-rl-action]` 约定取值包括 `open`、`search`、`saved`、`settings`、`save`、`top`、`share`、`reinit`、`prev`、`next`、`column-prev`、`column-next`、`listview`。
 - **代码块与媒体**：代码块外包 `figure.rl-code[data-lang]`（折叠态使用 `<details class="rl-code-fold">`）；Mermaid 输出 `figure.rl-diagram[data-rl-diagram="mermaid"]`；图片灯箱链接带 `a[data-rl-lightbox][data-rl-no-pjax]`；站内链接若需跳过 PJAX 可加 `data-rl-no-pjax`。
 - **站脚**：所有可滚动页面末尾渲染 `footer.rl-site-footer`（复用 `_partials/rhine/footer-info.html`），包含社交链接、版权、方点分隔链接组（支持 `icon` 字段）、行内 Markdown `customText` 与 `extend/site-footer.html`。
@@ -130,8 +129,8 @@
 ### TypeScript 共享契约（`src/shared/contract.ts`）
 
 - `ArchiveIndex` / `ArchiveColumn` / `ArchiveRecord`：`/archive.json` 结构。
-- `ReadingLayoutMode` 包含 `reading` 和 `profile`。`SceneController.setProfileLift(active)` 仅临时抬升首页当前磁盘，换页前用 `selectedCardRect()` 取得投影位置，完成或中断时均须解除抬升。
-- `SceneOptions` / `SceneController` / `SceneEvents` / `MountScene`：外壳与 3D 场景的完整通信接口。`setMode(mode, immediate?, selection?)` 原子提交路由与选中项，返回 `Promise<boolean>`（`false` 表示被新路由覆盖或已销毁）；`setLayout(layout)` 接收 `.rl-stage-slot` 的 CSS 像素矩形；`waitUntilReady()` 触发准备门禁（内部含约 2000 ms 可选工作期限）；`holdIntro(onReveal)` 锁定寻道首帧并在尾声或打断时最多回调一次 `onReveal(animate)`。
+- `ReadingLayoutMode`：文章版式类型（`"reading" | "profile"`）。
+- `SceneOptions` / `SceneController` / `SceneEvents` / `MountScene`：外壳与 3D 场景的完整通信接口。`setMode(mode, immediate?, selection?)` 原子提交路由与选中项，返回 `Promise<boolean>`（`false` 表示被新路由覆盖或已销毁）；`setLayout(layout)` 接收 `.rl-stage-slot` 的 CSS 像素矩形；`selectedCardRect()` 与 `setProfileLift(active)` 供首页切入 `profile` 文章页时读取选中磁碟投影并驱动微幅抬升；`waitUntilReady()` 触发准备门禁（内部含约 2000 ms 可选工作期限）；`holdIntro(onReveal)` 锁定寻道首帧并在尾声或打断时最多回调一次 `onReveal(animate)`。
 - `BootOptions` / `BootHandle` / `RunBoot`：开场控制器接口。`onPrepare(phase)` 按 `context` / `warm` / `settle` 释放后台工作；`logoOnly = true` 时仅播 Logo 动画并直接调用 `onArrayEntry`。
 - 画质与帧率类型：`QualityPreference`、`FrameRateCap`、`TransmissionPreference`、`AntialiasPreference`、`SceneQualityState`。调试模式（`rl-debug=perf`）下挂载的 `__rlPerf()` 与 `__rlScene.capture()` 不属于稳定契约。
 

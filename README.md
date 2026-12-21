@@ -91,20 +91,20 @@ hugo server
 
 Visit <http://localhost:1313/> to preview your blog and read your first post.
 
-### 可选的文章版式 / Optional post layout
+### 可选：切换文章版式 / Optional: Post layout
 
-默认版式 `reading` 在文章旁展示一张三维磁盘。示例站的 `posts` 使用 `profile`，左侧显示档案编号、阅读进度和摆动的磁盘阵列，窄屏上收成页首横幅。在站点的 `hugo.toml` 里设置即可。
+主题内置两种文章页版式：默认的 `reading` 在正文旁展示单张三维抽出磁盘；`profile` 则在左侧展示黑色档案标牌、阅读进度与周期摆动的磨砂磁盘阵列（窄屏下收为页首横幅）。可在站点 `hugo.toml` 中设置全站默认版式：
 
-The default `reading` layout displays a single 3D disk beside the article. The example site uses `profile` for `posts`, with a file badge, progress marker and animated disk array. On narrow screens the sidebar becomes a banner above the article. To enable it, add this setting to your site’s `hugo.toml`.
+The theme includes two post layouts: `reading` (the default) displays an extracted 3D disk beside the article, while `profile` pairs the article with a file badge, reading progress marker, and animated frosted-glass disk array (collapsing into a top banner on narrow screens). Set the site-wide default in `hugo.toml`:
 
 ```toml
 [params.rhine.article]
   layout = "profile"
 ```
 
-单篇档案可用 Front Matter 的 `rhineLayout: reading` 或 `rhineLayout: profile` 覆盖默认值。新版式的黑色标牌默认显示档案编号，也可以用 `rhineBadge: LAB` 自定义短标题。
+单篇文章可在 Front Matter 中用 `rhineLayout: reading` 或 `rhineLayout: profile` 单独覆盖；`profile` 版式下还可用 `rhineBadge: LAB` 将黑色标牌上的档案编号替换为自定义短标签。
 
-Set `rhineLayout: reading` or `rhineLayout: profile` in an individual archive entry’s front matter to override its layout. In `profile`, use `rhineBadge: LAB` to replace the file number on the badge with a short label.
+Override the layout on individual posts with `rhineLayout: reading` or `rhineLayout: profile` in front matter. In `profile` layout, set `rhineBadge: LAB` to replace the file number on the badge with a custom short label.
 
 ## 功能与优化 / Features & Optimizations
 
