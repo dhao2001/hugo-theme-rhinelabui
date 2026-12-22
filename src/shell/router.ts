@@ -1,6 +1,6 @@
-import { exitMs, sceneFade, swapMs } from "../shared/profile-timing";
+import { exit, sceneFade, swapMs } from "../shared/profile-timing";
 import { keepRack } from "./profile-rack";
-import { prepareProfile, leaveProfile, liftProfileCard, profileMotion } from "./profile";
+import { prepareProfile, leaveProfile, liftProfileCard, profileMotion, stickyProfile } from "./profile";
 import type { SceneManager } from "./scene";
 import { prepareToc } from "./reader";
 import { HudMorph } from "./hud-morph";
@@ -174,14 +174,23 @@ export class Router {
       const animate = (previous || profile) && profileMotion(this.settings);
       const lift = animate && profile && !previous && !restore && !fragment
         ? liftProfileCard(current, requestURL, this.scene.controller, controller.signal) : undefined;
-      const exitTime = animate && previous && !profile && !restore ? exitMs : swapMs;
+      let exitTime = swapMs;
+      if (animate && previous && !profile && !restore) {
+        exitTime = next.dataset.rlKind === "home" ? exit.home : exit.page;
+        if (!stickyProfile(current)) exitTime = exit.banner;
+      }
       const finishExit = animate && previous && !restore ? leaveProfile(current, profile, exitTime, controller.signal) : undefined;
       document.documentElement.classList.add("rl-swapping");
       if (!this.settings.reduced && document.documentElement.animate) {
         const wait = document.documentElement.animate([], { duration: exitTime });
         const cancel = () => wait.cancel();
         controller.signal.addEventListener("abort", cancel, { once: true });
-        await wait.finished;
+        const preference = new MutationObserver(() => {
+          if (!profileMotion(this.settings)) cancel();
+        });
+        if (animate) preference.observe(document.documentElement, { attributes: true, attributeFilter: ["data-rl-motion", "class"] });
+        await wait.finished.catch(() => {});
+        preference.disconnect();
         controller.signal.removeEventListener("abort", cancel);
       }
       if (revision !== this.revision) return;

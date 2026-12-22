@@ -8,14 +8,21 @@
   <div class="rl-profile-rail"><i></i></div>
   <div class="rl-profile-terminal">
     <b>{{ $brand }}{{ if eq $brand "RHINE LAB" }} LLC{{ end }} DATABASE</b>
-    <div class="rl-profile-log"><span><em>INDEX ONLINE<br>READING HEADER<br>RECORD {{ .record.id }}</em>ARCHIVE IDENTIFICATION<br>FILE CONTROL / {{ .record.id }}<br><i data-profile-section></i></span></div>
+    <div class="rl-profile-log">
+      <div><span><em>INDEX ONLINE&#10;READING HEADER</em><em>ARCHIVE IDENTIFICATION&#10;FILE CONTROL / {{ .record.id }}</em></span></div>
+      <i data-profile-section></i>
+    </div>
   </div>
   <div class="rl-profile-terminal">
     <b>COMMAND ENTERED</b>
-    <div class="rl-profile-log"><span><em>READ REQUEST<br>LOCATING FILE<br>ACCESS GRANTED</em>RECORD RETRIEVED<br>DOCUMENT OPENED<br><i data-profile-progress></i></span></div>
+    <div class="rl-profile-log">
+      <div><span><em>READ REQUEST&#10;LOCATING FILE</em><em>RECORD RETRIEVED&#10;DOCUMENT OPENED</em></span></div>
+      <i data-profile-progress></i>
+    </div>
   </div>
   {{ partial "rhine/profile-rack.html" .page }}
   <div class="rl-profile-badge">
+    <i class="rl-profile-cover"></i>
     <strong style="--rl-glyphs: {{ $slots }}">{{ $badge }}</strong>
     <small>INTERNAL DATABASE</small>
     <i class="rl-profile-scan"></i>

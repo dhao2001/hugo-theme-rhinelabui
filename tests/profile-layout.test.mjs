@@ -101,6 +101,7 @@ test("profile deep links, reading progress and PJAX history work without downloa
   const { page, base, errors } = await featurePage(t, await profileSite(t));
   const downloads = [];
   page.on("request", r => { if (/\/scene\.[^/]+\.js|\.glb$|\/poster-[^/]+\.webp$/.test(r.url())) downloads.push(r.url()); });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(base + "posts/example/#middle");
   await page.locator('.rl-toc a[href="#middle"][aria-current="location"]').waitFor();
   const stage = page.locator(".rl-profile-stage");
@@ -178,10 +179,40 @@ test("switching from the live archive to profile parks the canvas and restores i
   assert.deepEqual(errors, []);
 });
 
+async function finishEntrance(page) {
+  await page.locator(".rl-post--profile").evaluate(el => el.getAnimations({ subtree: true }).forEach(a => a.finish()));
+  await page.waitForFunction(() => !document.querySelector(".rl-profile-building"));
+  assert.equal(await page.locator(".rl-profile-sleeve").count(), 12);
+}
+
+async function nextGesture(page) {
+  await page.clock.fastForward("00:16");
+  return page.locator(".rl-profile-rack").evaluate(el => {
+    const lights = [...el.querySelectorAll(".rl-profile-reflection")];
+    const delays = lights.map(light => light.getAnimations()[0]?.effect.getTiming().delay);
+    const flips = [...el.querySelectorAll(".rl-profile-disk")].flatMap(d => d.getAnimations());
+    if (lights.length !== 12 || lights.some(l => l.getAnimations().length !== 1)) throw Error("overlap or missing light");
+    if (flips.length && flips.length !== 12) throw Error("partial flip");
+    if (!delays.every((d, i) => !i || (flips.length ? d < delays[i - 1] : d > delays[i - 1]))) throw Error("wrong direction");
+    return flips.length ? "flip" : "read";
+  });
+}
+
+async function startFlip(page, url) {
+  await page.clock.install();
+  await page.goto(url);
+  await finishEntrance(page);
+  for (let i = 0; i < 3; i++) {
+    if (await nextGesture(page) === "flip") return;
+    await page.locator(".rl-profile-rack").evaluate(el => el.getAnimations({ subtree: true }).forEach(a => a.finish()));
+  }
+  assert.fail("missing flip");
+}
+
 test("profile preserves a moving rack between articles and stops it when motion is reduced", async t => {
   const { page, base, errors } = await featurePage(t, await profileSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(base + "posts/example/");
+  await startFlip(page, base + "posts/example/");
   const rack = await page.locator(".rl-profile-rack").elementHandle();
   const turn = await rack.evaluateHandle(el => {
     const swing = el.querySelector(".rl-profile-disk").getAnimations().find(a => a.effect.getKeyframes()[0].transform);
@@ -202,7 +233,7 @@ test("profile preserves a moving rack between articles and stops it when motion 
 test("interrupting a rack transfer before the reader mounts cancels the carried wave", async t => {
   const { page, base, errors } = await featurePage(t, await profileSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto(base + "posts/example/");
+  await startFlip(page, base + "posts/example/");
   const swing = await page.locator(".rl-profile-disk").first().evaluateHandle(disk =>
     disk.getAnimations().find(a => a.effect.getKeyframes()[0].transform));
   await page.evaluate(base => new Promise(resolve => {
@@ -234,23 +265,32 @@ test("profile orders the disk feed, shortens banner entry and skips entry on his
     const timeline = await page.evaluate(() => {
       const range = (selector, property) => {
         const el = document.querySelector(selector);
-        const effect = sequence.find(a => a.effect.target === el && property in a.effect.getKeyframes()[0]).effect;
+        const effect = sequence.find(a => a.effect.target === el && (!property || property in a.effect.getKeyframes()[0])).effect;
         const { delay, endTime } = effect.getComputedTiming();
         return { start: delay, end: endTime };
       };
       return {
         text: range(".rl-reader", "opacity"),
-        first: range(".rl-profile-disk", "scale"),
-        last: range(".rl-profile-sleeve:last-child .rl-profile-disk", "scale"),
-        log: range(".rl-profile-terminal + .rl-profile-terminal span", "translate"),
-        wave: range(".rl-profile-sleeve:last-child .rl-profile-disk", "transform"),
+        count: document.querySelectorAll(".rl-profile-sleeve").length,
+        feed: range(".rl-profile-rack", undefined),
+        read: range(".rl-profile-reflection", "opacity"),
+        plate: range(".rl-profile-plate", "transform"),
+        log: range(".rl-profile-log span", "transform"),
+        hidden: sequence.some(a => !a.effect.target.getClientRects().length),
       };
     });
-    const { text, first, last, log, wave } = timeline;
-    assert.ok(text.start <= first.start && first.start < last.start);
-    assert.ok(wave.start > first.start);
-    totals.push(Math.max(text.end, last.end, log.end));
-    await page.evaluate(url => Rhine.navigate(url), base + "about/");
+    const { text, count, feed, read, plate, log, hidden } = timeline;
+    assert.equal(count, 20);
+    assert.equal(hidden, false);
+    assert.ok(text.end < feed.end && feed.end < read.start && read.end < plate.start && plate.end < log.start);
+    totals.push(log.end);
+    await finishEntrance(page);
+    await page.evaluate(url => { window.departure = Rhine.navigate(url); }, base + "about/");
+    await page.locator(".rl-profile-leaving .rl-profile-sleeve:nth-last-child(20)").waitFor({ state: "attached" });
+    assert.ok(await page.locator(".rl-profile-stage").evaluate(stage =>
+      getComputedStyle(stage).opacity === "1" && !stage.classList.contains("rl-profile-arriving") &&
+      [...stage.querySelectorAll(".rl-profile-sleeve")].every(el => Number(getComputedStyle(el).opacity) > 0)));
+    await page.evaluate(() => window.departure);
     await page.goBack();
     await page.locator("html[data-rl-profile]:not(.rl-swapping)").waitFor();
     assert.equal(await page.evaluate(() => window.sequence.length), 0);
@@ -270,12 +310,10 @@ test("profile repeats the staggered swing even with the 3D background off", asyn
   const site = await profileSite(t);
   await site.put("hugo.toml", site.config + '\n[params.rhine]\nliveBackground = "off"\n[params.rhine.article]\nlayout = "profile"\n');
   const { page, base, errors } = await featurePage(t, site);
-  await page.clock.install();
   // Explicit full motion overrides the fixture's reduced OS preference.
   await page.addInitScript(() => localStorage.setItem("rl-settings", '{"motion":"full"}'));
-  await page.goto(base + "posts/example/");
+  await startFlip(page, base + "posts/example/");
   const rack = page.locator(".rl-profile-rack");
-  await page.waitForFunction(() => document.querySelector(".rl-profile-disk").getAnimations().length);
   const disks = await rack.evaluate(el => [...el.querySelectorAll(".rl-profile-disk")].map(disk => {
     const swing = disk.getAnimations().find(a => a.effect.getKeyframes()[0].transform);
     const { delay, duration } = swing.effect.getTiming();
@@ -310,18 +348,78 @@ test("profile repeats the staggered swing even with the 3D background off", asyn
     assert.ok(stops[1] > 0 && stops[1] < stops[2] && Math.abs(stops[1] + stops[2] - 1) < 1e-6);
     assert.notEqual(poses[0], poses[1]);
     assert.deepEqual(poses, [poses[0], poses[1], poses[1], poses[0]]);
-    if (depth === "far") assert.equal(light, null);
-    else {
-      assert.deepEqual(light, { delay, duration, stops, opacity: [0, 1, 1, 0] });
-      assert.ok(samples.every(s => s.transform === "none"));
-      const [start, rising, tilted, held, end] = samples.map(s => s.opacity);
-      assert.deepEqual([start, tilted, held, end], [0, 1, 1, 0]);
-      assert.ok(rising > 0 && rising < 1);
-    }
+    assert.deepEqual(light, { delay, duration, stops, opacity: [0, 1, 1, 0] });
+    assert.ok(samples.every(s => s.transform === "none"));
+    const [start, rising, tilted, held, end] = samples.map(s => s.opacity);
+    assert.deepEqual([start, tilted, held, end], [0, 1, 1, 0]);
+    assert.ok(rising > 0 && rising < 1);
   }
   await rack.evaluate(el => el.getAnimations({ subtree: true }).forEach(a => a.finish()));
-  await page.clock.fastForward("01:00");
-  assert.equal(await rack.evaluate(el => [...el.querySelectorAll(".rl-profile-disk")].filter(disk =>
-    disk.getAnimations().some(a => a.playState === "running" && a.effect.getKeyframes()[0].transform)).length), 12);
+  assert.deepEqual(errors, []);
+});
+
+test("idle rack deals balanced serial waves while diagnostics scroll above pinned readouts", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  await page.clock.install();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(base + "posts/example/");
+  assert.equal(await page.locator(".rl-reader").evaluate(el => getComputedStyle(el).opacity), "1");
+  await finishEntrance(page);
+  const tracks = page.locator(".rl-profile-log span");
+  const pinned = page.locator(".rl-profile-log i");
+  const initial = await tracks.allTextContents();
+  const readings = await pinned.allTextContents();
+  assert.ok(await tracks.evaluateAll(els => els.every(el => Math.abs(el.offsetHeight - 2 * el.parentElement.offsetHeight) <= 1)));
+  const actions = [];
+  for (let i = 0; i < 8; i++) {
+    actions.push(await nextGesture(page));
+    await page.locator(".rl-profile-rack").evaluate(el => {
+      const animations = el.getAnimations({ subtree: true });
+      animations.slice(1).forEach(a => a.finish());
+      animations[0].pause();
+    });
+    await page.clock.fastForward("00:16");
+    assert.equal(await page.locator(".rl-profile-rack").evaluate(el => {
+      const animations = el.getAnimations({ subtree: true });
+      animations.forEach(a => a.finish());
+      return animations.length;
+    }), 1);
+  }
+  for (const start of [0, 4]) assert.equal(actions.slice(start, start + 4).filter(a => a === "flip").length, 2);
+  assert.doesNotMatch(actions.join(""), /(flip|read)\1\1/);
+  assert.ok((await tracks.allTextContents()).every((value, i) => value !== initial[i]));
+  assert.deepEqual(await pinned.allTextContents(), readings);
+  await page.locator('.rl-toc a[href="#middle"]').evaluate(el => el.click());
+  assert.equal(await page.locator(".rl-profile-reading .rl-profile-reflection").count(), 12);
+  assert.deepEqual(errors, []);
+});
+
+test("disabling motion restores the label, removes transport sleeves and releases a paused exit", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 960, height: 480 });
+  await page.goto(base + "posts/example/");
+  const label = page.locator(".rl-profile-label span");
+  assert.equal(await label.textContent(), "SELECTING FILES");
+  assert.equal(await page.locator(".rl-profile-sleeve").count(), 20);
+  assert.ok(await page.locator(".rl-profile-log").evaluateAll(logs =>
+    logs.every(log => !log.getAnimations({ subtree: true }).length)));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector(".rl-profile-building"));
+  assert.notEqual(await label.textContent(), "SELECTING FILES");
+  assert.equal(await page.locator(".rl-profile-sleeve").count(), 12);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForSelector('html[data-rl-motion="full"]');
+  await page.evaluate(url => {
+    window.departure = Rhine.navigate(url);
+  }, base + "about/");
+  await page.waitForFunction(() => {
+    if (!document.querySelector(".rl-profile-leaving")) return false;
+    const wait = document.documentElement.getAnimations().find(a => !a.effect.getKeyframes().length);
+    wait?.pause();
+    return !!wait;
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator('html[data-rl-kind="page"]:not(.rl-swapping)').waitFor({ state: "attached" });
   assert.deepEqual(errors, []);
 });

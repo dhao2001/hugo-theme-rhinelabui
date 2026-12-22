@@ -33,7 +33,7 @@
   <header class="rl-reader-head">
     <div class="rl-reader-eyebrow">
       {{- if $profile -}}
-        <b>SECTION PROFILE</b><span>FILE {{ $record.id }} &nbsp; / &nbsp; {{ .Params.clearance | default "LEVEL 1" }}</span>
+        <b><i>SECTION PROFILE</i></b><span><i>FILE {{ $record.id }} &nbsp; / &nbsp; {{ .Params.clearance | default "LEVEL 1" }}</i></span>
       {{- else if $isPost -}}
         <span>FILE {{ $record.id }}</span><span>CLEARANCE // {{ .Params.clearance | default "LEVEL 1" }}</span>
       {{- else -}}

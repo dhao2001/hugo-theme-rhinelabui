@@ -10,6 +10,7 @@
   --rl-rack-rim: rgb(from var(--rl-paper) calc(220 + 35 * var(--rl-day)) calc(238 + 17 * var(--rl-day)) 255 / calc(.46 + .44 * var(--rl-day)));
   --rl-rack-glint: rgb(from var(--rl-paper) calc(217 + 38 * var(--rl-day)) calc(241 + 13 * var(--rl-day)) calc(255 - 3 * var(--rl-day)));
   --rl-rack-ambient: rgb(from var(--rl-paper) calc(217 + 38 * var(--rl-day)) calc(241 + 13 * var(--rl-day)) calc(255 - 3 * var(--rl-day)) / calc(.16 + .18 * var(--rl-day)));
+  --rl-rack-read: rgb(from var(--rl-paper) calc(220 + 35 * var(--rl-day)) calc(243 + 12 * var(--rl-day)) 255 / calc(.32 + .50 * var(--rl-day)));
   --rl-rack-print: rgb(from var(--rl-paper) calc(243 + 12 * var(--rl-day)) calc(250 + 5 * var(--rl-day)) 255 / calc(.67 + .33 * var(--rl-day)));
   --rl-rack-refract: rgb(from var(--rl-paper) 41 57 72 / calc(.16 - .06 * var(--rl-day)));
   --rl-rack-shadow: rgb(from var(--rl-paper) 16 29 43 / calc(.30 - .18 * var(--rl-day)));
@@ -22,6 +23,7 @@
     --rl-rack-rim: rgb(220 238 255 / .46);
     --rl-rack-glint: #d9f1ff;
     --rl-rack-ambient: rgb(217 241 255 / .16);
+    --rl-rack-read: rgb(220 243 255 / .32);
     --rl-rack-print: rgb(243 250 255 / .67);
     --rl-rack-refract: rgb(41 57 72 / .16);
     --rl-rack-shadow: rgb(16 29 43 / .30);
@@ -33,6 +35,7 @@
     --rl-rack-rim: rgb(255 255 255 / .90);
     --rl-rack-glint: #fffefc;
     --rl-rack-ambient: rgb(255 254 252 / .34);
+    --rl-rack-read: rgb(255 255 255 / .82);
     --rl-rack-print: white;
     --rl-rack-refract: rgb(41 57 72 / .10);
     --rl-rack-shadow: rgb(16 29 43 / .12);
@@ -59,7 +62,6 @@
 .rl-profile-disk {
   position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
   --rl-disk-depth: max(1px,calc(var(--rl-disk-width) * .019));
-  --rl-rack-feed: calc((-23 + 1.2 * var(--rl-rack-slot)) * 1cqw) calc((-8 - 1.45 * var(--rl-rack-slot)) * 1cqh);
   --rl-rack-rest: translate(-50%,-50%) rotateZ(calc((-7 + var(--rl-rack-slot) * 1.28) * 1deg))
     rotateY(calc((14 + var(--rl-rack-slot) * 2.8) * 1deg)) rotateX(calc((-25 + var(--rl-rack-slot) * 1.45) * 1deg));
   --rl-rack-turn: translate(-43%,-76%) rotateZ(calc((-58 - var(--rl-rack-slot) * 1.2) * 1deg))
@@ -120,4 +122,11 @@
   box-shadow:
     inset 0 .16cqw .34cqw color-mix(in srgb,currentColor 48%,transparent),
     inset .16cqw 0 .34cqw color-mix(in srgb,currentColor 38%,transparent);
+}
+.rl-profile-reading .rl-profile-reflection {
+  background: radial-gradient(ellipse 120% 115% at 78% 8%,var(--rl-rack-read) 44%,transparent);
+  box-shadow:
+    inset 0 0 0 .2cqw color-mix(in srgb,var(--rl-rack-glint) 78%,transparent),
+    inset 0 .44cqw .88cqw var(--rl-rack-rim),
+    inset .32cqw 0 .68cqw var(--rl-rack-read);
 }

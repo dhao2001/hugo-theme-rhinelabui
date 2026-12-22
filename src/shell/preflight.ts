@@ -1,3 +1,4 @@
+import { pendingMs } from "../shared/profile-timing";
 import { reducedMotion, shouldPlayBoot } from "../shared/boot-policy";
 import { compactScreen, liteEffects } from "./device";
 import type { Config, Preferences } from "./settings";
@@ -17,7 +18,7 @@ try {
       html.classList.add("rl-profile-pending");
       const reveal = () => html.classList.remove("rl-profile-pending");
       document.addEventListener("DOMContentLoaded", reveal, { once: true });
-      setTimeout(reveal, 1200);
+      setTimeout(reveal, pendingMs);
     }
   } else if (home || html.dataset.rlKind === "post") {
     const compact = compactScreen();

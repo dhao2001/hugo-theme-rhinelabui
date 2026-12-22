@@ -42,21 +42,14 @@ html[data-rl-profile].rl-swapping #rl-swap:is(.rl-profile-leaving,.rl-profile-sw
 html.rl-swapping .rl-profile-switch :is(.rl-flow,.rl-profile-badge) { opacity: 0; }
 html[data-rl-profile] .rl-profile-stage.rl-profile-arriving { overflow: visible; z-index: 1; }
 html[data-rl-profile] .rl-profile-arriving .rl-profile-rack { overflow: clip; }
-html[data-rl-profile] .rl-profile-arriving .rl-profile-badge { overflow: hidden; }
-html[data-rl-profile] .rl-profile-arriving .rl-profile-badge::before {
-  animation: rl-profile-uncover var(--rl-uncover, 700ms) var(--rl-ease);
+.rl-profile-building .rl-profile-label::before {
+  animation: rl-profile-draw-x var(--rl-cue) steps(1,end) backwards;
 }
-@keyframes rl-profile-uncover {
-  from { background-color: var(--rl-paper); opacity: .95; clip-path: polygon(0 0,100% 0,100% 100%,0 100%); }
-  70% { background-color: var(--rl-paper); clip-path: polygon(80% 0,100% 0,100% 100%,100% 100%); }
-  to { background-color: transparent; clip-path: polygon(100% 0,100% 0,100% 100%,100% 100%); }
-}
-
 /* Direct visits only reserve the decoration until the reader mounts. */
-.rl-profile-pending :is(.rl-profile-stage,.rl-profile-plate) { visibility: hidden; }
+.rl-profile-pending :is(.rl-profile-stage,.rl-profile-plate,.rl-reader-eyebrow) { visibility: hidden; }
 .rl-profile-rail { transform-origin: top; }
 .rl-profile-scan {
-  position: absolute; top: 16%; height: 60%; width: 1px; opacity: 0;
+  position: absolute; top: 16%; left: 3%; height: 60%; width: 1px; opacity: 0;
   background: white; box-shadow: 0 0 5px #fff9;
 }
 .rl-profile-building::before {
