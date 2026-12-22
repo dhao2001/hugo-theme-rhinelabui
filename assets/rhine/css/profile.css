@@ -6,7 +6,10 @@
     --rl-sheet: rgba(138,172,191,.08);
     --rl-lattice: .06;
     --rl-banner: clamp(140px, min(25svh,45vw),258px);
-    --rl-badge-center: min(58%,calc(1.67 * var(--rl-banner)));
+    --rl-stage-start: max(env(safe-area-inset-left),var(--rl-gutter),calc(50% - 390px));
+    --rl-stage-end: max(env(safe-area-inset-right),var(--rl-gutter),calc(50% - 390px));
+    --rl-badge-width: min(48%,var(--rl-banner));
+    --rl-badge-center: calc(100% - var(--rl-stage-end) - var(--rl-badge-width) / 2);
     padding-top: 0;
   }
   [data-rl-theme="light"] .rl-post--profile {
@@ -27,7 +30,7 @@
     background: radial-gradient(ellipse at 100% 40%,var(--rl-sheet),transparent 86%);
   }
   .rl-profile-rail {
-    position: absolute; top: 0; bottom: 0; left: calc(var(--rl-badge-center) - .25 * var(--rl-banner)); width: 1px;
+    position: absolute; top: 0; bottom: 0; left: calc(var(--rl-badge-center) - .25 * var(--rl-badge-width)); width: 1px;
     background: currentColor;
   }
   .rl-profile-rail i {
@@ -36,14 +39,18 @@
     width: clamp(14px,1.9vw,38px); aspect-ratio: 1.6;
   }
   .rl-profile-terminal {
-    position: absolute; left: var(--rl-edge); top: 10%; max-width: 31%;
-    font-size: clamp(5px,.47vw,8px); line-height: 1.28; text-transform: uppercase;
+    position: absolute; left: calc(var(--rl-stage-start) + .9em); top: 10%;
+    max-width: min(42%,calc(100% - var(--rl-stage-start) - var(--rl-stage-end) - var(--rl-badge-width) - 16px));
+    font-size: clamp(6px,.9vw,8px); line-height: 1.28; text-transform: uppercase;
   }
   .rl-profile-terminal b {
     display: block; width: fit-content; max-width: 100%;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    padding: .1em .8em; background: var(--rl-register); color: var(--rl-paper);
+    line-height: 1; padding: .28em .8em .2em; background: var(--rl-register); color: var(--rl-paper);
     box-shadow: -.4em 0 var(--rl-paper), -.9em 0 var(--rl-register);
+  }
+  @supports (text-box-trim: trim-both) {
+    .rl-profile-terminal b { padding-block: .28em; text-box: trim-both cap alphabetic; }
   }
   .rl-profile-log {
     display: block; margin: 1.6em 0 0 .8em;
@@ -58,13 +65,14 @@
   .rl-profile-terminal i { font-style: normal; font-variant-numeric: tabular-nums; }
   .rl-profile-terminal + .rl-profile-terminal,.rl-profile-label { display: none; }
   .rl-profile-rack {
-    position: absolute; left: 0; bottom: -11%; width: min(61%,calc(1.8 * var(--rl-banner))); height: 85%;
+    position: absolute; left: max(0px,calc(50% - 390px)); bottom: -14%;
+    width: min(68%,calc(2.12 * var(--rl-banner))); height: 92%;
   }
 
   /* Grain and reflected rings on the black lacquer. */
   .rl-profile-badge {
     position: absolute; z-index: 2; top: 52%; left: var(--rl-badge-center); translate: -50% -50%;
-    width: min(48%,var(--rl-banner)); aspect-ratio: 1.4; container-type: inline-size;
+    width: var(--rl-badge-width); aspect-ratio: 1.4; container-type: inline-size;
     display: flex; flex-direction: column; justify-content: center; align-items: center;
     color: white; text-shadow: none; line-height: 1;
     box-shadow: 0 0 0 1px #ffffff8a,0 7px 20px #1e110e12;
@@ -149,11 +157,11 @@
     top: calc(var(--rl-start) + var(--rl-progress,0) * (var(--rl-end) - var(--rl-start)));
   }
   .rl-profile-badge { top: 48%; left: 66%; width: var(--rl-badge-width); }
-  .rl-profile-rack { width: min(99%,77svh); height: 54%; bottom: 0; }
+  .rl-profile-rack { left: 0; width: min(99%,77svh); height: 54%; bottom: 0; }
   .rl-profile-stage::before {
     content: ""; position: absolute; left: 0; top: 36%; width: .62vw; height: 27%; background: currentColor;
   }
-  .rl-profile-terminal { left: 7%; top: 36%; }
+  .rl-profile-terminal { left: 7%; top: 36%; max-width: 31%; font-size: clamp(5px,.47vw,8px); }
   .rl-profile-terminal::before {
     content: ""; position: absolute; top: -3.5em; left: -.9em; width: 2.3em; height: 2px;
     background: currentColor;
