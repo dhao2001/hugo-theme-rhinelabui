@@ -10,10 +10,12 @@
   --rl-rack-rim: rgb(from var(--rl-paper) calc(220 + 35 * var(--rl-day)) calc(238 + 17 * var(--rl-day)) 255 / calc(.46 + .44 * var(--rl-day)));
   --rl-rack-glint: rgb(from var(--rl-paper) calc(217 + 38 * var(--rl-day)) calc(241 + 13 * var(--rl-day)) calc(255 - 3 * var(--rl-day)));
   --rl-rack-ambient: rgb(from var(--rl-paper) calc(217 + 38 * var(--rl-day)) calc(241 + 13 * var(--rl-day)) calc(255 - 3 * var(--rl-day)) / calc(.16 + .18 * var(--rl-day)));
-  --rl-rack-read-core: rgb(from var(--rl-paper) calc(252 - 4 * var(--rl-day)) calc(216 - 4 * var(--rl-day)) calc(158 - 16 * var(--rl-day)) / calc(.38 + .26 * var(--rl-day)));
-  --rl-rack-read-hi: rgb(from var(--rl-paper) 255 calc(234 - 6 * var(--rl-day)) calc(194 - 22 * var(--rl-day)) / calc(.32 + .24 * var(--rl-day)));
-  --rl-rack-read-rim: rgb(from var(--rl-paper) calc(255 - 41 * var(--rl-day)) calc(228 - 66 * var(--rl-day)) calc(178 - 94 * var(--rl-day)) / calc(.88 - .04 * var(--rl-day)));
-  --rl-rack-read-halo: rgb(from var(--rl-paper) calc(250 - 6 * var(--rl-day)) calc(198 - 14 * var(--rl-day)) calc(122 - 22 * var(--rl-day)) / calc(.42 + .14 * var(--rl-day)));
+  --rl-rack-read-core: rgb(from var(--rl-paper) calc(216 + 34 * var(--rl-day)) calc(235 + 18 * var(--rl-day)) calc(247 + 8 * var(--rl-day)) / calc(.42 + .12 * var(--rl-day)));
+  --rl-rack-read-hi: rgb(from var(--rl-paper) calc(242 + 13 * var(--rl-day)) calc(250 + 5 * var(--rl-day)) 255 / calc(.34 + .38 * var(--rl-day)));
+  --rl-rack-read-rim: rgb(from var(--rl-paper) calc(244 + 11 * var(--rl-day)) calc(251 + 4 * var(--rl-day)) 255 / calc(.94 + .06 * var(--rl-day)));
+  --rl-rack-read-edge: rgb(from var(--rl-paper) calc(180 + 75 * var(--rl-day)) calc(215 + 40 * var(--rl-day)) calc(236 + 19 * var(--rl-day)) / calc(.30 + .66 * var(--rl-day)));
+  --rl-rack-read-halo: rgb(from var(--rl-paper) calc(216 + 39 * var(--rl-day)) calc(238 + 17 * var(--rl-day)) calc(252 + 3 * var(--rl-day)) / calc(.38 + .56 * var(--rl-day)));
+  --rl-rack-wall: rgb(from var(--rl-paper) calc(188 + 67 * var(--rl-day)) calc(204 + 51 * var(--rl-day)) calc(218 + 37 * var(--rl-day)) / calc(.50 + .28 * var(--rl-day)));
   --rl-rack-print: rgb(from var(--rl-paper) calc(243 + 12 * var(--rl-day)) calc(250 + 5 * var(--rl-day)) 255 / calc(.67 + .33 * var(--rl-day)));
   --rl-rack-refract: rgb(from var(--rl-paper) 41 57 72 / calc(.16 - .06 * var(--rl-day)));
   --rl-rack-shadow: rgb(from var(--rl-paper) 16 29 43 / calc(.30 - .18 * var(--rl-day)));
@@ -26,10 +28,12 @@
     --rl-rack-rim: rgb(220 238 255 / .46);
     --rl-rack-glint: #d9f1ff;
     --rl-rack-ambient: rgb(217 241 255 / .16);
-    --rl-rack-read-core: rgb(252 216 158 / .38);
-    --rl-rack-read-hi: rgb(255 234 194 / .32);
-    --rl-rack-read-rim: rgb(255 228 178 / .88);
-    --rl-rack-read-halo: rgb(250 198 122 / .42);
+    --rl-rack-read-core: rgb(216 235 247 / .42);
+    --rl-rack-read-hi: rgb(242 250 255 / .34);
+    --rl-rack-read-rim: rgb(244 251 255 / .94);
+    --rl-rack-read-edge: rgb(180 215 236 / .30);
+    --rl-rack-read-halo: rgb(216 238 252 / .38);
+    --rl-rack-wall: rgb(188 204 218 / .50);
     --rl-rack-print: rgb(243 250 255 / .67);
     --rl-rack-refract: rgb(41 57 72 / .16);
     --rl-rack-shadow: rgb(16 29 43 / .30);
@@ -41,10 +45,12 @@
     --rl-rack-rim: rgb(255 255 255 / .90);
     --rl-rack-glint: #fffefc;
     --rl-rack-ambient: rgb(255 254 252 / .34);
-    --rl-rack-read-core: rgb(248 212 142 / .64);
-    --rl-rack-read-hi: rgb(255 228 172 / .56);
-    --rl-rack-read-rim: rgb(214 162 84 / .84);
-    --rl-rack-read-halo: rgb(244 184 100 / .56);
+    --rl-rack-read-core: rgb(250 253 255 / .54);
+    --rl-rack-read-hi: rgb(255 255 255 / .72);
+    --rl-rack-read-rim: white;
+    --rl-rack-read-edge: rgb(255 255 255 / .96);
+    --rl-rack-read-halo: rgb(255 255 255 / .94);
+    --rl-rack-wall: rgb(255 255 255 / .78);
     --rl-rack-print: white;
     --rl-rack-refract: rgb(41 57 72 / .10);
     --rl-rack-shadow: rgb(16 29 43 / .12);
@@ -88,13 +94,13 @@
   width: 100%; height: var(--rl-disk-depth); transform: rotateX(-90deg);
   background:
     linear-gradient(105deg,currentColor,transparent 48%,var(--rl-rack-glint) 96%),
-    linear-gradient(currentColor, var(--rl-rack-refract) 38%, #c1d1df80 68%, currentColor);
+    linear-gradient(currentColor, var(--rl-rack-refract) 38%, var(--rl-rack-wall) 68%, currentColor);
 }
 .rl-profile-disk::after {
   width: var(--rl-disk-depth); height: 100%; transform: rotateY(90deg);
   background:
     linear-gradient(to bottom,currentColor,transparent 18%,currentColor 86%,transparent),
-    linear-gradient(to right,currentColor,#b8c8d680 32%,var(--rl-rack-refract) 68%,currentColor 96%);
+    linear-gradient(to right,currentColor,var(--rl-rack-wall) 32%,var(--rl-rack-refract) 68%,currentColor 96%);
 }
 .rl-profile-back,.rl-profile-face,.rl-profile-face svg {
   position: absolute; inset: 0; width: 100%; height: 100%; border-radius: .75%;
@@ -133,13 +139,12 @@
     inset .16cqw 0 .34cqw color-mix(in srgb,currentColor 38%,transparent);
 }
 .rl-profile-reading .rl-profile-reflection {
-  background: linear-gradient(135deg,var(--rl-rack-read-core),var(--rl-rack-read-hi));
+  --rl-rack-near: calc(clamp(0,var(--rl-rack-slot) - 5,5) * 3%);
+  background: linear-gradient(135deg,
+    color-mix(in srgb,var(--rl-rack-read-core),transparent var(--rl-rack-near)),
+    color-mix(in srgb,var(--rl-rack-read-hi),transparent var(--rl-rack-near)));
   box-shadow:
-    inset 0 0 0 .2cqw var(--rl-rack-read-rim),
-    inset 0 0 .85cqw .18cqw var(--rl-rack-read-halo);
-}
-[data-rl-theme="light"] .rl-profile-reading .rl-profile-reflection {
-  box-shadow:
-    inset 0 0 0 .22cqw var(--rl-rack-read-rim),
-    inset 0 0 .75cqw .16cqw var(--rl-rack-read-halo);
+    inset 0 0 0 .16cqw var(--rl-rack-read-rim),
+    inset 0 0 0 .32cqw var(--rl-rack-read-edge),
+    inset 0 0 .95cqw .24cqw var(--rl-rack-read-halo);
 }
