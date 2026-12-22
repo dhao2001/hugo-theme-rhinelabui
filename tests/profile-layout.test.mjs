@@ -210,40 +210,100 @@ async function startFlip(page, url) {
   assert.fail("missing flip");
 }
 
-test("profile preserves a moving rack between articles and stops it when motion is reduced", async t => {
+test("profile settles an active flip and rolls the conveyor continuously across article switches", async t => {
   const { page, base, errors } = await featurePage(t, await profileSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await startFlip(page, base + "posts/example/");
   const rack = await page.locator(".rl-profile-rack").elementHandle();
-  const turn = await rack.evaluateHandle(el => {
-    const swing = el.querySelector(".rl-profile-disk").getAnimations().find(a => a.effect.getKeyframes()[0].transform);
+  const state = await rack.evaluate(async (el, url) => {
+    const disk = el.querySelector(".rl-profile-disk");
+    const swing = disk.getAnimations()[0];
     swing.pause();
     const { delay, duration } = swing.effect.getTiming();
     swing.currentTime = delay + duration / 2;
-    return swing;
-  });
-  const seek = await turn.evaluate(a => a.currentTime);
-  await page.evaluate(url => Rhine.navigate(url), base + "posts/nested/second/");
-  assert.ok(await rack.evaluate(el => el === document.querySelector(".rl-profile-rack")));
-  assert.ok(await turn.evaluate((a, time) => a.currentTime === time && a.effect.target.getAnimations().includes(a), seek));
+    const pose = () => new DOMMatrix(getComputedStyle(disk).transform).toFloat32Array();
+    const tilt = pose();
+    let smooth, clock;
+    el.closest("#rl-swap").addEventListener("profile-exit", () => queueMicrotask(() => {
+      smooth = swing.playState === "idle" && pose().every((value, i) => Math.abs(value - tilt[i]) < .01);
+      clock = el.getAnimations()[0];
+    }), { once: true });
+    await Rhine.navigate(url);
+    const remaining = clock.effect.getTiming().duration - clock.currentTime;
+    const start = selector => document.querySelector(selector).getAnimations()[0].effect.getTiming().delay;
+    const reads = [...el.querySelectorAll(".rl-profile-sleeve:not([data-rack-clone]) .rl-profile-reflection")]
+      .map(light => light.getAnimations()[0].effect.getTiming().delay);
+    return {
+      smooth, carried: el === document.querySelector(".rl-profile-rack") && el.getAnimations()[0] === clock,
+      delayed: [start(".rl-profile-badge strong"), start(".rl-reader-eyebrow b"), ...reads].every(d => d > remaining),
+      reverse: reads.every((d, i) => !i || d < reads[i - 1]),
+      building: !!document.querySelector(".rl-profile-building"), reading: el.classList.contains("rl-profile-reading"),
+    };
+  }, base + "notes/default/");
+  assert.deepEqual(state, { smooth: true, carried: true, delayed: true, reverse: true, building: false, reading: false });
+  await page.waitForFunction(() => getComputedStyle(document.querySelector(".rl-reader")).opacity === "1");
+  assert.equal(await page.locator(".rl-profile-sleeve").count(), 15);
+  await page.locator(".rl-profile-rack.rl-profile-reading").waitFor();
+  assert.equal(await page.locator(".rl-profile-sleeve").count(), 12);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.waitForFunction(() => !document.querySelector(".rl-profile-stage").getAnimations({ subtree: true }).length);
+  assert.match(await page.locator(".rl-profile-label span").textContent(), /notes/i);
   assert.deepEqual(errors, []);
 });
 
-test("interrupting a rack transfer before the reader mounts cancels the carried wave", async t => {
+test("interrupting a profile conveyor transfer before reader mount disposes the unclaimed roll", async t => {
   const { page, base, errors } = await featurePage(t, await profileSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await startFlip(page, base + "posts/example/");
-  const swing = await page.locator(".rl-profile-disk").first().evaluateHandle(disk =>
-    disk.getAnimations().find(a => a.effect.getKeyframes()[0].transform));
+  await page.goto(base + "posts/example/");
+  const rack = await page.locator(".rl-profile-rack").elementHandle();
   await page.evaluate(base => new Promise(resolve => {
     document.addEventListener("rl:beforeswap", () => {
+      window.roll = document.querySelector(".rl-profile-rack").getAnimations()[0];
       requestAnimationFrame(() => resolve(Rhine.navigate(base + "about/")));
     }, { once: true });
     Rhine.navigate(base + "notes/default/");
   }), base);
-  assert.equal(await swing.evaluate(a => a.playState), "idle");
+  assert.equal(await page.evaluate(() => roll.playState), "idle");
+  assert.equal(await rack.evaluate(el => el.querySelectorAll(".rl-profile-sleeve").length), 12);
+  assert.equal(await page.locator(".rl-swapping,.rl-profile-switch,.rl-profile-leaving").count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+test("profile glides the locator but skips the conveyor for history and fragments", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(base + "posts/example/");
+  await finishEntrance(page);
+  await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  await page.waitForFunction(() => document.querySelector("[data-profile-progress]").textContent.includes("100%"));
+  await page.evaluate(url => Rhine.navigate(url), base + "posts/nested/second/");
+  assert.ok(await page.locator(".rl-profile-rail i").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m42 > 0));
+  await finishEntrance(page);
+  for (const navigate of [() => page.goBack(), () => page.goForward(),
+    () => page.evaluate(url => Rhine.navigate(url), base + "posts/example/#middle")]) {
+    await page.evaluate(() => { window.arrived = new Promise(resolve =>
+      document.addEventListener("rl:navigate", () => resolve(), { once: true })); });
+    await navigate();
+    await page.evaluate(() => window.arrived);
+    assert.equal(await page.locator("[data-rack-clone]").count(), 0);
+  }
+  assert.ok(await page.evaluate(() => scrollY > 0));
+  assert.deepEqual(errors, []);
+});
+
+test("a scrolled-away banner rolls after swap and releases its sleeves on interruption", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  await page.setViewportSize({ width: 390, height: 840 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(base + "posts/example/#middle");
+  const old = await page.locator(".rl-profile-rack").elementHandle();
+  assert.ok(await old.evaluate(el => el.getBoundingClientRect().bottom < 0));
+  await page.evaluate(url => Rhine.navigate(url), base + "notes/default/");
+  assert.equal(await old.evaluate(el => el.isConnected), false);
+  const rack = await page.locator(".rl-profile-rack").elementHandle();
+  assert.equal(await page.locator(".rl-profile-sleeve").count(), 15);
+  await page.evaluate(url => Rhine.navigate(url), base + "about/");
+  assert.equal(await rack.evaluate(el => el.querySelectorAll(".rl-profile-sleeve").length), 12);
   assert.deepEqual(errors, []);
 });
 

@@ -1,5 +1,4 @@
 import { exit, sceneFade, swapMs } from "../shared/profile-timing";
-import { keepRack } from "./profile-rack";
 import { prepareProfile, leaveProfile, liftProfileCard, profileMotion, stickyProfile } from "./profile";
 import type { SceneManager } from "./scene";
 import { prepareToc } from "./reader";
@@ -174,12 +173,21 @@ export class Router {
       const animate = (previous || profile) && profileMotion(this.settings);
       const lift = animate && profile && !previous && !restore && !fragment
         ? liftProfileCard(current, requestURL, this.scene.controller, controller.signal) : undefined;
-      let exitTime = swapMs;
+      const cinematicSwitch = previous && profile && animate && !restore && !fragment;
+      let exitTime = cinematicSwitch ? exit.switch : swapMs;
       if (animate && previous && !profile && !restore) {
         exitTime = next.dataset.rlKind === "home" ? exit.home : exit.page;
         if (!stickyProfile(current)) exitTime = exit.banner;
       }
-      const finishExit = animate && previous && !restore ? leaveProfile(current, profile, exitTime, controller.signal) : undefined;
+      const departure = cinematicSwitch || (animate && previous && !profile && !restore)
+        ? leaveProfile(current, cinematicSwitch, exitTime, controller.signal) : undefined;
+      const roll = departure?.roll;
+      const interrupt = () => {
+        roll?.cancel();
+        document.querySelector("#rl-swap")?.classList.remove("rl-profile-switch");
+        document.documentElement.classList.remove("rl-swapping");
+      };
+      controller.signal.addEventListener("abort", interrupt, { once: true });
       document.documentElement.classList.add("rl-swapping");
       if (!this.settings.reduced && document.documentElement.animate) {
         const wait = document.documentElement.animate([], { duration: exitTime });
@@ -195,7 +203,8 @@ export class Router {
       }
       if (revision !== this.revision) return;
       const sourceRect = lift?.() ?? null;
-      const carry = animate && previous && profile && profileMotion(this.settings) ? keepRack(current, controller.signal) : undefined;
+      const switching = cinematicSwitch && profileMotion(this.settings);
+      if (!switching) roll?.cancel();
       const morph = this.hud.capture(revision);
       document.dispatchEvent(new CustomEvent("rl:beforeswap", { detail: { url: href } }));
       if (!restore) {
@@ -216,10 +225,12 @@ export class Router {
         if (state) link.setAttribute("aria-current", state); else link.removeAttribute("aria-current");
       });
       const swapped = document.importNode(next, true);
-      if (animate && profile && previous && !restore) swapped.classList.add("rl-profile-switch");
-      carry?.swap(swapped);
+      if (switching) {
+        swapped.classList.add("rl-profile-switch");
+        roll?.swap(swapped);
+      }
       current.replaceWith(swapped);
-      finishExit?.();
+      departure?.finishExit();
       document.documentElement.dataset.rlKind = swapped.dataset.rlKind;
       if (profile || previous) this.scene.setProfile(profile);
       if (animate && previous && !profile && document.documentElement.classList.contains("rl-live")) {
@@ -245,12 +256,12 @@ export class Router {
         currentScrollElement().scrollTo({ left: 0, top: 0, behavior: "instant" });
       }
       document.documentElement.classList.remove("rl-swapping");
-      if (animate && profile && !restore && !scrollY && !location.hash) {
-        prepareProfile(swapped, sourceRect);
-      }
+      if (animate && profile && (!previous || switching) && profileMotion(this.settings) && !restore && !scrollY && !location.hash) {
+        prepareProfile(swapped, { source: sourceRect, roll, locatorOffset: departure?.locatorOffset });
+      } else roll?.cancel();
       announce(document.title);
       document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: swapped.dataset.rlKind } }));
-      carry?.cancel(); // Release an unclaimed rack if motion changed during the swap.
+      controller.signal.removeEventListener("abort", interrupt);
       swapped.classList.remove("rl-profile-switch");
     } catch (error) {
       controller.abort();

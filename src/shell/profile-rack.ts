@@ -1,4 +1,4 @@
-import { rackTiming, type Cue } from "../shared/profile-timing";
+import { rackTiming, switchRoll, type Cue } from "../shared/profile-timing";
 
 export function randomRange(key: string) {
   let seed = 1;
@@ -21,11 +21,18 @@ function railPose(sleeve: HTMLElement, u: number, first = false) {
   if (sleeve.dataset.rackDepth !== depth) sleeve.dataset.rackDepth = depth;
 }
 
+const permanentSleeve = ":scope > .rl-profile-sleeve:not([data-rack-clone])";
+function cloneSleeve(source: HTMLElement) {
+  const clone = source.cloneNode(true) as HTMLElement;
+  clone.dataset.rackClone = "";
+  return clone;
+}
+
 export function transportRack(rack: HTMLElement, from: number, to: number, [delay, duration]: Cue, signal: AbortSignal) {
-  const sleeves = [...rack.querySelectorAll<HTMLElement>(".rl-profile-sleeve")];
+  const sleeves = [...rack.querySelectorAll<HTMLElement>(permanentSleeve)];
   const permanent = sleeves.length;
   while (sleeves.length < 20) {
-    const clone = sleeves[0].cloneNode(true) as HTMLElement;
+    const clone = cloneSleeve(sleeves[0]);
     rack.append(clone);
     sleeves.push(clone);
   }
@@ -78,15 +85,14 @@ const cursorPulse: Keyframe[] = [
 
 export function readRack(rack: HTMLElement, [delay, length]: Cue = [0, pulse + 11 * step]) {
   const scale = length / (pulse + 11 * step);
-  rack.classList.add("rl-profile-reading");
-  const lights = [...rack.querySelectorAll(".rl-profile-reflection")].slice(0, 12);
+  const lights = [...rack.querySelectorAll(permanentSleeve + " .rl-profile-reflection")];
   return lights.map((light, i) => light.animate(cursorPulse,
-    { delay: delay + (lights.length - 1 - i) * step * scale, duration: pulse * scale }));
+    { delay: delay + (lights.length - 1 - i) * step * scale, duration: pulse * scale, fill: "backwards" }));
 }
 
 function rackQueue(rack: HTMLElement) {
   const random = randomRange(location.pathname);
-  const disks = [...rack.querySelectorAll(".rl-profile-disk")];
+  const disks = [...rack.querySelectorAll(permanentSleeve + " .rl-profile-disk")];
   type Action = "flip" | "read";
   let bag: Action[] = [];
   let last: Action | undefined;
@@ -116,6 +122,7 @@ function rackQueue(rack: HTMLElement) {
   function play(action: Action) {
     if (active.length) return;
     clearTimeout(timer);
+    if (action === "read") rack.classList.add("rl-profile-reading");
     active = action === "read" ? readRack(rack) : disks.flatMap((disk, i) => {
       const timing = { delay: (disks.length - 1 - i) * stagger, duration };
       return [disk.animate(swing, timing), disk.querySelector(".rl-profile-reflection")!.animate(reflection, timing)];
@@ -138,34 +145,78 @@ function rackQueue(rack: HTMLElement) {
   };
 }
 
-// Transfer the queue itself, including any in-flight finished promises.
-const queues = new WeakMap<HTMLElement, ReturnType<typeof rackQueue>>();
-let pending: HTMLElement | undefined;
-export function keepRack(root: HTMLElement, signal: AbortSignal) {
-  const rack = root.querySelector<HTMLElement>(".rl-profile-rack")!;
-  pending = rack;
-  function cancel() {
-    signal.removeEventListener("abort", cancel);
-    if (pending !== rack) return;
-    pending = undefined;
-    queues.get(rack)?.stop();
-    queues.delete(rack);
-  }
-  signal.addEventListener("abort", cancel, { once: true });
-  return { swap(next: HTMLElement) { next.querySelector(".rl-profile-rack")!.replaceWith(rack); }, cancel };
+export function mountRack(rack: HTMLElement, signal: AbortSignal) {
+  const queue = rackQueue(rack);
+  queue.rest();
+  signal.addEventListener("abort", queue.stop, { once: true });
+  return queue.read;
 }
 
-export function mountRack(rack: HTMLElement, signal: AbortSignal, switching: boolean) {
-  if (pending === rack) pending = undefined;
-  const carried = queues.get(rack);
-  const queue = carried ?? rackQueue(rack);
-  queues.set(rack, queue);
-  if (switching) queue.read();
-  else if (!carried) queue.rest();
-  signal.addEventListener("abort", () => {
-    if (pending === rack) return;
-    queue.stop();
-    queues.delete(rack);
-  }, { once: true });
-  return queue.read;
+export function captureGesture(rack: HTMLElement) {
+  const active = (selector: string) => [...rack.querySelectorAll(permanentSleeve + " " + selector)]
+    .filter(el => el.getAnimations().length);
+  return {
+    reading: rack.classList.contains("rl-profile-reading"),
+    disks: active(".rl-profile-disk").map(el => ({ el, transform: getComputedStyle(el).transform })),
+    lights: active(".rl-profile-reflection").map(el => ({ el, opacity: getComputedStyle(el).opacity })),
+  };
+}
+
+// Punchy launch, high-speed sweep and a convex power-law damping brake.
+function progress(t: number, a: number, cruise: number, power: number) {
+  const b = 1 - cruise;
+  const launch = a / 3;
+  const brake = b / (power + 1);
+  const total = launch + (cruise - a) + brake;
+  if (t < a) return launch * (t / a) ** 3 / total;
+  if (t <= cruise) return (launch + t - a) / total;
+  return 1 - brake * ((1 - t) / b) ** (power + 1) / total;
+}
+
+export type RackRoll = ReturnType<typeof rollRack>;
+export function rollRack(rack: HTMLElement, wide: boolean, retire?: ReturnType<typeof captureGesture>) {
+  const { travel, duration, accel, cruise, power } = wide ? switchRoll.wide : switchRoll.banner;
+  const permanent = [...rack.querySelectorAll<HTMLElement>(permanentSleeve)];
+  const clones = [cloneSleeve(permanent[0]), cloneSleeve(permanent[0]), cloneSleeve(permanent[11])];
+  permanent[0].before(clones[0], clones[1]);
+  permanent[11].after(clones[2]);
+  const belt = [clones[0], clones[1], ...permanent, clones[2]];
+  const settling: Animation[] = [];
+  if (retire) {
+    rack.classList.toggle("rl-profile-reading", retire.reading);
+    for (const { el, transform } of retire.disks) {
+      settling.push(el.animate({ transform: [transform, "var(--rl-rack-rest)"] }, switchRoll.retireFlip));
+    }
+    for (const { el, opacity } of retire.lights) {
+      settling.push(el.animate({ opacity: [opacity, "0"] }, switchRoll.retireRead));
+    }
+    if (retire.reading) Promise.all(settling.map(a => a.finished)).then(() => {
+      rack.classList.remove("rl-profile-reading");
+    }, () => {});
+  }
+  const clock = rack.animate([], { duration, fill: "both" });
+  let frame: number, done = false;
+  function draw() {
+    const t = clock.effect!.getComputedTiming().progress ?? 0;
+    const advance = travel * progress(t, accel, cruise, power);
+    const phase = t >= 1 ? 0 : advance - Math.floor(advance);
+    belt.forEach((el, i) => railPose(el, i - 2 + phase));
+    frame = requestAnimationFrame(draw);
+  }
+  function reset() {
+    if (done) return;
+    done = true;
+    clock.effect!.updateTiming({ fill: "none" });
+    cancelAnimationFrame(frame);
+    settling.forEach(a => a.cancel());
+    rack.classList.remove("rl-profile-reading");
+    clones.forEach(el => el.remove());
+    permanent.forEach((el, i) => railPose(el, i));
+  }
+  draw();
+  return {
+    rack, clock, duration, finished: clock.finished.then(reset, reset),
+    swap(next: HTMLElement) { next.querySelector(".rl-profile-rack")!.replaceWith(rack); },
+    cancel() { reset(); clock.cancel(); },
+  };
 }
