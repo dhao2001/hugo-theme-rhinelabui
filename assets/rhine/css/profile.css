@@ -27,7 +27,8 @@
     position: relative; margin-top: 14px; height: var(--rl-banner); overflow: clip;
     pointer-events: none; user-select: none; isolation: isolate;
     font-family: Arial,"Liberation Sans",var(--rl-font-sans); color: var(--rl-register);
-    background: radial-gradient(ellipse at 100% 40%,var(--rl-sheet),transparent 86%);
+    background: radial-gradient(ellipse 46% 48% at 52% 50%,
+      var(--rl-sheet),color-mix(in srgb,var(--rl-sheet) 38%,transparent) 54%,transparent 100%);
   }
   .rl-profile-rail {
     position: absolute; top: 0; bottom: 0; left: calc(var(--rl-badge-center) - .25 * var(--rl-badge-width)); width: 1px;
@@ -103,12 +104,16 @@
   .rl-profile-plate {
     pointer-events: none; position: absolute; inset: 0 0 auto;
     height: 68svh; transform-origin: left center;
-    background: linear-gradient(125deg,var(--rl-sheet),transparent 75%);
-    mask-image: linear-gradient(black,transparent);
+    background: linear-gradient(135deg,
+      var(--rl-sheet),color-mix(in srgb,var(--rl-sheet) 42%,transparent) 48%,transparent 86%);
+    mask-image:
+      linear-gradient(to right,transparent,rgba(0,0,0,.42) 6%,black 14%,black 82%,rgba(0,0,0,.42) 93%,transparent),
+      linear-gradient(to bottom,transparent,black 10%,black 24%,transparent 96%);
+    mask-composite: intersect;
   }
   .rl-profile-plate::after {
     content: ""; position: absolute; inset: 0;
-    mask-image: linear-gradient(to left,black,transparent 32%);
+    mask-image: radial-gradient(ellipse 44% 58% at 84% 28%,black,rgba(0,0,0,.52) 48%,transparent 100%);
     background: url("data:image/svg+xml,%3Csvg width='108' height='62.35' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='none' stroke='white' d='M18 0L0 31.175 18 62.35H54L72 31.175 54 0ZM72 31.175H108'/%3E%3C/svg%3E");
     opacity: var(--rl-lattice);
   }
@@ -147,7 +152,8 @@
     position: sticky; align-self: start; top: 0; container-type: inline-size;
     --rl-badge-width: min(52cqw,40svh);
     margin-top: calc(-1 * var(--rl-top)); height: 100dvh;
-    background: radial-gradient(ellipse 68% 54% at 60% 45%,var(--rl-sheet),transparent);
+    background: radial-gradient(ellipse 46% 42% at 52% 48%,
+      var(--rl-sheet),color-mix(in srgb,var(--rl-sheet) 38%,transparent) 54%,transparent 100%);
   }
   .rl-profile-rail { left: 54%; width: clamp(1px,.12vw,2px); }
   .rl-profile-rail i {
@@ -183,9 +189,10 @@
   .rl-profile-label::before { content: ""; width: 2.3vw; height: .7em; flex: none; background: currentColor; }
   .rl-post--profile .rl-flow { padding-top: clamp(24px,4vh,68px); }
   .rl-profile-plate {
-    inset: 0 var(--rl-edge) auto 0; border-left: 1px solid rgba(var(--rl-ink-rgb),.24);
-    height: calc(100svh - var(--rl-top)); mask-image: linear-gradient(black 15%,transparent 94%);
-    box-shadow: inset 14px 0 rgba(var(--rl-paper-rgb),.17);
+    height: calc(100svh - var(--rl-top));
+    mask-image:
+      linear-gradient(to right,transparent,rgba(0,0,0,.38) 6%,black 14%,black 80%,rgba(0,0,0,.38) 92%,transparent),
+      linear-gradient(to bottom,transparent,black 8%,black 22%,transparent 94%);
   }
 }
 @media screen and (min-width: 1240px) and (min-aspect-ratio: 21/20) {
