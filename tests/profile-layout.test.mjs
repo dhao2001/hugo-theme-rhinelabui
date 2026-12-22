@@ -119,6 +119,7 @@ test("profile deep links, reading progress and PJAX history work without downloa
   assert.equal(await page.evaluate(() => scrollY), 0);
   await page.evaluate(() => scrollTo({ top: document.scrollingElement.scrollHeight, behavior: "instant" }));
   await page.waitForFunction(() => document.querySelector("[data-profile-progress]").textContent.includes("100%"));
+  await stage.evaluate(el => el.getAnimations({ subtree: true }).forEach(a => a.finish()));
   assert.ok(await stage.evaluate(el =>
     el.querySelector(".rl-profile-rail i").getBoundingClientRect().bottom <=
       el.querySelector(".rl-profile-badge").getBoundingClientRect().top));
@@ -193,7 +194,7 @@ async function nextGesture(page) {
     const flips = [...el.querySelectorAll(".rl-profile-disk")].flatMap(d => d.getAnimations());
     if (lights.length !== 12 || lights.some(l => l.getAnimations().length !== 1)) throw Error("overlap or missing light");
     if (flips.length && flips.length !== 12) throw Error("partial flip");
-    if (!delays.every((d, i) => !i || (flips.length ? d < delays[i - 1] : d > delays[i - 1]))) throw Error("wrong direction");
+    if (!delays.every((d, i) => !i || d < delays[i - 1])) throw Error("wrong direction");
     return flips.length ? "flip" : "read";
   });
 }
@@ -273,16 +274,22 @@ test("profile orders the disk feed, shortens banner entry and skips entry on his
         text: range(".rl-reader", "opacity"),
         count: document.querySelectorAll(".rl-profile-sleeve").length,
         feed: range(".rl-profile-rack", undefined),
-        read: range(".rl-profile-reflection", "opacity"),
+        scan: range(".rl-profile-badge strong"),
+        plaque: range(".rl-reader-eyebrow b", "transform"),
+        firstRead: range(".rl-profile-sleeve:nth-child(12) .rl-profile-reflection", "opacity"),
+        lastRead: range(".rl-profile-reflection", "opacity"),
         plate: range(".rl-profile-plate", "transform"),
         log: range(".rl-profile-log span", "transform"),
         hidden: sequence.some(a => !a.effect.target.getClientRects().length),
       };
     });
-    const { text, count, feed, read, plate, log, hidden } = timeline;
+    const { text, count, feed, scan, plaque, firstRead, lastRead, plate, log, hidden } = timeline;
     assert.equal(count, 20);
     assert.equal(hidden, false);
-    assert.ok(text.end < feed.end && feed.end < read.start && read.end < plate.start && plate.end < log.start);
+    assert.ok(text.end < feed.end && feed.end < scan.start);
+    assert.equal(plaque.start, scan.start);
+    assert.ok(feed.end < firstRead.start && firstRead.start < lastRead.start);
+    assert.ok(plate.end < log.start && lastRead.end < log.start);
     totals.push(log.end);
     await finishEntrance(page);
     await page.evaluate(url => { window.departure = Rhine.navigate(url); }, base + "about/");

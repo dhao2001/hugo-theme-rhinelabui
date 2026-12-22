@@ -9,7 +9,7 @@ export const exit = {
 
 export const rackTiming = {
   gap: [5000, 10000], stagger: 80, move: 900, hold: 800,
-  pulse: 540, step: 85,
+  pulse: 225, step: 200,
 } as const;
 export const consoleTiming = {
   gaps: [[7000, 12000], [9000, 14000], [6000, 11000]],
@@ -20,23 +20,23 @@ export const consoleTiming = {
 export type Cue = readonly [number, number];
 export const entrance = {
   text: 360, rail: [0, 520], cursor: [340, 820], feed: [120, 1160], badge: 920,
-  scan: [1720, 520], subtitle: [2100, 340], read: [1780, 1100],
-  plate: [3300, 760], plaque: [3460, 660], letters: [3640, 540], stagger: 140,
-  bars: [[4700, 350], [5040, 360]], logs: [[4900, 500], [5220, 380]],
+  scan: [1720, 520], subtitle: [2040, 360], read: [1680, 2425],
+  plate: [1680, 720], plaque: [1720, 520], letters: [1840, 440], stagger: 180,
+  bars: [[4480, 340], [4780, 350]], logs: [[4660, 460], [4940, 380]],
 } as const;
 export const decoration = {
-  spine: [240, 540], rule: [4600, 240], ticks: [4960, 420], underline: [5120, 360],
+  spine: [240, 540], rule: [4400, 220], ticks: [4700, 400], underline: [4860, 340],
   cue: [160, 1],
 } as const;
-export const labelTiming = { select: [180, 380], blink: 1300, clear: [2320, 180], reveal: [2500, 420] } as const;
+export const labelTiming = { select: [180, 380], blink: 1300, clear: [3880, 180], reveal: [4060, 400] } as const;
 export const banner = {
-  text: 260, rail: [0, 320], cursor: [180, 570], feed: [60, 780], badge: 620,
-  scan: [1050, 360], subtitle: [1300, 280], read: [1030, 620],
-  plate: [1800, 440], plaque: [1850, 340], letters: [1940, 290], stagger: 70,
-  bars: [[2350, 250]], logs: [[2500, 350]],
+  text: 260, rail: [0, 320], cursor: [180, 560], feed: [60, 760], badge: 620,
+  scan: [1050, 360], subtitle: [1280, 260], read: [1040, 1320],
+  plate: [1020, 460], plaque: [1050, 360], letters: [1130, 300], stagger: 120,
+  bars: [[2420, 240]], logs: [[2540, 340]],
 } as const;
 export const articleSwitch = {
-  text: 280, badge: 420, scan: [100, 360], subtitle: [280, 220],
-  plaque: [60, 310], letters: [120, 260], stagger: 60,
+  text: 280, badge: 420, scan: [100, 360], subtitle: [240, 220],
+  plaque: [100, 340], letters: [160, 280], stagger: 100,
   bars: [[100, 220], [190, 220]], logs: [[160, 380], [260, 380]],
 } as const;

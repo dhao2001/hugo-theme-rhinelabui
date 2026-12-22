@@ -69,12 +69,19 @@ function oscillation(property: "transform" | "opacity", home: string, tilted: st
 const swing = oscillation("transform", "var(--rl-rack-rest)", "var(--rl-rack-turn)");
 const reflection = oscillation("opacity", "0", "1");
 
+const cursorPulse: Keyframe[] = [
+  { opacity: 0, offset: 0, easing: "cubic-bezier(.16,1,.3,1)" },
+  { opacity: 1, offset: .16 },
+  { opacity: 1, offset: .74, easing: "cubic-bezier(.4,0,.84,1)" },
+  { opacity: 0, offset: 1 },
+];
+
 export function readRack(rack: HTMLElement, [delay, length]: Cue = [0, pulse + 11 * step]) {
   const scale = length / (pulse + 11 * step);
   rack.classList.add("rl-profile-reading");
   const lights = [...rack.querySelectorAll(".rl-profile-reflection")].slice(0, 12);
-  return lights.map((light, i) => light.animate([{ opacity: 0, easing }, { opacity: 1, easing }, { opacity: 0 }],
-    { delay: delay + i * step * scale, duration: pulse * scale }));
+  return lights.map((light, i) => light.animate(cursorPulse,
+    { delay: delay + (lights.length - 1 - i) * step * scale, duration: pulse * scale }));
 }
 
 function rackQueue(rack: HTMLElement) {
