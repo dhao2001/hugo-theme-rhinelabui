@@ -93,18 +93,18 @@ Visit <http://localhost:1313/> to preview your blog and read your first post.
 
 ### 可选：切换文章版式 / Optional: Post layout
 
-主题内置两种文章页版式：默认的 `reading` 在正文旁展示单张三维抽出磁盘；`profile` 则在左侧展示黑色档案标牌、阅读进度与周期摆动的磨砂磁盘阵列（窄屏下收为页首横幅）。可在站点 `hugo.toml` 中设置全站默认版式：
+主题内置两种文章页版式：默认的 `cassette` 在正文旁展示单张三维抽出磁碟；`dossier` 则在左侧展示实时终端与磨砂磁盘阵列（窄屏下收为页首横幅）。可在站点 `hugo.toml` 中设置全站默认版式：
 
-The theme includes two post layouts: `reading` (the default) displays an extracted 3D disk beside the article, while `profile` pairs the article with a file badge, reading progress marker, and animated frosted-glass disk array (collapsing into a top banner on narrow screens). Set the site-wide default in `hugo.toml`:
+The theme includes two post layouts: `cassette` (the default) displays an extracted 3D archive cassette beside the article, while `dossier` pairs the article with a live telemetry console and animated frosted-glass disk rack (collapsing into a top banner on narrow screens). Set the site-wide default in `hugo.toml`:
 
 ```toml
 [params.rhine.article]
-  layout = "profile"
+  layout = "dossier"
 ```
 
-单篇文章可在 Front Matter 中用 `rhineLayout: reading` 或 `rhineLayout: profile` 单独覆盖；`profile` 版式下还可用 `rhineBadge: LAB` 将黑色标牌上的档案编号替换为自定义短标签。
+单篇文章可在 Front Matter 中用 `rhineLayout: cassette` 或 `rhineLayout: dossier` 单独覆盖；`dossier` 版式下还可用 `rhineBadge: LAB` 将黑色标牌上的档案编号替换为自定义短标签。
 
-Override the layout on individual posts with `rhineLayout: reading` or `rhineLayout: profile` in front matter. In `profile` layout, set `rhineBadge: LAB` to replace the file number on the badge with a custom short label.
+Override the layout on individual posts with `rhineLayout: cassette` or `rhineLayout: dossier` in front matter. In `dossier` layout, set `rhineBadge: LAB` to replace the file number on the badge with a custom short label.
 
 ## 功能与优化 / Features & Optimizations
 
