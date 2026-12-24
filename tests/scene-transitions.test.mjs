@@ -4,7 +4,7 @@ import { openPage, startFixture, waitLive } from "./harness.mjs";
 
 let fixture, urls;
 before(async () => {
-  fixture = await startFixture();
+  fixture = await startFixture({ cassette: true });
   const { records } = await (await fetch(fixture.server.origin + "/archive.json")).json();
   urls = Object.fromEntries(records.map(record => [record.id, record.url]));
 });

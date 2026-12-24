@@ -1,3 +1,4 @@
+import { dossierReadout } from "./dossier";
 import type { Archive } from "./archive";
 import type { Settings } from "./settings";
 import { announce } from "./settings";
@@ -262,6 +263,8 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
   }
   const anchors = [...reader.querySelectorAll<HTMLElement>(".rl-reader-head h1,.rl-prose :is(h1,h2,h3,h4,h5,h6)")];
   const headings = anchors.filter(heading => links.has(heading));
+  const dossier = reader.closest<HTMLElement>(".rl-post--dossier");
+  const readout = dossier && dossierReadout(dossier, settings, signal);
   let parent: Element | null = null;
   let active: HTMLAnchorElement | undefined;
   let anchor: HTMLElement | undefined;
@@ -313,8 +316,9 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
       active?.classList.add("rl-active");
       active?.setAttribute("aria-current", "location");
     }
+    readout?.(Math.max(0, next - 1), headings.length);
     anchor = undefined;
-    if (!scrollY || !reader.dataset.readingLayout) return;
+    if (!scrollY || !reader.dataset.rlLayout) return;
     const index = nextHeading(anchors, line + 1);
     const previous = anchors[index - 1];
     anchor = previous?.getBoundingClientRect().bottom >= line ? previous : anchors[index];

@@ -2,31 +2,44 @@
 {{- $data := partialCached "rhine/archive-data.html" . site.Language.Lang -}}
 {{- $record := index $data.byPage .RelPermalink -}}
 {{- $isPost := eq (partial "rhine/kind.html" .) "post" -}}
-{{- $layout := .Params.rhineLayout | default "reading" -}}
-{{- if not (in (slice "reading") $layout) }}{{ $layout = "reading" }}{{ end -}}
+{{- $layout := partial "rhine/article-layout.html" . -}}
+{{- $dossier := eq $layout "dossier" -}}
 {{- $toc := partial "rhine/toc-numbers.html" . -}}
 {{- $math := site.Params.rhine.math.enabled -}}
 {{- if isset .Params "math" }}{{ $math = .Params.math }}{{ end -}}
 {{ if $isPost }}
-<div class="rl-post">
-  <div class="rl-stage">
-    <div class="rl-stage-slot" aria-hidden="true"></div>
-    <div class="rl-caption" data-rl-share-host>
-      <span class="rl-caption-id"><span>FILE </span>{{ $record.id }}</span>
-      <span class="rl-caption-db">INTERNAL DATABASE</span>
-      <button type="button" data-rl-action="share" data-url="{{ .RelPermalink }}"><span data-share-label>SHARE{{ with i18n "shareArticle" }} / {{ . }}{{ end }} ↗</span></button>
-      <label class="rl-share-manual" hidden>{{ i18n "manualShare" }}<input type="text" readonly></label>
-      <span class="rl-sr-only" role="status"></span>
+<div class="rl-post{{ if $dossier }} rl-post--dossier{{ end }}">
+  {{ if $dossier }}
+    {{ partial "rhine/dossier-stage.html" (dict "page" . "record" $record) }}
+  {{ else }}
+    <div class="rl-stage">
+      <div class="rl-stage-slot" aria-hidden="true"></div>
+      <div class="rl-caption" data-rl-share-host>
+        <span class="rl-caption-id"><span>FILE </span>{{ $record.id }}</span>
+        <span class="rl-caption-db">INTERNAL DATABASE</span>
+        <button type="button" data-rl-action="share" data-url="{{ .RelPermalink }}"><span data-share-label>SHARE{{ with i18n "shareArticle" }} / {{ . }}{{ end }} ↗</span></button>
+        <label class="rl-share-manual" hidden>{{ i18n "manualShare" }}<input type="text" readonly></label>
+        <span class="rl-sr-only" role="status"></span>
+      </div>
     </div>
-  </div>
+  {{ end }}
   <div class="rl-flow">
+    {{ if $dossier }}<div class="rl-dossier-plate" aria-hidden="true"></div>{{ end }}
 {{ end }}
 <article class="rl-reader{{ if not $isPost }} rl-reader--page{{ end }}{{ if $toc.visible }} rl-reader--has-toc{{ end }}"
-  data-reading-layout="{{ $layout }}"
+  data-rl-layout="{{ $layout }}"
   {{ if $math }}data-rl-math="katex" data-rl-katex="{{ partial "rhine/external.html" "katex" | jsonify }}" data-rl-math-toc="{{ site.Params.rhine.math.renderTOC }}"{{ end }}
   {{ if site.Params.rhine.gallery.lightbox }} data-rl-gallery="{{ partial "rhine/external.html" "photoswipe" | jsonify }}"{{ end }} data-rl-path="{{ .Path }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
   <header class="rl-reader-head">
-    <div class="rl-reader-eyebrow">{{ if $isPost }}<span>FILE {{ $record.id }}</span><span>CLEARANCE // {{ .Params.clearance | default "LEVEL 1" }}</span>{{ else }}<span>{{ i18n "document" }}</span>{{ end }}</div>
+    <div class="rl-reader-eyebrow">
+      {{- if $dossier -}}
+        <b><i>ARCHIVE DOSSIER</i></b><span><i>FILE {{ $record.id }} &nbsp; / &nbsp; {{ .Params.clearance | default "LEVEL 1" }}</i></span>
+      {{- else if $isPost -}}
+        <span>FILE {{ $record.id }}</span><span>CLEARANCE // {{ .Params.clearance | default "LEVEL 1" }}</span>
+      {{- else -}}
+        <span>{{ i18n "document" }}</span>
+      {{- end -}}
+    </div>
     <h1>{{ .Title }}</h1>
     {{ with .Params.subtitle }}<p class="rl-reader-subtitle">{{ . }}</p>{{ end }}
     {{ if $isPost }}{{ partial "rhine/article-meta.html" . }}{{ end }}

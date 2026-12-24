@@ -1,3 +1,6 @@
+import { exit, sceneFade, swapMs } from "../shared/dossier-timing";
+import { prepareDossier, leaveDossier, liftDossierCard, dossierMotion, stickyDossier } from "./dossier";
+import type { SceneManager } from "./scene";
 import { prepareToc } from "./reader";
 import { HudMorph } from "./hud-morph";
 import { announce } from "./settings";
@@ -45,13 +48,14 @@ function followFragment(swap: HTMLElement, hash: string) {
 export class Router {
   private cache = new Map<string, Promise<string>>();
   private controller?: AbortController;
+  private fade?: Animation;
   private hud: HudMorph;
   private revision = 0;
   private entry: Entry;
   private currentURL = location.href;
   private scriptURL = document.querySelector<HTMLScriptElement>('script#rl-shell[src]')?.src;
   private requestedURL?: string;
-  constructor(private settings: Settings) {
+  constructor(private settings: Settings, private scene: SceneManager) {
     this.hud = new HudMorph(settings);
     const initial = document.querySelector<HTMLElement>("#rl-swap");
     if (initial && location.hash && !history.state?.rl) {
@@ -142,15 +146,20 @@ export class Router {
 
   async navigate(href: string, restore?: Entry) {
     href = new URL(href, location.href).href;
+    this.fade?.cancel();
+    this.fade = undefined;
     const revision = ++this.revision;
     if (this.controller && !this.controller.signal.aborted) {
       this.controller.abort();
       if (this.requestedURL) this.cache.delete(this.requestedURL);
     }
     const controller = this.controller = new AbortController();
-    const requestURL = new URL(href); requestURL.hash = "";
+    const requestURL = new URL(href);
+    const fragment = requestURL.hash;
+    requestURL.hash = "";
     this.requestedURL = requestURL.href;
     if (!restore) this.remember();
+    let releaseBridge: (() => void) | undefined;
     try {
       const source = await this.fetchPage(href, controller.signal);
       if (controller.signal.aborted || revision !== this.revision) return;
@@ -160,9 +169,43 @@ export class Router {
       const script = page.querySelector<HTMLScriptElement>('script#rl-shell[src]');
       if (page.documentElement.lang !== document.documentElement.lang) throw new Error("Language changed");
       if (!next || !current || !script || new URL(script.getAttribute("src")!, href).href !== this.scriptURL) throw new Error("Shell changed");
+      const dossier = page.documentElement.hasAttribute("data-rl-dossier");
+      const previous = document.documentElement.hasAttribute("data-rl-dossier");
+      const animate = (previous || dossier) && dossierMotion(this.settings);
+      const lift = animate && dossier && !previous && !restore && !fragment
+        ? liftDossierCard(current, requestURL, this.scene.controller, controller.signal) : undefined;
+      const cinematicSwitch = previous && dossier && animate && !restore && !fragment;
+      let exitTime = cinematicSwitch ? exit.switch : swapMs;
+      if (animate && previous && !dossier && !restore) {
+        exitTime = next.dataset.rlKind === "home" ? exit.home : exit.page;
+        if (!stickyDossier(current)) exitTime = exit.banner;
+      }
+      const departure = cinematicSwitch || (animate && previous && !dossier && !restore)
+        ? leaveDossier(current, cinematicSwitch, exitTime, controller.signal) : undefined;
+      const roll = departure?.roll;
+      const interrupt = () => {
+        roll?.cancel();
+        document.querySelector("#rl-swap")?.classList.remove("rl-dossier-switch");
+        document.documentElement.classList.remove("rl-swapping");
+      };
+      controller.signal.addEventListener("abort", interrupt, { once: true });
       document.documentElement.classList.add("rl-swapping");
-      if (!this.settings.reduced && document.documentElement.animate) await document.documentElement.animate([], { duration: 180 }).finished;
+      if (!this.settings.reduced && document.documentElement.animate) {
+        const wait = document.documentElement.animate([], { duration: exitTime });
+        const cancel = () => wait.cancel();
+        controller.signal.addEventListener("abort", cancel, { once: true });
+        const preference = new MutationObserver(() => {
+          if (!dossierMotion(this.settings)) cancel();
+        });
+        if (animate) preference.observe(document.documentElement, { attributes: true, attributeFilter: ["data-rl-motion", "class"] });
+        await wait.finished.catch(() => {});
+        preference.disconnect();
+        controller.signal.removeEventListener("abort", cancel);
+      }
       if (revision !== this.revision) return;
+      const sourceRect = lift?.() ?? null;
+      const switching = cinematicSwitch && dossierMotion(this.settings);
+      if (!switching) roll?.cancel();
       const morph = this.hud.capture(revision);
       document.dispatchEvent(new CustomEvent("rl:beforeswap", { detail: { url: href } }));
       if (!restore) {
@@ -182,9 +225,19 @@ export class Router {
         const state = states.get(link.getAttribute("data-rl-menu-id"));
         if (state) link.setAttribute("aria-current", state); else link.removeAttribute("aria-current");
       });
-      current.replaceWith(document.importNode(next, true));
-      const swapped = document.querySelector<HTMLElement>("#rl-swap")!;
+      const swapped = document.importNode(next, true);
+      if (switching) {
+        swapped.classList.add("rl-dossier-switch");
+        roll?.swap(swapped);
+      }
+      current.replaceWith(swapped);
+      releaseBridge = departure?.finishExit(switching ? swapped : undefined);
       document.documentElement.dataset.rlKind = swapped.dataset.rlKind;
+      if (dossier || previous) this.scene.setDossier(dossier);
+      if (animate && previous && !dossier && document.documentElement.classList.contains("rl-live")) {
+        this.fade = document.getElementById("rl-scene")?.animate({ opacity: [0, 1] },
+          { ...sceneFade, easing: "ease-out", fill: "backwards" });
+      }
       for (const old of swapped.querySelectorAll("script")) {
         const fresh = document.createElement("script");
         for (const attribute of old.attributes) fresh.setAttribute(attribute.name, attribute.value);
@@ -204,11 +257,18 @@ export class Router {
         currentScrollElement().scrollTo({ left: 0, top: 0, behavior: "instant" });
       }
       document.documentElement.classList.remove("rl-swapping");
+      if (animate && dossier && (!previous || switching) && dossierMotion(this.settings) && !restore && !scrollY && !location.hash) {
+        prepareDossier(swapped, { source: sourceRect, roll, locator: departure?.locator });
+      } else roll?.cancel();
       announce(document.title);
       document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: swapped.dataset.rlKind } }));
+      controller.signal.removeEventListener("abort", interrupt);
+      swapped.classList.remove("rl-dossier-switch");
     } catch (error) {
-      if (revision === this.revision && !controller.signal.aborted) location.assign(href);
+      controller.abort();
+      if (revision === this.revision) location.assign(href);
     } finally {
+      releaseBridge?.();
       if (revision === this.revision) document.documentElement.classList.remove("rl-swapping");
     }
   }

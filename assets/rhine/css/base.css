@@ -49,6 +49,8 @@ html[data-rl-motion="reduced"] .rl-poster { transition: none !important; }
     z-index: -1; pointer-events: none;
     background: linear-gradient(transparent, var(--rl-paper) 56px);
   }
+  html[data-rl-dossier] #rl-main::before { content: none; }
+  html[data-rl-dossier] :is(#rl-scene,.rl-poster,#rl-veil) { visibility: hidden; pointer-events: none; }
   /* Live posts carry their own sheet so the exposed stage stays clear. */
   html[data-rl-kind="post"]:is(.rl-live,.rl-scene-pending) #rl-main::before { content: none; }
 }

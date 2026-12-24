@@ -49,8 +49,8 @@ if (configNode?.textContent) {
     const config = JSON.parse(configNode.textContent) as Config;
     const settings = new Settings(config);
     const archive = new Archive(settings);
-    const router = new Router(settings);
     const scene = new SceneManager(settings, archive);
+    const router = new Router(settings, scene);
     const modals = new Modals(settings, archive, scene);
     window.Rhine = extensions(settings, router, archive, modals);
     const html = document.documentElement;

@@ -6,7 +6,7 @@ import { exposeScene } from "./film-harness.mjs";
 
 const skip = capabilitySkip("hardware");
 let fixture;
-before(async () => { if (!skip) fixture = await startFixture(); });
+before(async () => { if (!skip) fixture = await startFixture({ cassette: true }); });
 after(() => fixture?.close());
 
 async function open(t, quality, height = 1000) {

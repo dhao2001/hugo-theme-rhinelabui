@@ -144,6 +144,9 @@ async function tapAndCheckRelease(control) {
   });
   const resting = await colors();
   await control.tap();
+  // Chromium can retain the touch :active state for a few frames after tap().
+  // Check for a sticky hover accent only after the native press has ended.
+  await control.page().waitForFunction(node => !node.matches(":active"), await control.elementHandle(), { timeout: 500 });
   assert.deepEqual(await colors(), resting, "touch release clears the pressed accent");
 }
 

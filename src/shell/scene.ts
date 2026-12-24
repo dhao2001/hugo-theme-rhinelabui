@@ -38,7 +38,7 @@ export class SceneManager {
       if (this.controller && document.documentElement.classList.contains("rl-live")) this.controller.setLayout(measureLayout());
     });
     // Arm this on non-home routes too: PJAX can paint the home DOM before rl:navigate.
-    document.documentElement.classList.toggle("rl-scene-pending", !settings.lite && settings.config.liveBackground !== "off");
+    this.setDossier(document.documentElement.hasAttribute("data-rl-dossier"));
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         ++this.modeRevision;
@@ -46,6 +46,28 @@ export class SceneManager {
         this.controller?.pause();
       } else void this.navigate();
     });
+  }
+  // Dossier owns a DOM stage, including on first paint. Park a warm canvas
+  // for the return trip, without reserving a second reading showcase.
+  private parked = false;
+  private restoring = false;
+  private get usesScene() {
+    return kind() === "home" || kind() === "post" || this.settings.config.liveBackground === "all";
+  }
+  setDossier(dossier: boolean) {
+    const html = document.documentElement;
+    html.toggleAttribute("data-rl-dossier", dossier);
+    if (dossier) {
+      this.parked ||= html.classList.contains("rl-live");
+      html.classList.remove("rl-live", "rl-scene-pending");
+      this.controller?.pause();
+    } else {
+      this.restoring = this.parked && !!this.controller && this.usesScene;
+      this.parked = false;
+      if (this.restoring) html.classList.add("rl-live");
+      html.classList.toggle("rl-scene-pending", !this.failed && !html.classList.contains("rl-live") &&
+        !this.settings.lite && this.settings.config.liveBackground !== "off");
+    }
   }
   async mount(awaitIntro = false, modelData?: ArrayBuffer, current?: () => boolean, preparation?: SceneOptions["preparation"]): Promise<SceneController | undefined> {
     if (this.controller) return this.controller;
@@ -119,9 +141,9 @@ export class SceneManager {
     if (document.documentElement.classList.contains("rl-booting")) return;
     const revision = ++this.modeRevision;
     this.archive.syncArticle();
-    if (document.hidden) return;
+    if (document.hidden || document.documentElement.hasAttribute("data-rl-dossier")) return;
     if (!this.controller) {
-      if (kind() === "home" || kind() === "post" || this.settings.config.liveBackground === "all") await this.mount();
+      if (this.usesScene) await this.mount();
       else await this.loading;
     }
     const controller = this.controller;
@@ -130,7 +152,8 @@ export class SceneManager {
     if (!cold) controller.resume();
     // Publish the latest route before preparation submits the first visible frame.
     controller.setLayout(measureLayout());
-    const transition = controller.setMode(this.mode, cold, this.archive.selection);
+    const transition = controller.setMode(this.mode, cold || this.restoring, this.archive.selection);
+    this.restoring = false;
     if (cold && !await this.waitUntilReady(controller)) return;
     if (!await transition || revision !== this.modeRevision) return;
     if (cold) {
@@ -171,7 +194,7 @@ export class SceneManager {
   }
   updateTheme(immediate: boolean) {
     this.updateMotion();
-    this.controller?.setTheme(this.settings.dark, immediate || !!this.boot);
+    this.controller?.setTheme(this.settings.dark, immediate || !!this.boot || this.parked);
   }
   cancelSeek() {
     this.hudFade?.abort();

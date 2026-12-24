@@ -1,3 +1,4 @@
+import { pendingMs } from "../shared/dossier-timing";
 import { reducedMotion, shouldPlayBoot } from "../shared/boot-policy";
 import { compactScreen, liteEffects } from "./device";
 import type { Config, Preferences } from "./settings";
@@ -9,7 +10,17 @@ try {
   let values: Preferences = {};
   try { values = JSON.parse(localStorage.getItem("rl-settings") || "{}") ?? {}; } catch { /* Optional storage. */ }
   const home = html.dataset.rlKind === "home";
-  if (home || html.dataset.rlKind === "post") {
+  if (html.hasAttribute("data-rl-dossier")) {
+    // Reserve only the decorative layer. Even a stalled module must leave the article readable.
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (!location.hash && navigation?.type !== "back_forward" && !liteEffects(values.fullEffects ?? config.fullEffects, compactScreen()) &&
+        !reducedMotion(values.motion, matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+      html.classList.add("rl-dossier-pending");
+      const reveal = () => html.classList.remove("rl-dossier-pending");
+      document.addEventListener("DOMContentLoaded", reveal, { once: true });
+      setTimeout(reveal, pendingMs);
+    }
+  } else if (home || html.dataset.rlKind === "post") {
     const compact = compactScreen();
     const lite = liteEffects(values.fullEffects ?? config.fullEffects ?? "auto", compact);
     if (home && shouldPlayBoot(true, config.boot, reducedMotion(values.motion, matchMedia("(prefers-reduced-motion: reduce)").matches))) {

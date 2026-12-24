@@ -6,6 +6,9 @@ import { mountedPath, projectPath, projectRoot, themeName, themesDir } from "./p
 import { childEnv } from "./config.mjs";
 import { temporaryDirectory } from "./artifacts.mjs";
 
+// Capture and exercise the 3D post stage independently of the example site's chosen layout.
+export const cassetteConfig = "hugo.toml," + projectPath("scripts/runtime/cassette.toml");
+
 export function hugoArgs(source = projectPath("exampleSite")) {
   return ["--source", source, "--themesDir", themesDir, "--theme", themeName];
 }
@@ -54,10 +57,10 @@ export async function serve(dir, mount = "/") {
   };
 }
 
-export async function createSite(mount = "/") {
+export async function createSite(mount = "/", options) {
   const work = await temporaryDirectory();
   try {
-    buildSite(mount, work.directory);
+    buildSite(mount, work.directory, options);
     const http = await serve(work.directory, mount);
     return {
       directory: work.directory, origin: http.origin,

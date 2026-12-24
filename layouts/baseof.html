@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ site.Language.Locale | default site.Language.Lang }}"{{ with site.Language.Direction }} dir="{{ . }}"{{ end }} data-rl-theme="{{ if eq site.Params.rhine.theme "light" }}light{{ else }}dark{{ end }}" data-rl-kind="{{ partial "rhine/kind.html" . }}" class="no-js">
+<html lang="{{ site.Language.Locale | default site.Language.Lang }}"{{ with site.Language.Direction }} dir="{{ . }}"{{ end }} data-rl-theme="{{ if eq site.Params.rhine.theme "light" }}light{{ else }}dark{{ end }}" data-rl-kind="{{ partial "rhine/kind.html" . }}"{{ if eq (partial "rhine/article-layout.html" .) "dossier" }} data-rl-dossier{{ end }} class="no-js">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

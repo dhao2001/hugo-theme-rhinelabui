@@ -8,7 +8,7 @@ import { startFixture, openPage, sceneViewport, waitLive } from "./harness.mjs";
 let fixture, browser, rootSrv, subSrv, rootSite, subSite;
 
 before(async () => {
-  fixture = await startFixture({ subpath: true });
+  fixture = await startFixture({ subpath: true, cassette: true });
   ({ browser, server: rootSrv, sub: subSrv } = fixture);
   rootSite = rootSrv.directory;
   subSite = subSrv.directory;
@@ -258,6 +258,8 @@ describe("reader", () => {
   test("direct landing on a post renders article, TOC and copy buttons before WebGL is ready", async () => {
     const post = (await archive(rootSite)).records.find(r => r.url.startsWith("/posts/"));
     const { context, page, errors } = await openPage(browser);
+    // Keep the embedded third-party player out of the reader readiness check.
+    await page.route("https://player.bilibili.com/**", route => route.fulfill({ contentType: "text/html", body: "" }));
     let release;
     const pending = new Promise(resolve => { release = resolve; });
     await page.route(/\/scene\.[^/?]+\.js$/, async route => { await pending; await route.continue(); });

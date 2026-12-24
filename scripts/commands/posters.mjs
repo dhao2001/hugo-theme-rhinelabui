@@ -66,7 +66,7 @@ async function capture(page, origin, prefix, theme, work, output) {
     const scale = Math.min(size.width / reference.width, size.height / reference.height);
     const x = stacked ? .5 : .22;
     const y = stacked ? .296 : .45;
-    layout = { kind: "post", readingLayout: "reading", showcase: {
+    layout = { kind: "post", articleLayout: "cassette", showcase: {
       left: slot.left * scale + (size.width - reference.width * scale) * x,
       top: slot.top * scale + (size.height - reference.height * scale) * y,
       width: slot.width * scale, height: slot.height * scale,

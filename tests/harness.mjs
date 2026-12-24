@@ -1,19 +1,20 @@
-import { createSite } from "../scripts/runtime/site.mjs";
+import { createSite, cassetteConfig } from "../scripts/runtime/site.mjs";
 import { launch } from "../scripts/runtime/browser.mjs";
 
 export { launch };
 export { buildSite, serve } from "../scripts/runtime/site.mjs";
 export { openPage } from "../scripts/runtime/page.mjs";
 
-export async function startFixture({ subpath = false } = {}) {
-  const server = await createSite();
+export async function startFixture({ subpath = false, cassette = false } = {}) {
+  const options = cassette ? { config: cassetteConfig } : undefined;
+  const server = await createSite("/", options);
   let browser, sub;
   async function close() {
     try { await browser?.close(); }
     finally { await Promise.all([server.close(), sub?.close()]); }
   }
   try {
-    if (subpath) sub = await createSite("/blog/");
+    if (subpath) sub = await createSite("/blog/", options);
     browser = await launch();
     return { browser, server, sub, close };
   } catch (error) {

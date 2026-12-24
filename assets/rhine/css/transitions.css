@@ -35,3 +35,38 @@ html[data-rl-motion=reduced] #rl-swap,html[data-rl-motion=reduced] #rl-veil,html
 @media(prefers-reduced-motion:reduce){.rl-home{transition:none!important}.rl-home::after{display:none!important}}
 html[data-rl-motion=reduced] .rl-home{transition:none!important}
 html[data-rl-motion=reduced] .rl-home::after{display:none!important}
+
+/* The register stands still as files change. Only its contents travel. */
+html[data-rl-dossier] #rl-swap { transform: none; transition: none; }
+html[data-rl-dossier].rl-swapping #rl-swap:is(.rl-dossier-leaving,.rl-dossier-switch) { opacity: 1; }
+html.rl-swapping .rl-dossier-switch :is(.rl-flow,.rl-dossier-badge,.rl-dossier-label span) { opacity: 0; }
+html[data-rl-dossier] .rl-dossier-stage.rl-dossier-arriving { overflow: visible; z-index: 1; }
+html[data-rl-dossier] .rl-dossier-arriving .rl-dossier-rack { overflow: clip; }
+.rl-dossier-building .rl-dossier-label::before {
+  animation: rl-dossier-draw-x var(--rl-cue) steps(1,end) backwards;
+}
+/* Direct visits only reserve the decoration until the reader mounts. */
+.rl-dossier-pending :is(.rl-dossier-stage,.rl-dossier-plate,.rl-reader-eyebrow) { visibility: hidden; }
+.rl-dossier-rail { transform-origin: top; }
+.rl-dossier-scan {
+  position: absolute; top: 16%; left: 3%; height: 60%; width: 1px; opacity: 0;
+  background: white; box-shadow: 0 0 5px #fff9;
+}
+.rl-dossier-building::before {
+  transform-origin: top;
+  animation: rl-dossier-draw-y var(--rl-spine) var(--rl-ease) backwards;
+}
+.rl-dossier-building .rl-dossier-terminal::before {
+  transform-origin: left;
+  animation: rl-dossier-draw-x var(--rl-rule) var(--rl-ease) backwards;
+}
+.rl-dossier-building .rl-dossier-terminal + .rl-dossier-terminal::before {
+  animation: rl-dossier-ticks var(--rl-ticks) steps(5,end) backwards;
+}
+.rl-dossier-building .rl-dossier-terminal + .rl-dossier-terminal::after {
+  transform-origin: left;
+  animation: rl-dossier-draw-x var(--rl-underline) var(--rl-ease) backwards;
+}
+@keyframes rl-dossier-draw-y { from { transform: scaleY(0); } }
+@keyframes rl-dossier-draw-x { from { transform: scaleX(0); } }
+@keyframes rl-dossier-ticks { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }

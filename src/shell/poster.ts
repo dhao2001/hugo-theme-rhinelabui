@@ -15,7 +15,7 @@ export class Poster {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const urls = config.posterURL;
     const sources = (key: Framing) => key === "home" ? urls.home : urls.post[key];
-    this.baseDark = base.getAttribute("src") === sources(base.dataset.framing as Framing).dark.src;
+    this.baseDark = !!base.dataset.framing && base.getAttribute("src") === sources(base.dataset.framing as Framing).dark.src;
 
     const load = async (key: Framing, dark: boolean) => {
       const source = sources(key)[dark ? "dark" : "light"];
@@ -43,10 +43,10 @@ export class Poster {
         ? (portrait.matches ? "portrait" : "landscape") : "home";
       const pending = scenePending &&
         (config.liveBackground !== "home" || ["home", "post"].includes(html.dataset.rlKind!));
-      const target = live ? "hidden" : key + (pending ? "-pending" : "");
+      const target = live || html.hasAttribute("data-rl-dossier") ? "hidden" : key + (pending ? "-pending" : "");
       if (requested === target) return;
       requested = target;
-      if (live) return;
+      if (target === "hidden") return;
 
       if (base.dataset.framing !== key) {
         // After scene failure the paper hides the stage. Retire the disk
@@ -67,7 +67,7 @@ export class Poster {
         (alternate ?? old).after(next);
         base = next;
         this.baseDark = dark;
-        if (!instant && !fallback) {
+        if (!instant && !fallback && old.dataset.framing) {
           fade = next.animate({ opacity: [0, 1] }, { duration: 420, easing: "ease-in-out" });
           await fade.finished;
         }
@@ -85,7 +85,7 @@ export class Poster {
       base.after(image);
     };
     const observer = new MutationObserver(refresh);
-    observer.observe(html, { attributes: true, attributeFilter: ["class", "data-rl-kind", "data-rl-motion"] });
+    observer.observe(html, { attributes: true, attributeFilter: ["class", "data-rl-kind", "data-rl-dossier", "data-rl-motion"] });
     portrait.addEventListener("change", refresh);
     reduced.addEventListener("change", refresh);
     requestAnimationFrame(() => requestAnimationFrame(refresh));
