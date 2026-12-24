@@ -154,6 +154,7 @@ for (const { name, device, config, preferences, lite } of [
 test("compact classification is fixed at startup, and lite guards direct article/all-background navigation", async () => {
   const { context, page, requests, errors } = await open({ config: { liveBackground: "all" } });
   try {
+    await page.route("https://player.bilibili.com/**", route => route.fulfill({ contentType: "text/html", body: "" }));
     const index = await (await context.request.get(server.origin + "/archive.json")).json();
     await page.goto(server.origin + index.records[0].url);
     await page.locator("article.rl-reader").waitFor();
