@@ -230,7 +230,7 @@ export class Router {
         roll?.swap(swapped);
       }
       current.replaceWith(swapped);
-      departure?.finishExit();
+      const bridge = departure?.finishExit(switching ? swapped : undefined);
       document.documentElement.dataset.rlKind = swapped.dataset.rlKind;
       if (profile || previous) this.scene.setProfile(profile);
       if (animate && previous && !profile && document.documentElement.classList.contains("rl-live")) {
@@ -248,6 +248,7 @@ export class Router {
       morph?.();
       // Keep focus and scroll restoration independent of HUD animation timing.
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      bridge?.cancel();
       if (revision !== this.revision) return;
       document.querySelector<HTMLElement>("#rl-main")?.focus({ preventScroll: true });
       // Page changes jump; html's `scroll-behavior: smooth` is meant for in-page anchors only.
@@ -257,7 +258,7 @@ export class Router {
       }
       document.documentElement.classList.remove("rl-swapping");
       if (animate && profile && (!previous || switching) && profileMotion(this.settings) && !restore && !scrollY && !location.hash) {
-        prepareProfile(swapped, { source: sourceRect, roll, locatorOffset: departure?.locatorOffset });
+        prepareProfile(swapped, { source: sourceRect, roll, locator: departure?.locator });
       } else roll?.cancel();
       announce(document.title);
       document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: swapped.dataset.rlKind } }));

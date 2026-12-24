@@ -30,9 +30,23 @@ export function liftProfileCard(root: HTMLElement, url: URL, scene: SceneControl
   };
 }
 
+const cycle = 14900;
+type Locator = { phase: number; at: number };
+
+function patrol(cursor: Element, locator?: Locator) {
+  const easing = "cubic-bezier(.37,0,.63,1)";
+  const animation = cursor.animate([
+    { transform: "translateY(0)", easing },
+    { transform: "translateY(calc(var(--rl-end) - var(--rl-start)))", offset: .5, easing },
+    { transform: "translateY(0)" },
+  ], { duration: cycle, iterations: Infinity });
+  if (locator) animation.currentTime = (locator.phase + performance.now() - locator.at) % cycle;
+  return animation;
+}
+
 // Pass the selected card's projection to the reader, which owns the whole
 // sequence and cancels it with the page or the reader's motion preference.
-type Arrival = { source: DOMRect | null; roll?: RackRoll; locatorOffset?: number };
+type Arrival = { source: DOMRect | null; roll?: RackRoll; locator?: Locator };
 const arrivals = new WeakMap<HTMLElement, Arrival>();
 export function prepareProfile(root: HTMLElement, entry: Arrival) {
   arrivals.set(root, entry);
@@ -57,14 +71,16 @@ export function leaveProfile(root: HTMLElement, switching: boolean, duration: nu
     }
   };
   const rack = root.querySelector<HTMLElement>(".rl-profile-rack")!;
-  let roll: RackRoll | undefined, locatorOffset: number | undefined;
+  let roll: RackRoll | undefined, locator: Locator | undefined, continuation: Animation | undefined;
   if (switching) {
     const wide = stickyProfile(root);
     const rect = rack.getBoundingClientRect();
     const gesture = wide || (rect.bottom > 0 && rect.top < innerHeight) ? captureGesture(rack) : undefined;
-    const rail = root.querySelector(".rl-profile-rail")!;
-    locatorOffset = rail.querySelector("i")!.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    const cursor = root.querySelector(".rl-profile-rail i")!;
+    const active = cursor.getAnimations().find(a => a.effect?.getTiming().iterations === Infinity);
+    if (wide) locator = { phase: Number(active?.currentTime ?? 0) % cycle, at: performance.now() };
     root.dispatchEvent(new Event("profile-exit"));
+    if (locator) continuation = patrol(cursor, locator);
     if (gesture) roll = rollRack(rack, wide, gesture);
     slide(".rl-profile-badge", "translateX(-35%)", [0, exit.home]);
     for (const el of root.querySelectorAll(".rl-profile-label span,.rl-profile-log")) {
@@ -85,16 +101,25 @@ export function leaveProfile(root: HTMLElement, switching: boolean, duration: nu
   }
   slide(".rl-flow", "translateX(16px)", switching ? [0, exit.home] : exit.flow);
   const cancel = () => {
+    continuation?.cancel();
     controller.abort();
     root.classList.remove("rl-profile-leaving");
     slides.forEach(a => a.cancel());
-    if (root.isConnected) root.dispatchEvent(new Event("profile-resume"));
+    if (root.isConnected) root.dispatchEvent(new CustomEvent("profile-resume", { detail: locator }));
   };
   signal.addEventListener("abort", cancel, { once: true });
-  return { roll, locatorOffset, finishExit() { signal.removeEventListener("abort", cancel); cancel(); } };
+  return {
+    roll, locator,
+    finishExit(next?: HTMLElement) {
+      signal.removeEventListener("abort", cancel);
+      cancel();
+      // Cover the router's two layout frames before the new reader mounts.
+      if (locator && next && stickyProfile(next)) return patrol(next.querySelector(".rl-profile-rail i")!, locator);
+    },
+  };
 }
 
-function enterProfile(post: HTMLElement, entry: Arrival | undefined, switching: boolean, signal: AbortSignal) {
+function enterProfile(post: HTMLElement, entry: Arrival | undefined, switching: boolean, signal: AbortSignal, ready: () => void) {
   const stage = post.querySelector<HTMLElement>(".rl-profile-stage")!;
   const rack = post.querySelector<HTMLElement>(".rl-profile-rack")!;
   const wide = stickyProfile(post);
@@ -154,22 +179,21 @@ function enterProfile(post: HTMLElement, entry: Arrival | undefined, switching: 
     if ("bars" in cue) play(selector + "b", cue.bars[i], [{ transform: "scaleX(0)" }, { transform: "none" }]);
     else effects.push(blink(bar, .25, undefined, stop + log[0]));
     play(selector + ".rl-profile-log", afterStop(log), wipe);
-    play(selector + ".rl-profile-log span", afterStop(log), printFrames, "steps(8,end)");
+    play(selector + ".rl-profile-log span", afterStop(log), printFrames(2), "steps(8,end)");
   });
 
   let settled = false;
   const label = stage.querySelector<HTMLElement>(".rl-profile-label span")!;
   const original = label.textContent;
   const restore = () => { label.textContent = original; };
-  const rail = stage.querySelector<HTMLElement>(".rl-profile-rail")!;
-  const locator = rail.querySelector<HTMLElement>("i")!;
   if ("feed" in cue) {
+    const locator = stage.querySelector(".rl-profile-rail i")!;
     const offset = getComputedStyle(locator).top;
     play(".rl-profile-rail", cue.rail, [{ transform: "scaleY(0)" }, { transform: "none" }]);
     const seek = play(".rl-profile-rail i", cue.cursor, [
       { transform: "translateY(-" + offset + ")" }, { transform: "none" },
     ], "cubic-bezier(.12,.84,.25,1)");
-    window.addEventListener("scroll", () => seek?.cancel(), { once: true, signal });
+    seek?.finished.then(() => { if (!signal.aborted) ready(); }, () => {});
     rack.classList.add("rl-profile-reading");
     effects.push(transportRack(rack, -21, 0, cue.feed, signal));
     if (wide) {
@@ -185,19 +209,6 @@ function enterProfile(post: HTMLElement, entry: Arrival | undefined, switching: 
     roll.finished.then(() => {
       if (!signal.aborted && !settled) rack.classList.add("rl-profile-reading");
     });
-    if (entry?.locatorOffset != null) {
-      const delta = entry.locatorOffset - (locator.getBoundingClientRect().top - rail.getBoundingClientRect().top);
-      const seek = Math.abs(delta) >= 1 ? play(".rl-profile-rail i", [0, cue.locator], [
-        { transform: `translateY(${delta}px)` }, { transform: "none" },
-      ]) : undefined;
-      // The router's instant jump to the top can still have a queued scroll event.
-      if (seek) {
-        const cancelSeek = () => { if (scrollY) seek.cancel(); };
-        const release = () => window.removeEventListener("scroll", cancelSeek);
-        window.addEventListener("scroll", cancelSeek, { signal });
-        seek.finished.then(release, release);
-      }
-    }
   }
   effects.push(...readRack(rack, afterStop(cue.read)));
   play(".rl-profile-plate", afterStop(cue.plate), [
@@ -239,7 +250,7 @@ function enterProfile(post: HTMLElement, entry: Arrival | undefined, switching: 
 export function profileReadout(post: HTMLElement, settings: Settings, signal: AbortSignal) {
   const rack = post.querySelector<HTMLElement>(".rl-profile-rack")!;
   const stage = post.querySelector<HTMLElement>(".rl-profile-stage")!;
-  const rail = post.querySelector<HTMLElement>(".rl-profile-rail")!;
+  const cursor = post.querySelector(".rl-profile-rail i")!;
   const progress = post.querySelector<HTMLElement>("[data-profile-progress]")!;
   const section = post.querySelector<HTMLElement>("[data-profile-section]")!;
   const swap = post.closest<HTMLElement>("#rl-swap")!;
@@ -249,7 +260,24 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
   document.documentElement.classList.remove("rl-profile-pending");
   let motion: AbortController | undefined;
   let wave: (() => void) | undefined;
-  let register: (() => void) | undefined;
+  let register: ((section: string) => void) | undefined;
+  let locator = entry?.locator;
+  let animation: Animation | undefined;
+  let seeking = false;
+  let paused = 0;
+  const syncPatrol = () => {
+    if (motion && !seeking && stickyProfile(post)) {
+      if (!animation) {
+        animation = patrol(cursor, locator);
+        if (!locator) animation.currentTime = paused;
+        locator = undefined;
+      }
+    } else if (animation) {
+      paused = Number(animation.currentTime) % cycle;
+      animation.cancel();
+      animation = undefined;
+    }
+  };
   let visible = true, leaving = false;
   const sync = (enter = false) => {
     const enabled = !leaving && visible && !document.hidden && profileMotion(settings);
@@ -257,6 +285,7 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
     if (!enabled) {
       motion?.abort();
       motion = wave = register = undefined;
+      syncPatrol();
       return;
     }
     motion = new AbortController();
@@ -267,7 +296,9 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
       wave = mountRack(rack, life);
       register = liveConsole(post, life);
     };
-    if (enter) enterProfile(post, entry, switching, life).then(idle);
+    seeking = enter && !switching;
+    syncPatrol();
+    if (enter) enterProfile(post, entry, switching, life, () => { seeking = false; syncPatrol(); }).then(idle);
     else idle();
   };
   const enter = (direct || !!entry) && !location.hash && !scrollY;
@@ -278,12 +309,18 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
   const viewport = new IntersectionObserver(([item]) => { visible = item.isIntersecting; sync(); });
   viewport.observe(stage);
   swap.addEventListener("profile-exit", () => { leaving = true; sync(); }, { signal });
-  swap.addEventListener("profile-resume", () => { leaving = false; sync(); }, { signal });
+  swap.addEventListener("profile-resume", event => {
+    locator = (event as CustomEvent<Locator>).detail;
+    leaving = false;
+    sync();
+  }, { signal });
+  window.addEventListener("resize", syncPatrol, { signal });
   document.addEventListener("visibilitychange", () => sync(), { signal });
   settings.motionQuery.addEventListener("change", () => sync(), { signal });
   signal.addEventListener("abort", () => {
     observer.disconnect();
     viewport.disconnect();
+    animation?.cancel();
     motion?.abort();
   }, { once: true });
   post.querySelector(".rl-toc")?.addEventListener("click", event => {
@@ -295,12 +332,12 @@ export function profileReadout(post: HTMLElement, settings: Settings, signal: Ab
   return (index: number, count: number) => {
     const ratio = Math.min(1, Math.max(0, scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight)));
     const percent = Math.round(ratio * 100);
-    rail.style.setProperty("--rl-progress", ratio.toFixed(4));
     if (percent !== last) progress.textContent = "READING PROGRESS " + String(percent).padStart(3, "0") + "%";
     last = percent;
     if (chapter !== index) {
-      section.textContent = "SECTION " + pad(index + 1) + " / " + pad(count || 1);
-      if (chapter !== -1 && settled) register?.();
+      const label = "SECTION " + pad(index + 1) + " / " + pad(count || 1);
+      section.textContent = label;
+      if (chapter !== -1 && settled) register?.(label);
       chapter = index;
     }
   };

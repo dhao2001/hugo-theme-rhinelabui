@@ -1,7 +1,7 @@
 import { consoleTiming as timing } from "../shared/profile-timing";
 import { randomRange } from "./profile-rack";
 
-export const printFrames = [{ transform: "translateY(0)" }, { transform: "translateY(-50%)" }];
+export const printFrames = (rows: number) => [{ transform: `translateY(${rows}lh)` }, { transform: "none" }];
 export function blink(target: Element, dim = 0, pseudoElement?: string, delay = 0) {
   return target.animate([dim, 1, dim, 1].map(opacity => ({ opacity, easing: "steps(1,end)" })),
     { duration: timing.blink, delay, pseudoElement });
@@ -13,26 +13,37 @@ export function liveConsole(post: HTMLElement, signal: AbortSignal) {
   const bars = [...post.querySelectorAll(".rl-profile-terminal b")];
   const marks = [post.querySelector(".rl-profile-terminal")!, post.querySelector(".rl-profile-label")!];
   const id = post.querySelector<HTMLElement>("[data-rl-id]")?.dataset.rlId;
-  const lines = [...post.querySelectorAll(".rl-profile-log i")];
+  const blocks = [
+    ["", "COLUMBIA DIGITAL ARCHIVE // RECORD INDEX ONLINE", `FILE CONTROL / ${id} // CLEARANCE CONFIRMED`],
+    ["", "CROSS-REFERENCING ARCHIVE DIRECTORY NODES", "SYNTHESIZING STRUCTURAL & CITATION REGISTRY"],
+    ["", "VERIFYING CLEARANCE SIGNATURE & BLOCK CHECKSUM", "LOCAL RECORD MAP // CITATION INDEX COMPLETE"],
+    ["", "ESTABLISHING LOCAL STREAM & CHECKSUM CHANNEL", "VISUALIZING RECORD DATA. PLEASE WAIT..."],
+  ];
+  const commands = [
+    ["READ REQUEST ACCEPTED // SEGMENT CACHE READY", "ALLOCATING DOCUMENT SEGMENT & RENDER BUFFER"],
+    ["", "LOADING [SCIENTIFIC RESEARCH SECTION STREAM]"],
+    [`FILE CONTROL / ${id} // DOCUMENT OPENED`, "VALIDATING PAGE OFFSET & STREAM BOUNDARIES"],
+    ["", "RENDER BUFFER READY // AWAITING NEXT COMMAND"],
+  ];
   const counters = [0, 0];
   const effects = new Set<Animation>();
   const own = (a: Animation) => {
     effects.add(a);
     a.onfinish = a.oncancel = () => effects.delete(a);
   };
-  function print(i: number, priority = false) {
+  function print(i: number, section?: string) {
     const track = tracks[i];
     if (!track.getClientRects().length) return;
-    const [before, after] = track.children;
-    before.textContent = after.textContent;
-    const alternate = counters[i]++ % 2;
-    const title = i ? ["READ BUFFER", "PAGE OFFSET"] : ["FILE INDEX", "ARCHIVE MAP"];
-    const value = lines[i].textContent!.split(" ").at(-1);
-    const detail = i ? "CURSOR / " + value : "SECTIONS / " + value;
-    after.textContent = priority ? "CHAPTER REGISTER\n" + lines[0].textContent
-      : title[alternate] + " / " + id + "\n" + detail;
+    const pool = i ? commands : blocks;
+    const next = section ? ["", "CHAPTER REGISTER UPDATED", `ACTIVE ${section} // OFFSET SYNCHRONIZED`]
+      : pool[counters[i]++ % pool.length];
+    const rows = i ? 4 : 7;
+    const buffer = track.textContent!.split("\n").slice(-rows).concat(next);
     track.getAnimations().forEach(a => a.cancel());
-    own(track.animate(printFrames, { duration: timing.burst, easing: "steps(8,end)" }));
+    track.textContent = buffer.join("\n");
+    const burst = track.animate(printFrames(next.length), { duration: timing.burst, easing: "steps(8,end)" });
+    own(burst);
+    burst.finished.then(() => { track.textContent = buffer.slice(-rows).join("\n"); }, () => {});
   }
 
   let mark = 0, quietUntil = 0, scrollUntil = 0;
@@ -69,11 +80,11 @@ export function liveConsole(post: HTMLElement, signal: AbortSignal) {
     clearTimeout(chapter);
     effects.forEach(a => a.cancel());
   }, { once: true });
-  return () => {
+  return (section: string) => {
     if (!tracks[0].getClientRects().length) return;
     clearTimeout(chapter);
     chapter = window.setTimeout(() => {
-      print(0, true);
+      print(0, section);
       quietUntil = performance.now() + timing.separation;
     }, timing.chapter);
   };

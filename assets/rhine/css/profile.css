@@ -32,15 +32,15 @@
   }
   .rl-profile-rail {
     position: absolute; top: 0; bottom: 0; left: calc(var(--rl-badge-center) - .25 * var(--rl-badge-width)); width: 1px;
-    background: currentColor;
+    background: currentColor; container-type: size; z-index: 0;
   }
   .rl-profile-rail i {
-    position: absolute; top: calc(8% + var(--rl-progress,0) * 84%); z-index: 1; left: 50%;
+    position: absolute; top: 9%; left: 50%;
     translate: -50% -50%; background: var(--rl-locator);
     width: clamp(14px,1.9vw,38px); aspect-ratio: 1.6;
   }
   .rl-profile-terminal {
-    position: absolute; left: calc(var(--rl-stage-start) + .9em); top: 10%;
+    position: absolute; z-index: 0; left: calc(var(--rl-stage-start) + .9em); top: 10%;
     max-width: min(42%,calc(100% - var(--rl-stage-start) - var(--rl-stage-end) - var(--rl-badge-width) - 16px));
     font-size: clamp(6px,.9vw,8px); line-height: 1.28; text-transform: uppercase;
   }
@@ -57,16 +57,17 @@
     display: block; margin: 1.6em 0 0 .8em;
     font-size: .85em; opacity: .62; line-height: 1.38; overflow: hidden; white-space: nowrap;
   }
-  .rl-profile-log > div { height: 2lh; overflow: hidden; }
-  .rl-profile-log span { display: block; transform: translateY(-50%); }
-  .rl-profile-log em { display: block; height: 2lh; white-space: pre; font-style: normal; }
+  .rl-profile-log > div { display: flex; flex-direction: column; justify-content: end; height: 2lh; overflow: hidden; }
+  .rl-profile-log span { flex: none; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .rl-profile-status { display: block; margin-top: .4lh; overflow: hidden; text-overflow: ellipsis; font: inherit; }
+  .rl-profile-status em { display: none; font-style: normal; }
   .rl-profile-terminal b { transform-origin: left; }
   .rl-post--profile .rl-reader-eyebrow i { display: block; font-style: normal; }
   .rl-profile-cover { position: absolute; inset: 0; background: var(--rl-paper); opacity: 0; }
   .rl-profile-terminal i { font-style: normal; font-variant-numeric: tabular-nums; }
   .rl-profile-terminal + .rl-profile-terminal,.rl-profile-label { display: none; }
   .rl-profile-rack {
-    position: absolute; left: max(0px,calc(50% - 390px)); bottom: -14%;
+    position: absolute; z-index: 1; left: max(0px,calc(50% - 390px)); bottom: -14%;
     width: min(68%,calc(2.12 * var(--rl-banner))); height: 92%;
   }
 
@@ -157,32 +158,44 @@
   }
   .rl-profile-rail { left: 54%; width: clamp(1px,.12vw,2px); }
   .rl-profile-rail i {
-    /* Use the exposed part of the rail so the badge never masks progress. */
-    --rl-start: max(18%,var(--rl-top) + 30px);
-    --rl-end: calc(48% - var(--rl-badge-width) / 2.8 - 12px);
-    top: calc(var(--rl-start) + var(--rl-progress,0) * (var(--rl-end) - var(--rl-start)));
+    --rl-start: max(19cqh,var(--rl-top) + 30px);
+    --rl-end: 66cqh;
+    top: var(--rl-start);
   }
   .rl-profile-badge { top: 48%; left: 66%; width: var(--rl-badge-width); }
   .rl-profile-rack { left: 0; width: min(99%,77svh); height: 54%; bottom: 0; }
   .rl-profile-stage::before {
     content: ""; position: absolute; left: 0; top: 36%; width: .62vw; height: 27%; background: currentColor;
   }
-  .rl-profile-terminal { left: 7%; top: 36%; max-width: 31%; font-size: clamp(5px,.47vw,8px); }
+  .rl-profile-terminal {
+    left: 7%; top: 36%; width: 30cqw; max-width: 30cqw;
+    font-size: clamp(5.5px,min(1.12cqw,.88svh),9.5px);
+  }
+  .rl-profile-log {
+    font-size: clamp(4.5px,min(.94cqw,.72svh),7.5px);
+    letter-spacing: .015em; line-height: clamp(1.48em,1.52svh,2.35em);
+  }
+  .rl-profile-log > div { height: 7lh; }
+  .rl-profile-status em { display: inline; }
+  @container (width < 380px) {
+    .rl-profile-status em:last-child { display: none; }
+  }
   .rl-profile-terminal::before {
     content: ""; position: absolute; top: -3.5em; left: -.9em; width: 2.3em; height: 2px;
     background: currentColor;
   }
-  .rl-profile-terminal + .rl-profile-terminal { display: block; top: 70%; z-index: 1; }
+  .rl-profile-terminal + .rl-profile-terminal { display: block; top: 70%; width: 39cqw; max-width: 39cqw; }
+  .rl-profile-terminal + .rl-profile-terminal .rl-profile-log > div { height: 4lh; }
   .rl-profile-terminal + .rl-profile-terminal::before {
-    top: 3em; bottom: 0; width: 2px; height: auto;
-    background: repeating-linear-gradient(currentColor 0 1px,transparent 1px 1.45em);
+    top: 2.7em; bottom: .9em; width: 2px; height: auto;
+    background: repeating-linear-gradient(currentColor 0 1px,transparent 1px 1.05em);
   }
   .rl-profile-terminal + .rl-profile-terminal::after {
     content: ""; display: block; height: 1px; margin: 1.4em 0 0 -.9em;
     background: linear-gradient(to right,currentColor 12%,transparent 12% 18%,currentColor 18%);
   }
   .rl-profile-label {
-    display: flex; align-items: center; gap: 1.25em; position: absolute; bottom: 12%; left: 0;
+    display: flex; align-items: center; gap: 1.25em; position: absolute; z-index: 2; bottom: 12%; left: 0;
     max-width: 46%; font-size: clamp(10px,.86vw,16px); font-weight: 700;
   }
   .rl-profile-label span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -200,14 +213,18 @@
     mask-image: linear-gradient(to right,transparent 24%,black 33%);
   }
 }
+@media screen and (min-width: 920px) and (600px <= height < 720px) and (min-aspect-ratio: 21/20) {
+  .rl-profile-log > div { height: 5lh; }
+  .rl-profile-terminal + .rl-profile-terminal .rl-profile-log > div { height: 3lh; }
+}
 @media screen and (min-width: 740px) and (height < 600px) and (min-aspect-ratio: 21/20) {
   .rl-post--profile { --rl-gutter: 20px; grid-template-columns: min(32%,74svh) minmax(0,1fr); }
   .rl-post--profile .rl-flow { padding-top: 23px; }
-  .rl-profile-terminal { top: 32%; max-width: 40%; }
-  .rl-profile-terminal + .rl-profile-terminal { top: 72%; }
+  .rl-profile-terminal { top: 32%; width: auto; max-width: 30cqw; }
+  .rl-profile-terminal + .rl-profile-terminal { top: 72%; width: auto; max-width: 30cqw; }
   .rl-profile-log,.rl-profile-terminal + .rl-profile-terminal::after { display: none; }
   .rl-profile-label { font-size: 9px; }
-  .rl-profile-rail i { --rl-start: 23%; }
+  .rl-profile-rail i { --rl-start: max(23cqh,var(--rl-top) + 22px); }
 }
 @media print {
   .rl-profile-stage,.rl-profile-plate,.rl-post--profile .rl-reader-eyebrow b { display: none; }

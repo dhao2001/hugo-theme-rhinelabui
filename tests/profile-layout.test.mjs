@@ -68,6 +68,13 @@ async function checkComposition(page, width, height) {
   const state = await page.evaluate(() => {
     const box = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
     return {
+      locator: box(".rl-profile-rail i"),
+      progress: box("[data-profile-progress]"),
+      logs: [...document.querySelectorAll(".rl-profile-log span")].map(el => el.scrollWidth - el.clientWidth),
+      statuses: [...document.querySelectorAll(".rl-profile-status")].map(el => el.scrollWidth - el.clientWidth),
+      upper: box(".rl-profile-terminal"), lower: box(".rl-profile-terminal + .rl-profile-terminal"),
+      label: box(".rl-profile-label"), section: box("[data-profile-section]"),
+      layers: ["terminal", "rack", "badge"].map(name => getComputedStyle(document.querySelector(".rl-profile-" + name)).zIndex),
       overflow: document.documentElement.scrollWidth > innerWidth,
       stage: box(".rl-profile-stage"), badge: box(".rl-profile-badge"), title: box("h1"),
       rack: box(".rl-profile-rack"), header: box("#rl-hud-top"), reader: box(".rl-reader"),
@@ -78,9 +85,15 @@ async function checkComposition(page, width, height) {
   assert.ok(!state.overflow && reader.right <= width + 1 && reader.left >= 0, label);
   assert.ok(rack.width > 0 && rack.height > 0 && badge.width > 0 && badge.top >= header.bottom - 1, label);
   assert.ok(badge.left >= stage.left && badge.right <= stage.right && badge.bottom <= stage.bottom, label);
+  assert.deepEqual(state.layers, ["0", "1", "2"]);
+  assert.ok(state.section.right <= state.upper.right + 1, label);
   if (width > height) {
-    assert.ok(stage.right <= reader.left && reader.width >= width * .45, label);
+    assert.ok(state.statuses.every(overflow => overflow <= 1) && state.progress.right <= stage.width * (width < 1280 ? .45 : .28), label);
+    if (width >= 1280) assert.ok(state.logs.every(overflow => overflow <= 1), label);
+    assert.ok(state.upper.right < badge.left && state.lower.bottom < state.label.top, label);
+    assert.ok(stage.right <= reader.left && reader.width >= Math.min(780, width * .45), label);
   } else {
+    assert.ok(state.locator.top >= stage.top && state.locator.bottom <= badge.top, label);
     assert.ok(stage.bottom <= reader.top && title.bottom < height && reader.width > width * .8, label);
   }
 }
@@ -90,7 +103,8 @@ test("the server-rendered profile fits narrow and wide screens without JS and pr
   await page.goto(base + "posts/example/");
   assert.equal(await page.locator(".rl-profile-badge strong").textContent(), "ABC-023");
   assert.ok(await page.locator('.rl-toc a[href="#middle"]').isVisible());
-  for (const size of [[1440, 900], [390, 844], [320, 568]]) await checkComposition(page, ...size);
+  for (const size of [[920, 800], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440],
+    [1920, 600], [1280, 660], [768, 1024], [390, 844], [320, 568]]) await checkComposition(page, ...size);
   await page.emulateMedia({ media: "print" });
   assert.equal(await page.locator(".rl-profile-stage").isVisible(), false);
   assert.ok(await page.locator(".rl-prose").isVisible());
@@ -105,9 +119,10 @@ test("profile deep links, reading progress and PJAX history work without downloa
   await page.goto(base + "posts/example/#middle");
   await page.locator('.rl-toc a[href="#middle"][aria-current="location"]').waitFor();
   const stage = page.locator(".rl-profile-stage");
-  assert.equal(await stage.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
+  const cursor = page.locator(".rl-profile-rail i");
+  assert.deepEqual(await cursor.evaluate(el => el.getAnimations().map(a => a.effect.getTiming().duration)), [14900]);
   const initial = await page.evaluate(() => ({
-    scroll: scrollY, progress: document.querySelector("[data-profile-progress]").textContent,
+    viewport: { width: innerWidth, height: innerHeight }, scroll: scrollY, progress: document.querySelector("[data-profile-progress]").textContent,
     visible: document.querySelector("#middle").getBoundingClientRect().top >=
       document.querySelector("#rl-hud-top").getBoundingClientRect().bottom - 1,
   }));
@@ -119,15 +134,40 @@ test("profile deep links, reading progress and PJAX history work without downloa
   assert.equal(await page.evaluate(() => scrollY), 0);
   await page.evaluate(() => scrollTo({ top: document.scrollingElement.scrollHeight, behavior: "instant" }));
   await page.waitForFunction(() => document.querySelector("[data-profile-progress]").textContent.includes("100%"));
-  await stage.evaluate(el => el.getAnimations({ subtree: true }).forEach(a => a.finish()));
-  assert.ok(await stage.evaluate(el =>
-    el.querySelector(".rl-profile-rail i").getBoundingClientRect().bottom <=
-      el.querySelector(".rl-profile-badge").getBoundingClientRect().top));
+  await finishEntrance(page);
+  for (const height of [800, 660]) {
+    await page.setViewportSize({ width: 1280, height });
+    const positions = await stage.evaluate(el => {
+      const marker = el.querySelector(".rl-profile-rail i");
+      const [animation] = marker.getAnimations();
+      animation.pause();
+      const rail = marker.parentElement.getBoundingClientRect();
+      const start = parseFloat(getComputedStyle(marker).top) / rail.height;
+      const samples = [0, 7450, 14900].map(time => {
+        animation.currentTime = time;
+        const rect = marker.getBoundingClientRect();
+        return (rect.top + rect.height / 2 - rail.top) / rail.height;
+      });
+      const badge = el.querySelector(".rl-profile-badge").getBoundingClientRect();
+      return { start, samples, bottom: (badge.bottom - rail.top) / rail.height };
+    });
+    const { start, samples } = positions;
+    assert.ok(start >= .189 && start < .23 && samples[1] > positions.bottom);
+    for (const [i, expected] of [start, .66, start].entries()) assert.ok(Math.abs(samples[i] - expected) < .002, String(samples));
+  }
+  await page.setViewportSize(initial.viewport);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => !document.querySelector(".rl-profile-rail i").getAnimations().length);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goBack();
   await page.locator('html:not(.rl-swapping) article[data-rl-id="ABC-023"]').waitFor();
   await page.waitForFunction(value => document.querySelector("[data-profile-progress]").textContent === value, initial.progress);
   assert.equal(await page.evaluate(() => scrollY), initial.scroll);
   assert.ok(await shell.evaluate(el => el.isConnected));
+  await page.evaluate(() => localStorage.setItem("rl-settings", JSON.stringify({ fullEffects: "off" })));
+  await page.reload();
+  await page.locator("html.rl-lite").waitFor();
+  assert.equal(await cursor.evaluate(el => el.getAnimations().length), 0);
   assert.deepEqual(downloads, []);
   assert.deepEqual(errors, []);
 });
@@ -181,7 +221,9 @@ test("switching from the live archive to profile parks the canvas and restores i
 });
 
 async function finishEntrance(page) {
-  await page.locator(".rl-post--profile").evaluate(el => el.getAnimations({ subtree: true }).forEach(a => a.finish()));
+  await page.locator(".rl-post--profile").evaluate(el => {
+    for (const a of el.getAnimations({ subtree: true })) if (a.effect.getTiming().iterations !== Infinity) a.finish();
+  });
   await page.waitForFunction(() => !document.querySelector(".rl-profile-building"));
   assert.equal(await page.locator(".rl-profile-sleeve").count(), 12);
 }
@@ -269,16 +311,28 @@ test("interrupting a profile conveyor transfer before reader mount disposes the 
   assert.deepEqual(errors, []);
 });
 
-test("profile glides the locator but skips the conveyor for history and fragments", async t => {
+test("profile carries both locator directions but skips the conveyor for history and fragments", async t => {
   const { page, base, errors } = await featurePage(t, await profileSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(base + "posts/example/");
   await finishEntrance(page);
+  await page.evaluate(() => document.querySelector("#middle").scrollIntoView({ behavior: "instant" }));
+  await page.waitForFunction(() => document.querySelector(".rl-profile-log span").textContent.includes(
+    "CHAPTER REGISTER UPDATED\nACTIVE SECTION 02 / 03 // OFFSET SYNCHRONIZED"));
   await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
   await page.waitForFunction(() => document.querySelector("[data-profile-progress]").textContent.includes("100%"));
-  await page.evaluate(url => Rhine.navigate(url), base + "posts/nested/second/");
-  assert.ok(await page.locator(".rl-profile-rail i").evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m42 > 0));
-  await finishEntrance(page);
+  for (const [phase, path] of [[3000, "notes/default/"], [11000, "posts/nested/second/"]]) {
+    const delta = await page.evaluate(async ([phase, url]) => {
+      const animations = () => document.querySelector(".rl-profile-rail i").getAnimations();
+      animations()[0].currentTime = phase;
+      const start = performance.now();
+      await Rhine.navigate(url);
+      return animations().map(a => Number(a.currentTime) - phase - (performance.now() - start));
+    }, [phase, base + path]);
+    assert.equal(delta.length, 1);
+    assert.ok(Math.abs(delta[0]) < 100, String(delta));
+    await finishEntrance(page);
+  }
   for (const navigate of [() => page.goBack(), () => page.goForward(),
     () => page.evaluate(url => Rhine.navigate(url), base + "posts/example/#middle")]) {
     await page.evaluate(() => { window.arrived = new Promise(resolve =>
@@ -314,7 +368,7 @@ test("profile orders the disk feed, shortens banner entry and skips entry on his
     document.addEventListener("rl:navigate", () => queueMicrotask(() => {
       const post = document.querySelector(".rl-post--profile");
       if (!post) return;
-      window.sequence = post.getAnimations({ subtree: true });
+      window.sequence = post.getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations !== Infinity);
       sequence.forEach(a => a.pause());
     }));
   });
@@ -352,6 +406,7 @@ test("profile orders the disk feed, shortens banner entry and skips entry on his
     assert.ok(plate.end < log.start && lastRead.end < log.start);
     totals.push(log.end);
     await finishEntrance(page);
+    assert.equal(await page.locator(".rl-profile-rail i").evaluate(el => el.getAnimations().length), width === 390 ? 0 : 1);
     await page.evaluate(url => { window.departure = Rhine.navigate(url); }, base + "about/");
     await page.locator(".rl-profile-leaving .rl-profile-sleeve:nth-last-child(20)").waitFor({ state: "attached" });
     assert.ok(await page.locator(".rl-profile-stage").evaluate(stage =>
@@ -436,7 +491,8 @@ test("idle rack deals balanced serial waves while diagnostics scroll above pinne
   const pinned = page.locator(".rl-profile-log i");
   const initial = await tracks.allTextContents();
   const readings = await pinned.allTextContents();
-  assert.ok(await tracks.evaluateAll(els => els.every(el => Math.abs(el.offsetHeight - 2 * el.parentElement.offsetHeight) <= 1)));
+  assert.deepEqual(initial.map(text => text.split("\n").length), [7, 4]);
+  assert.ok(await tracks.evaluateAll(els => els.every(el => Math.abs(el.offsetHeight - el.parentElement.offsetHeight) <= 1)));
   const actions = [];
   for (let i = 0; i < 8; i++) {
     actions.push(await nextGesture(page));
