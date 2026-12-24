@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { featurePage, featureSite } from "./feature-site.mjs";
 import { exposeScene } from "./film-harness.mjs";
@@ -55,10 +57,16 @@ test("dossier applies across archive sections, allows per-record overrides and e
   }
 });
 
-test("exampleSite builds and passes offline checks with the dossier default", async t => {
+test("exampleSite builds and passes offline checks in cassette and dossier layouts", async t => {
   const { dest, read } = await featureSite(t);
   const base = "https://example.org/blog/";
   buildSite(base, dest);
+  assert.match(await read("notes/explain-buffers/index.html"), /data-rl-layout="cassette"/);
+  execFileSync("python3", ["scripts/ci/check-site.py", dest, base]);
+
+  const override = join(dirname(dest), "dossier.toml");
+  await writeFile(override, '[params.rhine.article]\nlayout = "dossier"\n');
+  buildSite(base, dest, { config: "hugo.toml," + override });
   assert.match(await read("notes/explain-buffers/index.html"), /data-rl-layout="dossier"/);
   execFileSync("python3", ["scripts/ci/check-site.py", dest, base]);
 });

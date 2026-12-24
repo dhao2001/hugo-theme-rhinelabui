@@ -15,4 +15,4 @@
 | `0007` | [三段式错峰交接、渲染减负与 `auto-v2` 实时校准](0007-perf-and-auto-quality.md) | `78e4783` / `0f82e48` / `4c5a65c` | `seal → handoff → decrypt` 错峰交接、Early-Z/R16F AO/GLB 瘦身与真实视角二段校准 |
 | `0008` | [固定 HUD 与文档流站脚分离及品牌跨字体对齐](0008-responsive-hud-and-footer.md) | `1904beb` / `dea62d1` | OS 状态行与完整站脚解耦、`T0–T5` 单调阶梯自适应、Level 4 范围查询与三行品牌对齐 |
 | `0009` | [寻道 `SELECTING FILES...` 覆层与时钟/Skip 焦点修复](0009-intro-overlay-and-clock-fixes.md) | `7805edf` / `074b4be` | 寻道期同步挂载屏幕空间定位覆层，修复底栏时钟开场唤醒与 Skip 按钮键盘焦点 |
-| `0010` | [Archive Dossier 文章版式](0010-archive-dossier.md) | `feat/post-style`（待合并） | 定名 `cassette` / `dossier` 双文章版式；新增高雾度磨砂盘阵、连续滚盘切篇、三段式 ASCII 切换终端与自主巡航舞台 |
+| `0010` | [Archive Dossier 文章版式](0010-archive-dossier.md) | `feat/post-style` | 定名 `cassette` / `dossier` 双文章版式；新增高雾度磨砂盘阵、连续滚盘切篇、三段式 ASCII 切换终端与自主巡航舞台 |
