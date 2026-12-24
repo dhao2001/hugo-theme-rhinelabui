@@ -1,8 +1,33 @@
-# RhineLabUI Hugo 主题 / RhineLabUI for Hugo
+<div align="center">
 
-以[《明日方舟》特别映像《莱茵生命：访问》](https://www.bilibili.com/video/BV1rr4y1b7sz/)为设计范本的 Hugo 博客主题。
+<img src="images/banner.webp" alt="RhineLabUI Hugo 主题 / RhineLabUI for Hugo" width="100%">
 
-A Hugo blog theme inspired by the *Arknights* short film [*Rhine Lab: Visit*](https://www.bilibili.com/video/BV1rr4y1b7sz/).
+<h1>RhineLabUI Hugo 主题 / RhineLabUI for Hugo</h1>
+
+<p>
+  以<a href="https://www.bilibili.com/video/BV1rr4y1b7sz/">《明日方舟》特别映像《莱茵生命：访问》</a>为设计范本的 Hugo 博客主题<br>
+  A Hugo blog theme inspired by the <i>Arknights</i> short film <a href="https://www.bilibili.com/video/BV1rr4y1b7sz/"><i>Rhine Lab: Visit</i></a>
+</p>
+
+<p>
+  <a href="https://dhao2001.github.io/hugo-theme-rhinelabui/"><img src="https://img.shields.io/badge/LIVE_DEMO-ONLINE-d4a74a?style=flat-square&labelColor=17181b" alt="Live Demo"></a>
+  <a href="https://gohugo.io/installation/"><img src="https://img.shields.io/badge/HUGO-%E2%89%A5_0.172.0-eceef2?style=flat-square&labelColor=17181b" alt="Hugo >= 0.172.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-MIT-8b929e?style=flat-square&labelColor=17181b" alt="MIT License"></a>
+</p>
+
+<p>
+  <a href="https://dhao2001.github.io/hugo-theme-rhinelabui/"><b>在线预览 / Live Demo</b></a>
+  &nbsp;·&nbsp;
+  <a href="#快速安装--quick-start">快速安装 / Quick Start</a>
+  &nbsp;·&nbsp;
+  <a href="#双文章页版式--dual-post-layouts">文章版式 / Post Layouts</a>
+  &nbsp;·&nbsp;
+  <a href="#功能与优化--features--optimizations">功能与优化 / Features</a>
+  &nbsp;·&nbsp;
+  <a href="docs/DESIGN.md">设计说明 / Design Notes</a>
+</p>
+
+</div>
 
 本项目基于 LBEILC 对映像内三维档案终端的 Web 重现 [RhineLabUI](https://github.com/LBEILC/RhineLabUI)，并融合了博客文章与档案卡片的设计理念。通过将一篇篇博客化为阵列里的卡片，您可以亲手感受莱茵的科技律动。特此，向明日方舟制作组与 [RhineLabUI by LBEILC](https://github.com/LBEILC/RhineLabUI) 先导项目致以衷心感谢。
 
@@ -10,7 +35,7 @@ This theme builds on [RhineLabUI](https://github.com/LBEILC/RhineLabUI), LBEILC�
 
 
 
-## 快速安装 / Quick start
+## 快速安装 / Quick Start
 
 准备好 Git 和 [Hugo](https://gohugo.io/installation/) **0.172.0 或更高版本**。
 
@@ -91,24 +116,12 @@ hugo server
 
 Visit <http://localhost:1313/> to preview your blog and read your first post.
 
-### 可选：切换文章版式 / Optional: Post layout
 
-主题内置两种文章页版式：默认的 `cassette` 在正文旁展示单张三维抽出磁碟；`dossier` 则在左侧展示实时终端与磨砂磁盘阵列（窄屏下收为页首横幅）。可在站点 `hugo.toml` 中设置全站默认版式：
-
-The theme includes two post layouts: `cassette` (the default) displays an extracted 3D archive cassette beside the article, while `dossier` pairs the article with a live telemetry console and animated frosted-glass disk rack (collapsing into a top banner on narrow screens). Set the site-wide default in `hugo.toml`:
-
-```toml
-[params.rhine.article]
-  layout = "dossier"
-```
-
-单篇文章可在 Front Matter 中用 `rhineLayout: cassette` 或 `rhineLayout: dossier` 单独覆盖；`dossier` 版式下还可用 `rhineBadge: LAB` 将黑色标牌上的档案编号替换为自定义短标签。
-
-Override the layout on individual posts with `rhineLayout: cassette` or `rhineLayout: dossier` in front matter. In `dossier` layout, set `rhineBadge: LAB` to replace the file number on the badge with a custom short label.
 
 ## 功能与优化 / Features & Optimizations
 
 - **三维档案架**：按栏目或分类分列，用方向键、滚轮或拖动翻找文章。
+- **双文章页版式**：内置三维磁盘抽出（`cassette`）与档案卷宗（`dossier`）两种阅读界面，可按全站或单篇文章灵活切换。
 - **搜索与收藏**：按 `/` 搜索全站，常读的文章可以收藏在本机浏览器里。
 - **技术文章**：支持多级目录、代码高亮、一键复制和 Mermaid 图表，也可以启用 KaTeX 公式和 Giscus 评论。
 - **针对不同设备的 3D 优化**：桌面和平板默认显示 3D 档案阵列，主题将根据设备的渲染性能自动选择画质。同时，在文章阅读界面暂停背景渲染，减少阅读状态能耗。手机端默认加载静态效果，亦可按需在设置中开启完整视觉体验。
@@ -116,11 +129,32 @@ Override the layout on individual posts with `rhineLayout: cassette` or `rhineLa
 - **静态站点支持**：Hugo 为每篇文章生成完整的 HTML 页面。即使浏览器禁用了 JavaScript 或不支持 WebGL 2，读者仍可从首页列表进入文章，或通过链接直接阅读。
 
 - **3D archive** — Posts are arranged in columns by section or category. Browse with the arrow keys or scroll wheel, or drag to move through the archive.
+- **Dual post layouts** — Choose between `cassette` (extracted 3D archive cassette) and `dossier` (telemetry consoles & frosted disk rack) globally or per post.
 - **Search and bookmarks** — Press `/` to search the entire site. You can bookmark posts you read often. Bookmarks are stored locally in your browser.
 - **Technical writing** — Posts support nested tables of contents, syntax highlighting, one-click code copying, and Mermaid diagrams. You can also enable KaTeX for math and Giscus for comments.
 - **3D performance across devices** — On desktops and tablets, the theme displays the 3D archive by default and automatically adjusts graphics quality to suit the device’s rendering capabilities. It pauses background rendering to save power while reading. Phones use static visuals by default. The full 3D experience could be enabled in settings.
 - **Reading and display preferences** — Switch between light and dark modes and fine-tune graphics quality, the frame rate limit, and anti-aliasing. Your browser remembers your choices.
 - **Static pages** — Hugo generates a complete HTML page for each post. Even with JavaScript disabled or without WebGL 2, readers can open posts from the homepage list or follow a direct link.
+
+### 双文章页版式 / Dual Post Layouts
+
+| `cassette`（默认 / Default） | `dossier`（档案卷宗 / Archive Dossier） |
+| :---: | :---: |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="images/layout-cassette-dark.webp"><img src="images/layout-cassette-light.webp" alt="Cassette post layout" width="100%"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="images/layout-dossier-dark.webp"><img src="images/layout-dossier-light.webp" alt="Dossier post layout" width="100%"></picture> |
+| 正文旁展示单张三维抽出磁碟，与首页阵列运镜衔接<br><sub>Displays an extracted 3D archive cassette beside the article</sub> | 左侧展示实时终端与磨砂磁盘阵列（窄屏下收为页首横幅）<br><sub>Pairs the article with live telemetry consoles and a frosted-glass disk rack</sub> |
+
+可在站点 `hugo.toml` 中设置全站默认版式：
+
+Set the site-wide default layout in `hugo.toml`:
+
+```toml
+[params.rhine.article]
+  layout = "dossier" # "cassette" (default) | "dossier"
+```
+
+单篇文章可在 Front Matter 中用 `rhineLayout: cassette` 或 `rhineLayout: dossier` 单独覆盖；`dossier` 版式下还可用 `rhineBadge: LAB` 将黑色标牌上的档案编号替换为自定义短标签。
+
+Override the layout on individual posts with `rhineLayout: cassette` or `rhineLayout: dossier` in front matter. In `dossier` layout, set `rhineBadge: LAB` to replace the file number on the badge with a custom short label.
 
 
 
@@ -136,6 +170,7 @@ Override the layout on individual posts with `rhineLayout: cassette` or `rhineLa
 
 ## 参考 / Resources
 
+- [在线示例站 / Live example site](https://dhao2001.github.io/hugo-theme-rhinelabui/)
 - [主题默认配置 / Theme defaults](hugo.toml)
 - [示例站配置 / Example site configuration](exampleSite/hugo.toml)
 - [示例文章 / Sample posts](exampleSite/content/posts/)

@@ -1,9 +1,11 @@
 name = "RhineLabUI"
 license = "MIT"
-licenselink = "https://github.com/LBEILC/RhineLabUI/blob/main/LICENSE"
+licenselink = "https://github.com/dhao2001/hugo-theme-rhinelabui/blob/main/LICENSE"
 description = "A 3D archive-terminal theme for technical blogs, adapted from RhineLabUI."
-tags = ["blog", "dark", "3d", "webgl", "technical"]
-features = ["3D archive home", "PJAX navigation", "table of contents", "syntax highlighting", "client-side search"]
+homepage = "https://github.com/dhao2001/hugo-theme-rhinelabui"
+demosite = "https://dhao2001.github.io/hugo-theme-rhinelabui/"
+tags = ["blog", "dark", "light", "3d", "webgl", "technical"]
+features = ["3D archive home", "dual post layouts", "PJAX navigation", "table of contents", "syntax highlighting", "client-side search"]
 min_version = "0.172.0"
 
 [original]
