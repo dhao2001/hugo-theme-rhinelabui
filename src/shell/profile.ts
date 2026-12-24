@@ -1,5 +1,5 @@
 import { articleSwitch, banner, bannerSwitch, decoration, entrance, exit, labelTiming, swapMs, type Cue } from "../shared/profile-timing";
-import { blink, liveConsole, printFrames } from "./profile-console";
+import { blink, liveConsole, primeSwitchConsole, printFrames, switchConsole } from "./profile-console";
 import type { SceneController } from "../shared/contract";
 import type { Settings } from "./settings";
 import { pad } from "./settings";
@@ -83,9 +83,9 @@ export function leaveProfile(root: HTMLElement, switching: boolean, duration: nu
     if (locator) continuation = patrol(cursor, locator);
     if (gesture) roll = rollRack(rack, wide, gesture);
     slide(".rl-profile-badge", "translateX(-35%)", [0, exit.home]);
-    for (const el of root.querySelectorAll(".rl-profile-label span,.rl-profile-log")) {
+    for (const el of root.querySelectorAll(".rl-profile-label span,.rl-profile-log span")) {
       if (!el.getClientRects().length) continue;
-      const frames = el.closest(".rl-profile-label") ? { clipPath: ["inset(0)", "inset(0 100% 0 0)"] } : { opacity: [1, 0] };
+      const frames = el.closest(".rl-profile-label") ? { clipPath: ["inset(0)", "inset(0 100% 0 0)"] } : { transform: ["none", "translateY(-1lh)"], opacity: [1, .55] };
       slides.push(el.animate(frames, { duration, fill: "forwards" }));
     }
   } else {
@@ -114,7 +114,13 @@ export function leaveProfile(root: HTMLElement, switching: boolean, duration: nu
       signal.removeEventListener("abort", cancel);
       cancel();
       // Cover the router's two layout frames before the new reader mounts.
-      if (locator && next && stickyProfile(next)) return patrol(next.querySelector(".rl-profile-rail i")!, locator);
+      if (!switching || !next) return;
+      const cleanup = roll && primeSwitchConsole(next, roll);
+      const cursor = locator && stickyProfile(next) ? patrol(next.querySelector(".rl-profile-rail i")!, locator) : undefined;
+      return () => {
+        cursor?.cancel();
+        cleanup?.();
+      };
     },
   };
 }
@@ -172,12 +178,11 @@ function enterProfile(post: HTMLElement, entry: Arrival | undefined, switching: 
     ]);
     play(selector + " i", [stop + cue.letters[0] + i * cue.stagger, cue.letters[1]], wipe);
   }
-  cue.logs.forEach((log, i) => {
+  if ("logs" in cue) cue.logs.forEach((log, i) => {
     const selector = i ? ".rl-profile-terminal + .rl-profile-terminal " : ".rl-profile-terminal ";
     const bar = post.querySelector(selector + "b")!;
     if (!bar.getClientRects().length) return;
-    if ("bars" in cue) play(selector + "b", cue.bars[i], [{ transform: "scaleX(0)" }, { transform: "none" }]);
-    else effects.push(blink(bar, .25, undefined, stop + log[0]));
+    play(selector + "b", cue.bars[i], [{ transform: "scaleX(0)" }, { transform: "none" }]);
     play(selector + ".rl-profile-log", afterStop(log), wipe);
     play(selector + ".rl-profile-log span", afterStop(log), printFrames(2), "steps(8,end)");
   });
@@ -210,7 +215,10 @@ function enterProfile(post: HTMLElement, entry: Arrival | undefined, switching: 
       if (!signal.aborted && !settled) rack.classList.add("rl-profile-reading");
     });
   }
-  effects.push(...readRack(rack, afterStop(cue.read)));
+  const read = afterStop(cue.read);
+  const pulses = readRack(rack, read);
+  effects.push(...pulses);
+  const restoreConsole = roll && switchConsole(stage, roll, remaining, read, pulses, effects);
   play(".rl-profile-plate", afterStop(cue.plate), [
     { transform: switching ? "perspective(170vw) rotateY(-18deg) scaleX(.80)" : "perspective(170vw) rotateY(-24deg) scaleX(.74)", opacity: 0 },
     { transform: "none", opacity: 1 },
@@ -230,6 +238,7 @@ function enterProfile(post: HTMLElement, entry: Arrival | undefined, switching: 
   }
   const settle = () => {
     settled = true;
+    restoreConsole?.();
     restore();
     rack.classList.remove("rl-profile-reading");
     stage.classList.remove("rl-profile-building", "rl-profile-arriving");

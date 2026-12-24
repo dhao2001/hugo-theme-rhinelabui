@@ -40,15 +40,15 @@ export const switchRoll = {
   banner: { travel: 14, duration: 1400, accel: .14, cruise: .44, power: 1.8 },
   retireFlip: 110, retireRead: 80,
 } as const;
+export const switchConsoleTiming = { hold: 180, print: 320, stagger: 60 } as const;
 export const articleSwitch = {
   text: 280, select: [20, 320], blink: 960, badge: 620, breath: 180,
   plate: [0, 680], scan: [40, 520], subtitle: [360, 360],
   plaque: [40, 520], letters: [160, 440], stagger: 180, read: [0, 2425],
-  clear: [2200, 180], reveal: [2380, 400], logs: [[2780, 460], [3060, 380]],
+  clear: [2200, 180], reveal: [2380, 400],
 } as const;
 export const bannerSwitch = {
   text: 220, badge: 420, breath: 120,
   plate: [0, 440], scan: [20, 360], subtitle: [250, 260],
   plaque: [20, 360], letters: [100, 300], stagger: 120, read: [0, 1320],
-  logs: [[1400, 340]],
 } as const;

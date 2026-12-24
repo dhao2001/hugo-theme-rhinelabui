@@ -159,6 +159,7 @@ export class Router {
     requestURL.hash = "";
     this.requestedURL = requestURL.href;
     if (!restore) this.remember();
+    let releaseBridge: (() => void) | undefined;
     try {
       const source = await this.fetchPage(href, controller.signal);
       if (controller.signal.aborted || revision !== this.revision) return;
@@ -230,7 +231,7 @@ export class Router {
         roll?.swap(swapped);
       }
       current.replaceWith(swapped);
-      const bridge = departure?.finishExit(switching ? swapped : undefined);
+      releaseBridge = departure?.finishExit(switching ? swapped : undefined);
       document.documentElement.dataset.rlKind = swapped.dataset.rlKind;
       if (profile || previous) this.scene.setProfile(profile);
       if (animate && previous && !profile && document.documentElement.classList.contains("rl-live")) {
@@ -248,7 +249,6 @@ export class Router {
       morph?.();
       // Keep focus and scroll restoration independent of HUD animation timing.
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      bridge?.cancel();
       if (revision !== this.revision) return;
       document.querySelector<HTMLElement>("#rl-main")?.focus({ preventScroll: true });
       // Page changes jump; html's `scroll-behavior: smooth` is meant for in-page anchors only.
@@ -268,6 +268,7 @@ export class Router {
       controller.abort();
       if (revision === this.revision) location.assign(href);
     } finally {
+      releaseBridge?.();
       if (revision === this.revision) document.documentElement.classList.remove("rl-swapping");
     }
   }

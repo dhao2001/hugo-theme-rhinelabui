@@ -293,6 +293,85 @@ test("profile settles an active flip and rolls the conveyor continuously across 
   assert.deepEqual(errors, []);
 });
 
+test("switch console tracks optical travel and reverse reads, then restores both archive buffers", async t => {
+  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  const logs = page.locator(".rl-profile-log span");
+  for (const [width, height] of [[1280, 800], [1280, 640], [390, 840]]) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto(base + "posts/example/");
+    await finishEntrance(page);
+    const source = await logs.allTextContents();
+    const { destination, firstFrame } = await page.evaluate(async url => {
+      const doc = new DOMParser().parseFromString(await (await fetch(url)).text(), "text/html");
+      let firstFrame;
+      document.addEventListener("rl:beforeswap", () => requestAnimationFrame(() => {
+        firstFrame = document.querySelector(".rl-profile-log span").textContent;
+      }), { once: true });
+      await Rhine.navigate(url);
+      return { firstFrame, destination: [...doc.querySelectorAll(".rl-profile-log span")].map(el => el.textContent) };
+    }, base + "notes/default/");
+    assert.match(firstFrame, /^ARCHIVE BUS \/\/ OPTICAL SEEK\n/);
+    const { frames, handoff } = await page.locator(".rl-profile-stage").evaluate(async stage => {
+      const tracks = [...stage.querySelectorAll(".rl-profile-log span")].filter(el => el.getClientRects().length);
+      const pulses = [...stage.querySelectorAll(".rl-profile-sleeve:not([data-rack-clone]) .rl-profile-reflection")]
+        .reverse().map(el => el.getAnimations()[0].effect.getTiming());
+      const animations = stage.getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations !== Infinity);
+      animations.forEach(a => a.pause());
+      const sample = async time => {
+        animations.forEach(a => { a.currentTime = time; });
+        await new Promise(requestAnimationFrame);
+        for (const track of tracks) {
+          const style = getComputedStyle(track.closest(".rl-profile-log"));
+          if (+style.opacity <= 0 || style.clipPath !== "none" || track.scrollWidth > track.clientWidth ||
+            track.textContent.split("\n").some(line => !/^[ -~]{1,28}$/.test(line))) throw Error(track.textContent);
+        }
+        return tracks[0].textContent.split("\n").slice(-2).join("\n");
+      };
+      const times = [250, pulses[0].delay - 20, ...pulses.map(p => p.delay + 1), pulses[11].delay + pulses[11].duration + 100];
+      const result = [];
+      for (const time of times) result.push(await sample(time));
+      const outgoing = tracks.map(track => track.textContent.split("\n"));
+      animations.forEach(a => { a.currentTime = pulses[11].delay + pulses[11].duration + 266; });
+      await new Promise(requestAnimationFrame);
+      const handoff = tracks.map((track, i) => ({
+        outgoing: outgoing[i], lines: track.textContent.split("\n"),
+        tail: track.querySelector("code.rl-profile-telemetry")?.textContent,
+        overflow: track.scrollWidth - track.clientWidth,
+        height: track.getBoundingClientRect().height / parseFloat(getComputedStyle(track).lineHeight),
+        transform: getComputedStyle(track).transform,
+      }));
+      return { frames: result, handoff };
+    });
+    assert.equal(handoff.length, width === 1280 ? 2 : 1);
+    handoff.forEach(({ outgoing, lines, tail, overflow, height, transform }, i) => {
+      const rows = i ? 4 : 7;
+      const remaining = outgoing.slice(2);
+      assert.equal(tail, remaining.join("\n"));
+      assert.deepEqual(lines, remaining.concat(destination[i].split("\n").slice(0, 2)));
+      assert.equal(lines.length, rows);
+      assert.ok(Math.abs(height - rows) < .05, String(height));
+      assert.equal(transform, "none");
+      assert.ok(overflow <= 0, `width ${width}, overflow ${overflow}`);
+    });
+    assert.match(frames[0], /^[.:|!]{28}\nSEEK .*SCAN$/);
+    assert.match(frames[1], /=+ LOCK\nSEEK .*LOCK$/);
+    for (let k = 1; k <= 12; k++) {
+      const bar = "#".repeat(k).padEnd(12, ".").match(/.{4}/g).join(" ");
+      assert.equal(frames[k + 1].split("\n")[0], `SLEEVE  ${bar} ${String(k).padStart(2, "0")}/12`);
+    }
+    assert.match(frames.at(-1), /12\/12\nCRC <[A-F0-9]{4}:[A-F0-9]{4}> \/\/ PASS \[OK\]$/);
+    await finishEntrance(page);
+    assert.deepEqual(await logs.allTextContents(), destination);
+    await page.evaluate(url => Rhine.navigate(url), base + "posts/example/");
+    assert.match(await logs.first().textContent(), /SEEK  \[/);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => !document.querySelector(".rl-profile-telemetry"));
+    assert.deepEqual(await logs.allTextContents(), source);
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("interrupting a profile conveyor transfer before reader mount disposes the unclaimed roll", async t => {
   const { page, base, errors } = await featurePage(t, await profileSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -301,11 +380,16 @@ test("interrupting a profile conveyor transfer before reader mount disposes the 
   await page.evaluate(base => new Promise(resolve => {
     document.addEventListener("rl:beforeswap", () => {
       window.roll = document.querySelector(".rl-profile-rack").getAnimations()[0];
-      requestAnimationFrame(() => resolve(Rhine.navigate(base + "about/")));
+      requestAnimationFrame(() => {
+        window.unclaimed = document.querySelector(".rl-profile-log span");
+        resolve(Rhine.navigate(base + "about/"));
+      });
     }, { once: true });
     Rhine.navigate(base + "notes/default/");
   }), base);
   assert.equal(await page.evaluate(() => roll.playState), "idle");
+  assert.match(await page.evaluate(() => unclaimed.textContent), /^COLUMBIA DIGITAL ARCHIVE/);
+  assert.equal(await page.evaluate(() => unclaimed.classList.contains("rl-profile-telemetry")), false);
   assert.equal(await rack.evaluate(el => el.querySelectorAll(".rl-profile-sleeve").length), 12);
   assert.equal(await page.locator(".rl-swapping,.rl-profile-switch,.rl-profile-leaving").count(), 0);
   assert.deepEqual(errors, []);

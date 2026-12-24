@@ -39,7 +39,7 @@ html[data-rl-motion=reduced] .rl-home::after{display:none!important}
 /* The register stands still as files change. Only its contents travel. */
 html[data-rl-profile] #rl-swap { transform: none; transition: none; }
 html[data-rl-profile].rl-swapping #rl-swap:is(.rl-profile-leaving,.rl-profile-switch) { opacity: 1; }
-html.rl-swapping .rl-profile-switch :is(.rl-flow,.rl-profile-badge,.rl-profile-label span,.rl-profile-log) { opacity: 0; }
+html.rl-swapping .rl-profile-switch :is(.rl-flow,.rl-profile-badge,.rl-profile-label span) { opacity: 0; }
 html[data-rl-profile] .rl-profile-stage.rl-profile-arriving { overflow: visible; z-index: 1; }
 html[data-rl-profile] .rl-profile-arriving .rl-profile-rack { overflow: clip; }
 .rl-profile-building .rl-profile-label::before {

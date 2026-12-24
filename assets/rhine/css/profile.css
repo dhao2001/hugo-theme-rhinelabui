@@ -59,6 +59,8 @@
   }
   .rl-profile-log > div { display: flex; flex-direction: column; justify-content: end; height: 2lh; overflow: hidden; }
   .rl-profile-log span { flex: none; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .rl-profile-telemetry { font: inherit; font-family: var(--rl-font-mono); font-variant-ligatures: none; letter-spacing: 0; }
+  code.rl-profile-telemetry { vertical-align: top; }
   .rl-profile-status { display: block; margin-top: .4lh; overflow: hidden; text-overflow: ellipsis; font: inherit; }
   .rl-profile-status em { display: none; font-style: normal; }
   .rl-profile-terminal b { transform-origin: left; }

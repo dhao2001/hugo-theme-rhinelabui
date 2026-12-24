@@ -176,6 +176,7 @@ function progress(t: number, a: number, cruise: number, power: number) {
 export type RackRoll = ReturnType<typeof rollRack>;
 export function rollRack(rack: HTMLElement, wide: boolean, retire?: ReturnType<typeof captureGesture>) {
   const { travel, duration, accel, cruise, power } = wide ? switchRoll.wide : switchRoll.banner;
+  const position = (t: number) => progress(t, accel, cruise, power);
   const permanent = [...rack.querySelectorAll<HTMLElement>(permanentSleeve)];
   const clones = [cloneSleeve(permanent[0]), cloneSleeve(permanent[0]), cloneSleeve(permanent[11])];
   permanent[0].before(clones[0], clones[1]);
@@ -198,7 +199,7 @@ export function rollRack(rack: HTMLElement, wide: boolean, retire?: ReturnType<t
   let frame: number, done = false;
   function draw() {
     const t = clock.effect!.getComputedTiming().progress ?? 0;
-    const advance = travel * progress(t, accel, cruise, power);
+    const advance = travel * position(t);
     const phase = t >= 1 ? 0 : advance - Math.floor(advance);
     belt.forEach((el, i) => railPose(el, i - 2 + phase));
     frame = requestAnimationFrame(draw);
@@ -215,7 +216,7 @@ export function rollRack(rack: HTMLElement, wide: boolean, retire?: ReturnType<t
   }
   draw();
   return {
-    rack, clock, duration, finished: clock.finished.then(reset, reset),
+    rack, clock, duration, position, finished: clock.finished.then(reset, reset),
     swap(next: HTMLElement) { next.querySelector(".rl-profile-rack")!.replaceWith(rack); },
     cancel() { reset(); clock.cancel(); },
   };
