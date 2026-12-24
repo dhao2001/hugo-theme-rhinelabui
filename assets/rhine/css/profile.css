@@ -96,7 +96,7 @@
     position: relative; max-width: 93%; padding-right: .09em;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     font-size: clamp(7cqi, calc(158cqi / var(--rl-glyphs)),33cqi);
-    font-weight: 900; letter-spacing: -.047em; line-height: 1.08;
+    font-weight: 700; letter-spacing: -.047em; line-height: 1.08;
   }
   .rl-profile-badge small { font-size: 4.6cqi; letter-spacing: .025em; }
 
