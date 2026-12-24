@@ -6,7 +6,7 @@
 
 <p>
   以<a href="https://www.bilibili.com/video/BV1rr4y1b7sz/">《明日方舟》特别映像《莱茵生命：访问》</a>为设计范本的 Hugo 博客主题<br>
-  A Hugo blog theme inspired by the <i>Arknights</i> short film <a href="https://www.bilibili.com/video/BV1rr4y1b7sz/"><i>Rhine Lab: Visit</i></a>
+  A Hugo blog theme inspired by the <i>Arknights</i> short film <a href="https://www.bilibili.com/video/BV1rr4y1b7sz/"><i>Rhine Lab: Access</i></a>
 </p>
 
 <p>

@@ -4,7 +4,7 @@
 
 本主题基于 LBEILC 的 [RhineLabUI](https://github.com/LBEILC/RhineLabUI)（MIT 许可证）改编而来。仓库中的 `static/rhine/models/archive-cassette.glb`、`assets/rhine/visit/` 下的场景光学与双环数据（`visit-lighting.bin`、`visit-stock.json`、`visit-hero.json`、`visit-rotors.bin`）以及移植的场景与开场代码均源于该先导项目。部分渲染优化吸纳了 [RhineLabUI PR #15](https://github.com/LBEILC/RhineLabUI/pull/15)（PacificSauryMan）的成果。
 
-This theme is derived from [RhineLabUI](https://github.com/LBEILC/RhineLabUI) by LBEILC (MIT License). The archive cassette model (`static/rhine/models/archive-cassette.glb`), the Visit scene optical and rotor data under `assets/rhine/visit/` (`visit-lighting.bin`, `visit-stock.json`, `visit-hero.json`, `visit-rotors.bin`), and the ported scene and opening sequence code originate from that project. Rendering optimizations include work from [RhineLabUI PR #15](https://github.com/LBEILC/RhineLabUI/pull/15) by PacificSauryMan.
+This theme is derived from [RhineLabUI](https://github.com/LBEILC/RhineLabUI) by LBEILC (MIT License). The archive cassette model (`static/rhine/models/archive-cassette.glb`), the film scene optical and rotor data under `assets/rhine/visit/` (`visit-lighting.bin`, `visit-stock.json`, `visit-hero.json`, `visit-rotors.bin`), and the ported scene and opening sequence code originate from that project. Rendering optimizations include work from [RhineLabUI PR #15](https://github.com/LBEILC/RhineLabUI/pull/15) by PacificSauryMan.
 
 ## 第三方组件 / Third-Party Libraries
 
