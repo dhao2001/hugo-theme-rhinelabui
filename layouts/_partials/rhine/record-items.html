@@ -1,6 +1,6 @@
 <ol class="rl-record-list">
 {{- range . -}}
-  <li><a class="rl-record" href="{{ .url }}" data-rl-id="{{ .id }}">
+  <li{{ if .year }} data-year="{{ .year }}" data-month="{{ .month }}" data-categories="{{ .categories | jsonify }}"{{ end }}><a class="rl-record" href="{{ .url }}" data-rl-id="{{ .id }}">
     <span class="rl-record-number">{{ .id }}</span>
     <span class="rl-record-body"><strong>{{ .title }}</strong>{{ with .subtitle }}<small>{{ . }}</small>{{ end }}<span class="rl-record-summary">{{ .summary | truncate 130 }}</span></span>
     <span class="rl-record-meta">{{ if .date }}<time datetime="{{ .dateISO }}">{{ .date }}</time>{{ end }}<span>{{ .clearance }}</span></span><span class="rl-record-arrow" aria-hidden="true">↗</span>

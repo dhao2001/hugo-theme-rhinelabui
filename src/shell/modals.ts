@@ -1,3 +1,5 @@
+import { searchGroup } from "./search-results";
+import type { Router } from "./router";
 import { overlays } from "./overlays";
 import { SearchService, type SearchResult } from "./search";
 import type { Archive } from "./archive";
@@ -13,17 +15,27 @@ export class Modals {
   readonly search: SearchService;
   private revision = 0;
   private active = 0;
+  private state = { query: "", filters: {} as Record<string, string>, scrollTop: 0 };
   private isolated: HTMLElement[] = [];
   private closing = false;
   private closeFinished?: Promise<void>;
   private openRevision = 0;
   onReplay = () => {};
-  constructor(private settings: Settings, private archive: Archive, private scene: SceneManager) {
+  constructor(private settings: Settings, private archive: Archive, private scene: SceneManager, router: Router) {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("rl-search") || "null");
+      if (typeof saved?.query === "string" && saved.filters) this.state = saved;
+    } catch { /* Storage is optional. */ }
+    addEventListener("pagehide", () => this.rememberScroll());
     this.search = new SearchService(settings.config.searchClientURL);
     this.root.addEventListener("click", event => {
       const element = event.target as HTMLElement;
       if (element.classList.contains("rl-modal-backdrop") || element.closest('[data-rl-action="close-modal"]')) void this.close();
-      if (element.closest("a[href]")) void this.close(false);
+      const link = element.closest<HTMLAnchorElement>("a[href]");
+      if (link && !event.defaultPrevented && !event.button && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+        if (this.type === "search") router.markSearchOrigin(link);
+        void this.close(false);
+      }
       if (element.closest('[data-rl-action="replay"]')) void this.close().then(() => this.onReplay());
     });
     this.root.addEventListener("change", event => {
@@ -37,6 +49,17 @@ export class Modals {
       }
     });
     this.root.addEventListener("keydown", event => this.keydown(event));
+  }
+  private persist() {
+    try { sessionStorage.setItem("rl-search", JSON.stringify(this.state)); } catch { /* Storage is optional. */ }
+  }
+  private rememberScroll() {
+    if (this.type !== "search") return;
+    const panel = this.root.querySelector(".rl-terminal-modal");
+    if (panel?.querySelector(".rl-search-result")) {
+      this.state.scrollTop = panel.scrollTop;
+      this.persist();
+    }
   }
   private releaseOverlay?: () => void;
   async open(type: "search" | "saved" | "settings") {
@@ -67,10 +90,13 @@ export class Modals {
     const strings = this.settings.config.i18n;
     let input: HTMLInputElement | undefined;
     let filterBar: HTMLElement | undefined;
+    const clear = document.createElement("button");
+    clear.type = "button"; clear.className = "rl-search-clear"; clear.textContent = strings.clearSearch;
     const selects: HTMLSelectElement[] = [];
     if (type === "search") {
-      const label = document.createElement("label"); label.className = "rl-search-field";
+      const label = document.createElement("div"); label.className = "rl-search-field";
       input = document.createElement("input"); input.type = "search";
+      input.value = this.state.query;
       input.placeholder = this.settings.config.i18n.searchPlaceholder ?? "Search titles or full text";
       input.setAttribute("aria-label", input.placeholder); input.setAttribute("aria-controls", "rl-search-results");
       filterBar = document.createElement("div"); filterBar.className = "rl-search-filters"; filterBar.hidden = true;
@@ -78,16 +104,19 @@ export class Modals {
         const select = document.createElement("select"); select.name = name; select.hidden = true;
         select.setAttribute("aria-label", strings[name] || name);
         select.add(new Option(strings[name] || name, ""));
+        const value = this.state.filters[name];
+        if (value) select.add(new Option(value, value, true, true));
         selects.push(select); filterBar.append(select);
       }
-      label.append(input); panel.append(label, filterBar);
+      label.append(input, clear); panel.append(label, filterBar);
     }
     const status = document.createElement("p"); status.className = "rl-result-status"; status.setAttribute("role", "status");
     const results = document.createElement("div"); results.id = "rl-search-results"; results.className = "rl-search-results";
     panel.append(status, results); (input ?? close).focus();
-    let filtersRequested = false;
+    if (input?.value) input.select();
+    let facets: Promise<void> | undefined;
     let pending = 0;
-    const render = async () => {
+    const render = async (restore = false) => {
       const request = ++pending;
       const current = () => revision === this.revision && request === pending;
       const query = input?.value.trim() ?? "";
@@ -95,8 +124,15 @@ export class Modals {
       status.textContent = strings.loading ?? "CONNECTING TO ARCHIVE…";
       try {
         let matches: SearchResult[];
+        let total: number;
         if (input) {
           const filters = Object.fromEntries(selects.filter(s => s.value).map(s => [s.name, s.value]));
+          clear.hidden = !input.value && !Object.keys(filters).length;
+          if (!restore) {
+            this.state = { query: input.value, filters, scrollTop: 0 };
+            panel.scrollTop = 0;
+            this.persist();
+          }
           const response = await this.search.query(query, filters);
           if (!current()) return;
           if (response.status === "disabled") {
@@ -104,65 +140,61 @@ export class Modals {
             input.disabled = true; close.focus();
             return;
           }
-          if (filterBar && !filtersRequested) {
-            filtersRequested = true;
-            void this.populateFilters(filterBar, selects, revision);
+          if (filterBar) {
+            facets ??= this.populateFilters(filterBar, selects, revision);
+            await facets;
+            if (!current()) return;
           }
           if (!query && !Object.keys(filters).length) { status.textContent = input.placeholder; return; }
           matches = response.results;
+          total = response.total;
         } else {
           const index = await this.archive.load();
           if (!current()) return;
           matches = this.archive.savedRecords.map(record => ({
-            url: record.url, title: record.title, subtitle: record.subtitle, snippet: record.summary,
+            matches: [], url: record.url, title: record.title, subtitle: record.subtitle, snippet: record.summary,
             hierarchy: [record.id, index.columns[record.column].name, record.date],
           }));
+          total = matches.length;
         }
         const terms = query.split(/[\s"]+/).filter(Boolean);
         this.active = 0;
-        results.replaceChildren(...matches.map(entry => {
-          const link = document.createElement("a"); link.href = entry.url; link.className = "rl-search-result";
-          if (entry.hierarchy.length) {
-            const crumbs = document.createElement("small"); this.highlight(crumbs, entry.hierarchy.join(" / "), terms);
-            link.append(crumbs);
-          }
-          const heading = document.createElement("strong"); this.highlight(heading, entry.title, terms);
-          const subtitle = document.createElement("span"); subtitle.textContent = entry.subtitle ?? "";
-          const summary = document.createElement("p"); this.highlight(summary, entry.snippet, terms);
-          link.append(heading, subtitle, summary); return link;
-        }));
-        status.textContent = matches.length ? `${String(matches.length).padStart(2, "0")} RECORDS FOUND` : strings.noResults ?? "NO MATCHING RECORDS";
+        results.replaceChildren(...matches.map(entry => searchGroup(entry, terms, strings.moreMatches)));
+        if (restore && input) panel.scrollTop = this.state.scrollTop;
+        status.textContent = matches.length ? `${String(total).padStart(2, "0")} RECORDS FOUND` : strings.noResults ?? "NO MATCHING RECORDS";
         this.markActive();
       } catch {
         if (current()) status.textContent = strings.searchError ?? "ARCHIVE CONNECTION FAILED. Use the archive list to browse.";
       }
     };
-    input?.addEventListener("input", render);
-    filterBar?.addEventListener("change", render);
-    await render();
+    if (input) {
+      const update = () => void render();
+      input.addEventListener("input", update);
+      filterBar?.addEventListener("change", update);
+      clear.addEventListener("click", () => {
+        input.value = "";
+        selects.forEach(select => select.value = "");
+        input.focus();
+        update();
+      });
+    }
+    await render(true);
   }
   private async populateFilters(bar: HTMLElement, selects: HTMLSelectElement[], revision: number) {
     try {
       const facets = await this.search.filters();
       if (revision !== this.revision) return;
       for (const select of selects) {
+        const value = select.value;
+        select.length = 1;
         for (const [name, count] of Object.entries(facets[select.name] ?? {})) {
           select.add(new Option(`${name} (${count})`, name));
         }
+        select.value = value;
         select.hidden = select.options.length === 1;
       }
       bar.hidden = selects.every(select => select.hidden);
     } catch { /* Text search can still work without facets. */ }
-  }
-  private highlight(node: HTMLElement, text: string, terms: string[]) {
-    if (!terms.length) { node.textContent = text; return; }
-    const expression = new RegExp(terms.map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "gi");
-    let start = 0;
-    for (const match of text.matchAll(expression)) {
-      node.append(text.slice(start, match.index));
-      const mark = document.createElement("mark"); mark.textContent = match[0]; node.append(mark); start = match.index! + match[0].length;
-    }
-    node.append(text.slice(start));
   }
   private renderSettings(panel: HTMLElement) {
     const form = document.createElement("div"); form.className = "rl-settings";
@@ -223,16 +255,19 @@ export class Modals {
     const listView = this.root.querySelector<HTMLInputElement>('input[name="listView"]');
     if (listView) listView.checked = this.settings.listView;
   }
+  private visibleLinks() {
+    return [...this.root.querySelectorAll<HTMLAnchorElement>(".rl-search-results a:not([hidden])")];
+  }
   private markActive() {
-    this.root.querySelectorAll<HTMLAnchorElement>(".rl-search-result").forEach((link, index) => link.classList.toggle("rl-active", index === this.active));
+    this.visibleLinks().forEach((link, index) => link.classList.toggle("rl-active", index === this.active));
   }
   private keydown(event: KeyboardEvent) {
     if (this.closing) { event.preventDefault(); return; }
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey && event.key !== "Tab") return;
-    const links = [...this.root.querySelectorAll<HTMLAnchorElement>(".rl-search-result")];
+    const links = this.visibleLinks();
     if (links.length && !(event.target instanceof HTMLSelectElement) && ["ArrowUp", "ArrowDown"].includes(event.key)) {
       event.preventDefault(); this.active = (this.active + (event.key === "ArrowDown" ? 1 : links.length - 1)) % links.length;
-      this.markActive(); links[this.active].scrollIntoView({ block: "nearest" });
+      this.markActive(); links[this.active].scrollIntoView({ block: "nearest", behavior: this.settings.reduced ? "instant" : "smooth" });
       if (!(event.target instanceof HTMLInputElement)) links[this.active].focus();
     }
     if (event.key === "Enter" && event.target instanceof HTMLInputElement && links[this.active]) { event.preventDefault(); links[this.active].click(); }
@@ -247,6 +282,7 @@ export class Modals {
   close(restoreFocus = true): Promise<void> {
     if (this.closing) return this.closeFinished!;
     if (!this.type) return Promise.resolve();
+    this.rememberScroll();
     this.closing = true; ++this.revision;
     this.closeFinished = (async () => {
       const backdrop = this.root.firstElementChild as HTMLElement | null;

@@ -72,7 +72,7 @@ test("portrait navigation centers content-sized indicators inside touch targets"
     const page = await fixture.browser.newPage({ viewport: { width, height }, hasTouch: true });
     await page.goto(fixture.server.origin + "/about/");
     const links = page.locator(".rl-nav a");
-    const archive = links.getByText("档案", { exact: true });
+    const archive = links.getByText("首页", { exact: true });
     const about = page.locator(".rl-nav a[aria-current] .rl-nav-label");
     assert.equal(await about.innerText(), "关于");
     const iconWidth = (await archive.boundingBox()).width;

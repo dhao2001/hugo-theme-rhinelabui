@@ -8,7 +8,7 @@ import type { Settings } from "./settings";
 import { currentScrollElement } from "./scrollbar";
 
 type Position = { x: number; y: number };
-type Entry = { id: string; scroll: Position };
+type Entry = { id: string; scroll: Position; reopenSearch?: boolean };
 const resource = /\.(?:xml|json|pdf|zip|gz|png|jpe?g|gif|webp|svg|ico|avif|glb|mp[34]|ogg|wav|css|[cm]?js|woff2?|ttf|txt|csv)(?:$|\/)/i;
 
 function sameDocument(url: URL | HTMLAnchorElement) {
@@ -75,6 +75,7 @@ export class Router {
     }, { capture: true, passive: true });
     addEventListener("pagehide", () => this.remember());
     addEventListener("hashchange", () => {
+      if (history.state?.rl) return;
       const target = currentScrollElement();
       this.entry = { id: crypto.randomUUID(), scroll: target === document.scrollingElement ? { x: scrollX, y: scrollY } : { x: target.scrollLeft, y: target.scrollTop } };
       this.currentURL = location.href;
@@ -104,10 +105,24 @@ export class Router {
         ++this.revision; this.controller?.abort();
         document.documentElement.classList.remove("rl-swapping");
         this.entry = entry; this.currentURL = location.href;
-        currentScrollElement().scrollTo({ left: entry.scroll.x, top: entry.scroll.y, behavior: "instant" }); return;
+        currentScrollElement().scrollTo({ left: entry.scroll.x, top: entry.scroll.y, behavior: "instant" });
+        this.onFragmentRestore();
+        return;
       }
       void this.navigate(location.href, entry);
     });
+  }
+  onFragmentRestore = () => {};
+  markSearchOrigin(link: HTMLAnchorElement) {
+    if (sameDocument(link) && (!link.hash || link.hash === location.hash)) return;
+    this.entry.reopenSearch = true;
+    this.remember();
+  }
+  consumeSearchOrigin() {
+    if (!this.entry.reopenSearch || history.state?.rl?.id !== this.entry.id) return false;
+    delete this.entry.reopenSearch;
+    history.replaceState({ ...history.state, rl: this.entry }, "");
+    return true;
   }
   private eligible(link: HTMLAnchorElement) {
     return link.origin === location.origin && /^https?:$/.test(link.protocol) &&

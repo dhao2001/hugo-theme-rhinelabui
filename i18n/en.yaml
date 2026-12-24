@@ -189,3 +189,19 @@ archiveSaved:
   other: "Archive saved"
 archiveRemoved:
   other: "Archive removed from saved"
+clearSearch:
+  other: "Clear"
+moreMatches:
+  other: "+ {count} more"
+allYear:
+  other: "All years"
+allMonth:
+  other: "All months"
+allCategory:
+  other: "All categories"
+resetFilters:
+  other: "Reset"
+archiveStatus:
+  other: "{visible} / {total} records"
+archiveEmpty:
+  other: "No records match these filters."

@@ -1,18 +1,21 @@
 import { resources } from "./resources";
 
-// Hugo's ungrouped results are per fragment. The last page crumb is the
-// document title, while title itself may name only the matching heading.
 interface HugoHit {
   url: string;
-  pageCrumbs: string[];
+  anchor: string;
   localCrumbs: string[];
   title: string;
   snippet: string;
 }
+interface HugoGroup {
+  url: string;
+  hierarchy: string[];
+  hits: HugoHit[];
+}
 interface HugoClient {
   filters(): Promise<Record<string, Record<string, number>>>;
   init(): Promise<unknown>;
-  search(query: string, options: { limit: number; filters?: Record<string, string> }): Promise<{ total: number; results: HugoHit[] }>;
+  search(query: string, options: { limit: number; groupByPage: true; filters?: Record<string, string> }): Promise<{ total: number; results: HugoGroup[] }>;
 }
 interface HugoModule {
   createSearch(): HugoClient;
@@ -23,6 +26,7 @@ export interface SearchResult {
   title: string;
   hierarchy: string[];
   subtitle?: string;
+  matches: { url: string; heading: string; snippet: string }[];
   snippet: string;
 }
 
@@ -53,14 +57,25 @@ export class SearchService {
     const loading = this.loading ??= this.initialize();
     try {
       const client = await loading;
-      const { results, total } = await client.search(text, { limit: 40, filters });
+      const { results, total } = await client.search(text, { limit: 40, filters, groupByPage: true });
       return {
         status: "ready" as const, total,
-        results: results.map(hit => ({
-          url: hit.url, title: hit.pageCrumbs.at(-1) || hit.title,
-          hierarchy: [...hit.pageCrumbs.slice(0, -1), ...hit.localCrumbs],
-          snippet: hit.snippet,
-        })),
+        results: results.map(({ url, hierarchy, hits }): SearchResult => {
+          const matches: SearchResult["matches"] = [];
+          const seen = new Set<string>();
+          if (text.trim()) {
+            for (const hit of hits) {
+              if ((!hit.anchor && !hit.localCrumbs?.length) || seen.has(hit.url)) continue;
+              seen.add(hit.url);
+              matches.push({ url: hit.url, heading: hit.localCrumbs?.join(" / ") || hit.title, snippet: hit.snippet });
+            }
+          }
+          return {
+            url: url.split("#")[0], title: hierarchy.at(-1) || hits[0]?.title || url,
+            hierarchy: hierarchy.slice(0, -1), matches,
+            snippet: hits.find(hit => !hit.anchor && hit.snippet)?.snippet || hits[0]?.snippet || "",
+          };
+        }),
       };
     } catch (error) {
       // The native client also caches rejected init and chunk promises.

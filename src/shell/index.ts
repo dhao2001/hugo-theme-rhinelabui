@@ -1,4 +1,5 @@
 import { comments } from "./features/comments";
+import { archives } from "./features/archives";
 import { searchPage } from "./features/search-page";
 import { mermaid } from "./features/mermaid";
 import { math } from "./features/math";
@@ -21,6 +22,7 @@ function extensions(settings: Settings, router: Router, archive: Archive, modals
   const lifecycle = new PageLifecycle(getTheme);
   lifecycle.registerFeature(new Reader(settings, archive));
   lifecycle.registerFeature(comments);
+  lifecycle.registerFeature(archives(router, settings.config.i18n));
   lifecycle.registerFeature(searchPage(modals.search, router, settings.config.i18n));
   lifecycle.registerFeature(mermaid);
   lifecycle.registerFeature(math);
@@ -51,7 +53,7 @@ if (configNode?.textContent) {
     const archive = new Archive(settings);
     const scene = new SceneManager(settings, archive);
     const router = new Router(settings, scene);
-    const modals = new Modals(settings, archive, scene);
+    const modals = new Modals(settings, archive, scene, router);
     window.Rhine = extensions(settings, router, archive, modals);
     const html = document.documentElement;
     mountHudFit(document.getElementById("rl-hud-bottom")!);
@@ -84,9 +86,20 @@ if (configNode?.textContent) {
     modals.onReplay = () => { if (kind() === "home") void scene.start(true); };
     settings.onTheme = immediate => scene.updateTheme(immediate);
     settings.onChange = () => { archive.resetHover(); scene.updateSettings(); modals.updateSettings(); archive.render(); };
+    const restoreSearch = () => {
+      if (html.classList.contains("rl-booting") || !router.consumeSearchOrigin()) return false;
+      void modals.open("search");
+      return true;
+    };
+    router.onFragmentRestore = () => {
+      if (!restoreSearch()) void modals.close(false);
+    };
+    addEventListener("pageshow", event => { if (event.persisted) restoreSearch(); });
     const arrived = () => {
       settings.applyView(); archive.render();
-      void scene.start();
+      const started = scene.start();
+      if (html.classList.contains("rl-booting")) void started.then(restoreSearch);
+      else restoreSearch();
     };
     document.addEventListener("rl:navigate", arrived);
     document.addEventListener("rl:beforeswap", () => { archive.resetHover(); settings.applyView(); scene.cancelBoot(); void modals.close(false); });

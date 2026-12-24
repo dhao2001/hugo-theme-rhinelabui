@@ -5,6 +5,11 @@
   {{- if not $record -}}
     {{- $record = merge (partial "rhine/record-data.html" .) (dict "id" (i18n "documentCode") "clearance" (.Params.clearance | default (i18n "document"))) -}}
   {{- end -}}
+  {{- if $.archive -}}
+    {{- $categories := .Params.categories | default slice -}}
+    {{- if not (reflect.IsSlice $categories) }}{{ $categories = slice $categories }}{{ end -}}
+    {{- $record = merge $record (dict "year" (.Date.Format "2006") "month" (.Date.Format "01") "categories" $categories) -}}
+  {{- end -}}
   {{- $records = $records | append $record -}}
 {{- end -}}
 {{- if $records -}}

@@ -6,11 +6,22 @@
     <p class="rl-eyebrow"><a href="{{ site.Home.RelPermalink }}">{{ i18n "archive" }}</a></p>
     <h1>{{ .Title }}</h1>
   </header>
+  {{ if $posts }}
+    <div class="rl-archive-filters" hidden>
+      {{ range slice "year" "month" "category" }}
+        {{ $label := i18n (printf "all%s" (title .)) }}
+        <select name="{{ . }}" aria-label="{{ $label }}"><option value="">{{ $label }}</option></select>
+      {{ end }}
+      <span role="status"></span>
+      <button type="button" hidden>{{ i18n "resetFilters" }}</button>
+    </div>
+    <p class="rl-empty" hidden>{{ i18n "archiveEmpty" }}</p>
+  {{ end }}
   {{ with .Content }}<div class="rl-list-intro rl-prose">{{ . }}</div>{{ end }}
   {{ range $posts.GroupByDate "2006" }}
     <section class="rl-record-group" id="{{ .Key }}">
       <h2 class="rl-group-head"><a href="#{{ .Key }}">{{ .Key }}</a><span>{{ len .Pages }} {{ i18n "records" }}</span></h2>
-      {{ partial "rhine/page-list.html" (dict "pages" .Pages.ByDate.Reverse "byPage" $data.byPage) }}
+      {{ partial "rhine/page-list.html" (dict "archive" true "pages" .Pages.ByDate.Reverse "byPage" $data.byPage) }}
     </section>
   {{ else }}
     <p class="rl-empty">{{ i18n "noRecords" }}</p>
