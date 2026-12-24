@@ -8,7 +8,7 @@ import { startFixture, openPage, sceneViewport, waitLive } from "./harness.mjs";
 let fixture, browser, rootSrv, subSrv, rootSite, subSite;
 
 before(async () => {
-  fixture = await startFixture({ subpath: true, reading: true });
+  fixture = await startFixture({ subpath: true, cassette: true });
   ({ browser, server: rootSrv, sub: subSrv } = fixture);
   rootSite = rootSrv.directory;
   subSite = subSrv.directory;

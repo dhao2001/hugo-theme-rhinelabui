@@ -51,7 +51,7 @@ summaryLength = 60
   ]
 
 [params.rhine.article]
-  layout = "profile"
+  layout = "dossier"
 
 [params.rhine.article.license]
   enabled = true

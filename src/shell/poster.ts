@@ -43,7 +43,7 @@ export class Poster {
         ? (portrait.matches ? "portrait" : "landscape") : "home";
       const pending = scenePending &&
         (config.liveBackground !== "home" || ["home", "post"].includes(html.dataset.rlKind!));
-      const target = live || html.hasAttribute("data-rl-profile") ? "hidden" : key + (pending ? "-pending" : "");
+      const target = live || html.hasAttribute("data-rl-dossier") ? "hidden" : key + (pending ? "-pending" : "");
       if (requested === target) return;
       requested = target;
       if (target === "hidden") return;
@@ -85,7 +85,7 @@ export class Poster {
       base.after(image);
     };
     const observer = new MutationObserver(refresh);
-    observer.observe(html, { attributes: true, attributeFilter: ["class", "data-rl-kind", "data-rl-profile", "data-rl-motion"] });
+    observer.observe(html, { attributes: true, attributeFilter: ["class", "data-rl-kind", "data-rl-dossier", "data-rl-motion"] });
     portrait.addEventListener("change", refresh);
     reduced.addEventListener("change", refresh);
     requestAnimationFrame(() => requestAnimationFrame(refresh));

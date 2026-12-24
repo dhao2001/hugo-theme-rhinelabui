@@ -1,5 +1,5 @@
-import { consoleTiming as timing, switchConsoleTiming as switchTiming, type Cue } from "../shared/profile-timing";
-import { randomRange, type RackRoll } from "./profile-rack";
+import { consoleTiming as timing, switchConsoleTiming as switchTiming, type Cue } from "../shared/dossier-timing";
+import { randomRange, type RackRoll } from "./dossier-rack";
 
 export const printFrames = (rows: number) => [{ transform: `translateY(${rows}lh)` }, { transform: "none" }];
 export function blink(target: Element, dim = 0, pseudoElement?: string, delay = 0) {
@@ -12,7 +12,7 @@ const wave = "..:|!:...:|!!|:...:|!:...:|!";
 
 const primed = new WeakMap<Element, string>();
 const visibleTracks = (stage: HTMLElement) =>
-  [...stage.querySelectorAll(".rl-profile-log span")].filter(el => el.getClientRects().length);
+  [...stage.querySelectorAll(".rl-dossier-log span")].filter(el => el.getClientRects().length);
 
 function consoleRecord(stage: HTMLElement) {
   const key = stage.parentElement!.querySelector<HTMLElement>("[data-rl-id]")?.dataset.rlId || location.pathname;
@@ -42,18 +42,18 @@ function seek(roll: RackRoll, elapsed: number, { id, target, lock }: ReturnType<
 }
 
 function telemetry(track: Element, lines: string[]) {
-  track.classList.add("rl-profile-telemetry");
+  track.classList.add("rl-dossier-telemetry");
   const text = lines.join("\n");
   if (track.textContent !== text) track.textContent = text;
 }
 
 function restoreTrack(track: Element, text: string) {
-  track.classList.remove("rl-profile-telemetry");
+  track.classList.remove("rl-dossier-telemetry");
   track.textContent = text;
 }
 
 export function primeSwitchConsole(next: HTMLElement, roll: RackRoll) {
-  const stage = next.querySelector<HTMLElement>(".rl-profile-stage")!;
+  const stage = next.querySelector<HTMLElement>(".rl-dossier-stage")!;
   const tracks = visibleTracks(stage);
   const lines = seek(roll, Number(roll.clock.currentTime), consoleRecord(stage));
   tracks.forEach((track, i) => {
@@ -72,7 +72,7 @@ export function primeSwitchConsole(next: HTMLElement, roll: RackRoll) {
 export function switchConsole(stage: HTMLElement, roll: RackRoll, remaining: number,
   [start, length]: Cue, pulses: Animation[], effects: Animation[]) {
   const tracks = visibleTracks(stage);
-  stage.querySelectorAll(".rl-profile-terminal b").forEach((bar, i) => {
+  stage.querySelectorAll(".rl-dossier-terminal b").forEach((bar, i) => {
     if (bar.getClientRects().length) effects.push(blink(bar, .25, undefined, i * switchTiming.stagger));
   });
   if (!tracks.length) return;
@@ -121,9 +121,9 @@ export function switchConsole(stage: HTMLElement, roll: RackRoll, remaining: num
         if (steps[i] === step) return;
         steps[i] = step;
         if (step === rows) return restoreTrack(track, original[i]);
-        track.classList.remove("rl-profile-telemetry");
+        track.classList.remove("rl-dossier-telemetry");
         const code = document.createElement("code");
-        code.className = "rl-profile-telemetry";
+        code.className = "rl-dossier-telemetry";
         code.textContent = finalLines[i].slice(step).join("\n");
         track.replaceChildren(code, "\n" + archive[i].slice(0, step).join("\n"));
       });
@@ -141,9 +141,9 @@ export function switchConsole(stage: HTMLElement, roll: RackRoll, remaining: num
 
 export function liveConsole(post: HTMLElement, signal: AbortSignal) {
   const random = randomRange(location.pathname + "/console");
-  const tracks = [...post.querySelectorAll<HTMLElement>(".rl-profile-log span")];
-  const bars = [...post.querySelectorAll(".rl-profile-terminal b")];
-  const marks = [post.querySelector(".rl-profile-terminal")!, post.querySelector(".rl-profile-label")!];
+  const tracks = [...post.querySelectorAll<HTMLElement>(".rl-dossier-log span")];
+  const bars = [...post.querySelectorAll(".rl-dossier-terminal b")];
+  const marks = [post.querySelector(".rl-dossier-terminal")!, post.querySelector(".rl-dossier-label")!];
   const id = post.querySelector<HTMLElement>("[data-rl-id]")?.dataset.rlId;
   const blocks = [
     ["", "COLUMBIA DIGITAL ARCHIVE // RECORD INDEX ONLINE", `FILE CONTROL / ${id} // CLEARANCE CONFIRMED`],

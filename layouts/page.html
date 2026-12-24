@@ -2,15 +2,15 @@
 {{- $data := partialCached "rhine/archive-data.html" . site.Language.Lang -}}
 {{- $record := index $data.byPage .RelPermalink -}}
 {{- $isPost := eq (partial "rhine/kind.html" .) "post" -}}
-{{- $layout := partial "rhine/reading-layout.html" . -}}
-{{- $profile := eq $layout "profile" -}}
+{{- $layout := partial "rhine/article-layout.html" . -}}
+{{- $dossier := eq $layout "dossier" -}}
 {{- $toc := partial "rhine/toc-numbers.html" . -}}
 {{- $math := site.Params.rhine.math.enabled -}}
 {{- if isset .Params "math" }}{{ $math = .Params.math }}{{ end -}}
 {{ if $isPost }}
-<div class="rl-post{{ if $profile }} rl-post--profile{{ end }}">
-  {{ if $profile }}
-    {{ partial "rhine/profile-stage.html" (dict "page" . "record" $record) }}
+<div class="rl-post{{ if $dossier }} rl-post--dossier{{ end }}">
+  {{ if $dossier }}
+    {{ partial "rhine/dossier-stage.html" (dict "page" . "record" $record) }}
   {{ else }}
     <div class="rl-stage">
       <div class="rl-stage-slot" aria-hidden="true"></div>
@@ -24,16 +24,16 @@
     </div>
   {{ end }}
   <div class="rl-flow">
-    {{ if $profile }}<div class="rl-profile-plate" aria-hidden="true"></div>{{ end }}
+    {{ if $dossier }}<div class="rl-dossier-plate" aria-hidden="true"></div>{{ end }}
 {{ end }}
 <article class="rl-reader{{ if not $isPost }} rl-reader--page{{ end }}{{ if $toc.visible }} rl-reader--has-toc{{ end }}"
-  data-reading-layout="{{ $layout }}"
+  data-rl-layout="{{ $layout }}"
   {{ if $math }}data-rl-math="katex" data-rl-katex="{{ partial "rhine/external.html" "katex" | jsonify }}" data-rl-math-toc="{{ site.Params.rhine.math.renderTOC }}"{{ end }}
   {{ if site.Params.rhine.gallery.lightbox }} data-rl-gallery="{{ partial "rhine/external.html" "photoswipe" | jsonify }}"{{ end }} data-rl-path="{{ .Path }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
   <header class="rl-reader-head">
     <div class="rl-reader-eyebrow">
-      {{- if $profile -}}
-        <b><i>SECTION PROFILE</i></b><span><i>FILE {{ $record.id }} &nbsp; / &nbsp; {{ .Params.clearance | default "LEVEL 1" }}</i></span>
+      {{- if $dossier -}}
+        <b><i>ARCHIVE DOSSIER</i></b><span><i>FILE {{ $record.id }} &nbsp; / &nbsp; {{ .Params.clearance | default "LEVEL 1" }}</i></span>
       {{- else if $isPost -}}
         <span>FILE {{ $record.id }}</span><span>CLEARANCE // {{ .Params.clearance | default "LEVEL 1" }}</span>
       {{- else -}}

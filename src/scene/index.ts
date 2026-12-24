@@ -1,5 +1,5 @@
 // Ported from RhineLabUI. Copyright (c) 2026 LBEILC, MIT.
-import { liftMs } from "../shared/profile-timing";
+import { liftMs } from "../shared/dossier-timing";
 import * as THREE from "three";
 import { ArchiveVisibility } from "./archive-visibility";
 import { ArchiveDrawCoverage, ArchiveShadowCoverage } from "./archive-draw-coverage";
@@ -227,7 +227,7 @@ class ArchiveScene implements SceneController {
     this.cancelPointer();
     this.setHover(null);
     const previous = this.mode;
-    if (mode !== previous && this.profileStart !== undefined) this.setProfileLift(false);
+    if (mode !== previous && this.dossierStart !== undefined) this.setDossierLift(false);
     this.mode = mode;
     this.looping = true;
     this.targetReveal = 1;
@@ -726,9 +726,9 @@ class ArchiveScene implements SceneController {
   }
   // Keep this short movement independent of the much longer detail-mode
   // springs. Cancelling a navigation leaves the archive at its original pose.
-  private profileStart?: number;
-  setProfileLift(active: boolean) {
-    this.profileStart = active && this.mode === "archive" && this.motion.detailTransition
+  private dossierStart?: number;
+  setDossierLift(active: boolean) {
+    this.dossierStart = active && this.mode === "archive" && this.motion.detailTransition
       ? performance.now() / 1000 : undefined;
     this.wakeCadence();
     this.renderState.invalidate();
@@ -2567,10 +2567,10 @@ class ArchiveScene implements SceneController {
       }
     }
     this.appearance.setTheme(this.model, this.theme.sample(this.selectedCell, themeTime), 0);
-    const profileLift = this.profileStart === undefined ? 0 : 2.3 * ease((time - this.profileStart) * 1000 / liftMs);
+    const dossierLift = this.dossierStart === undefined ? 0 : 2.3 * ease((time - this.dossierStart) * 1000 / liftMs);
     this.model.position.set(
       chosen.x - trackX,
-      chosen.y + field(selectedRow, selectedLane) + this.lift.value + hoverLift(this.selectedCell) + profileLift,
+      chosen.y + field(selectedRow, selectedLane) + this.lift.value + hoverLift(this.selectedCell) + dossierLift,
       chosen.z + entryZ + this.rail.value,
     );
     // Extraction only changes elevation. Reframing belongs to the camera.

@@ -5,18 +5,18 @@ import { exposeScene } from "./film-harness.mjs";
 import { execFileSync } from "node:child_process";
 import { buildSite, waitLive } from "./harness.mjs";
 
-async function profileSite(t) {
+async function dossierSite(t) {
   const site = await featureSite(t);
-  await site.put("hugo.toml", site.config + '\n[params.rhine.article]\nlayout = "profile"\n');
+  await site.put("hugo.toml", site.config + '\n[params.rhine.article]\nlayout = "dossier"\n');
   const text = "Enough text to exercise the document scroll range.\n\n".repeat(16);
   for (const [path, front] of [
     ["posts/example", "fileNumber: ABC-023"],
     ["posts/nested/second", "rhineBadge: LAB"],
-    ["posts/classic", "rhineLayout: reading"],
+    ["posts/classic", "rhineLayout: cassette"],
     ["posts/invalid", "rhineLayout: unexpected"],
     ["notes/default", ""],
-    ["notes/custom", "rhineLayout: profile"],
-    ["about", "rhineLayout: profile"],
+    ["notes/custom", "rhineLayout: dossier"],
+    ["about", "rhineLayout: dossier"],
   ]) {
     await site.put("content/" + path + ".md", `---
 title: ${path}
@@ -37,29 +37,29 @@ ${text}`);
   return site;
 }
 
-test("profile applies across archive sections, allows per-record overrides and excludes standalone pages", async t => {
-  const site = await profileSite(t);
+test("dossier applies across archive sections, allows per-record overrides and excludes standalone pages", async t => {
+  const site = await dossierSite(t);
   site.build();
   const html = path => site.read(path + "/index.html");
   for (const path of ["posts/example", "posts/nested/second", "notes/default", "notes/custom"]) {
     const page = await html(path);
-    assert.match(page, /<html [^>]*data-rl-profile\b/, path);
-    assert.match(page, /data-reading-layout="profile"/, path);
-    assert.match(page, /class="rl-profile-stage"[^>]*aria-hidden="true"/, path);
+    assert.match(page, /<html [^>]*data-rl-dossier\b/, path);
+    assert.match(page, /data-rl-layout="dossier"/, path);
+    assert.match(page, /class="rl-dossier-stage"[^>]*aria-hidden="true"/, path);
     assert.doesNotMatch(page, /class="rl-stage-slot"/, path);
   }
   for (const path of ["posts/classic", "posts/invalid", "about"]) {
     const page = await html(path);
-    assert.match(page, /data-reading-layout="reading"/, path);
-    assert.doesNotMatch(page, /<html [^>]*data-rl-profile\b|class="rl-profile-stage"/, path);
+    assert.match(page, /data-rl-layout="cassette"/, path);
+    assert.doesNotMatch(page, /<html [^>]*data-rl-dossier\b|class="rl-dossier-stage"/, path);
   }
 });
 
-test("exampleSite builds and passes offline checks with the profile default", async t => {
+test("exampleSite builds and passes offline checks with the dossier default", async t => {
   const { dest, read } = await featureSite(t);
   const base = "https://example.org/blog/";
   buildSite(base, dest);
-  assert.match(await read("notes/explain-buffers/index.html"), /data-reading-layout="profile"/);
+  assert.match(await read("notes/explain-buffers/index.html"), /data-rl-layout="dossier"/);
   execFileSync("python3", ["scripts/ci/check-site.py", dest, base]);
 });
 
@@ -68,16 +68,16 @@ async function checkComposition(page, width, height) {
   const state = await page.evaluate(() => {
     const box = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
     return {
-      locator: box(".rl-profile-rail i"),
-      progress: box("[data-profile-progress]"),
-      logs: [...document.querySelectorAll(".rl-profile-log span")].map(el => el.scrollWidth - el.clientWidth),
-      statuses: [...document.querySelectorAll(".rl-profile-status")].map(el => el.scrollWidth - el.clientWidth),
-      upper: box(".rl-profile-terminal"), lower: box(".rl-profile-terminal + .rl-profile-terminal"),
-      label: box(".rl-profile-label"), section: box("[data-profile-section]"),
-      layers: ["terminal", "rack", "badge"].map(name => getComputedStyle(document.querySelector(".rl-profile-" + name)).zIndex),
+      locator: box(".rl-dossier-rail i"),
+      progress: box("[data-dossier-progress]"),
+      logs: [...document.querySelectorAll(".rl-dossier-log span")].map(el => el.scrollWidth - el.clientWidth),
+      statuses: [...document.querySelectorAll(".rl-dossier-status")].map(el => el.scrollWidth - el.clientWidth),
+      upper: box(".rl-dossier-terminal"), lower: box(".rl-dossier-terminal + .rl-dossier-terminal"),
+      label: box(".rl-dossier-label"), section: box("[data-dossier-section]"),
+      layers: ["terminal", "rack", "badge"].map(name => getComputedStyle(document.querySelector(".rl-dossier-" + name)).zIndex),
       overflow: document.documentElement.scrollWidth > innerWidth,
-      stage: box(".rl-profile-stage"), badge: box(".rl-profile-badge"), title: box("h1"),
-      rack: box(".rl-profile-rack"), header: box("#rl-hud-top"), reader: box(".rl-reader"),
+      stage: box(".rl-dossier-stage"), badge: box(".rl-dossier-badge"), title: box("h1"),
+      rack: box(".rl-dossier-rack"), header: box("#rl-hud-top"), reader: box(".rl-reader"),
     };
   });
   const { stage, badge, title, rack, header, reader } = state;
@@ -98,31 +98,31 @@ async function checkComposition(page, width, height) {
   }
 }
 
-test("the server-rendered profile fits narrow and wide screens without JS and prints only the article", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t), {}, { js: false });
+test("the server-rendered dossier fits narrow and wide screens without JS and prints only the article", async t => {
+  const { page, base, errors } = await featurePage(t, await dossierSite(t), {}, { js: false });
   await page.goto(base + "posts/example/");
-  assert.equal(await page.locator(".rl-profile-badge strong").textContent(), "ABC-023");
+  assert.equal(await page.locator(".rl-dossier-badge strong").textContent(), "ABC-023");
   assert.ok(await page.locator('.rl-toc a[href="#middle"]').isVisible());
   for (const size of [[920, 800], [1280, 800], [1440, 900], [1920, 1080], [2560, 1440], [3440, 1440],
     [1920, 600], [1280, 660], [768, 1024], [390, 844], [320, 568]]) await checkComposition(page, ...size);
   await page.emulateMedia({ media: "print" });
-  assert.equal(await page.locator(".rl-profile-stage").isVisible(), false);
+  assert.equal(await page.locator(".rl-dossier-stage").isVisible(), false);
   assert.ok(await page.locator(".rl-prose").isVisible());
   assert.deepEqual(errors, []);
 });
 
-test("profile deep links, reading progress and PJAX history work without downloading a scene", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t));
+test("dossier deep links, reading progress and PJAX history work without downloading a scene", async t => {
+  const { page, base, errors } = await featurePage(t, await dossierSite(t));
   const downloads = [];
   page.on("request", r => { if (/\/scene\.[^/]+\.js|\.glb$|\/poster-[^/]+\.webp$/.test(r.url())) downloads.push(r.url()); });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(base + "posts/example/#middle");
   await page.locator('.rl-toc a[href="#middle"][aria-current="location"]').waitFor();
-  const stage = page.locator(".rl-profile-stage");
-  const cursor = page.locator(".rl-profile-rail i");
+  const stage = page.locator(".rl-dossier-stage");
+  const cursor = page.locator(".rl-dossier-rail i");
   assert.deepEqual(await cursor.evaluate(el => el.getAnimations().map(a => a.effect.getTiming().duration)), [14900]);
   const initial = await page.evaluate(() => ({
-    viewport: { width: innerWidth, height: innerHeight }, scroll: scrollY, progress: document.querySelector("[data-profile-progress]").textContent,
+    viewport: { width: innerWidth, height: innerHeight }, scroll: scrollY, progress: document.querySelector("[data-dossier-progress]").textContent,
     visible: document.querySelector("#middle").getBoundingClientRect().top >=
       document.querySelector("#rl-hud-top").getBoundingClientRect().bottom - 1,
   }));
@@ -130,15 +130,15 @@ test("profile deep links, reading progress and PJAX history work without downloa
   assert.match(initial.progress, /[1-9]\d?%/);
   const shell = await page.locator("#rl-main").elementHandle();
   await page.evaluate(url => Rhine.navigate(url), base + "posts/nested/second/");
-  assert.equal(await page.locator(".rl-profile-badge strong").textContent(), "LAB");
+  assert.equal(await page.locator(".rl-dossier-badge strong").textContent(), "LAB");
   assert.equal(await page.evaluate(() => scrollY), 0);
   await page.evaluate(() => scrollTo({ top: document.scrollingElement.scrollHeight, behavior: "instant" }));
-  await page.waitForFunction(() => document.querySelector("[data-profile-progress]").textContent.includes("100%"));
+  await page.waitForFunction(() => document.querySelector("[data-dossier-progress]").textContent.includes("100%"));
   await finishEntrance(page);
   for (const height of [800, 660]) {
     await page.setViewportSize({ width: 1280, height });
     const positions = await stage.evaluate(el => {
-      const marker = el.querySelector(".rl-profile-rail i");
+      const marker = el.querySelector(".rl-dossier-rail i");
       const [animation] = marker.getAnimations();
       animation.pause();
       const rail = marker.parentElement.getBoundingClientRect();
@@ -148,7 +148,7 @@ test("profile deep links, reading progress and PJAX history work without downloa
         const rect = marker.getBoundingClientRect();
         return (rect.top + rect.height / 2 - rail.top) / rail.height;
       });
-      const badge = el.querySelector(".rl-profile-badge").getBoundingClientRect();
+      const badge = el.querySelector(".rl-dossier-badge").getBoundingClientRect();
       return { start, samples, bottom: (badge.bottom - rail.top) / rail.height };
     });
     const { start, samples } = positions;
@@ -157,11 +157,11 @@ test("profile deep links, reading progress and PJAX history work without downloa
   }
   await page.setViewportSize(initial.viewport);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.waitForFunction(() => !document.querySelector(".rl-profile-rail i").getAnimations().length);
+  await page.waitForFunction(() => !document.querySelector(".rl-dossier-rail i").getAnimations().length);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goBack();
   await page.locator('html:not(.rl-swapping) article[data-rl-id="ABC-023"]').waitFor();
-  await page.waitForFunction(value => document.querySelector("[data-profile-progress]").textContent === value, initial.progress);
+  await page.waitForFunction(value => document.querySelector("[data-dossier-progress]").textContent === value, initial.progress);
   assert.equal(await page.evaluate(() => scrollY), initial.scroll);
   assert.ok(await shell.evaluate(el => el.isConnected));
   await page.evaluate(() => localStorage.setItem("rl-settings", JSON.stringify({ fullEffects: "off" })));
@@ -172,15 +172,15 @@ test("profile deep links, reading progress and PJAX history work without downloa
   assert.deepEqual(errors, []);
 });
 
-test("switching from the live archive to profile parks the canvas and restores it for reading and home", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t), {}, { viewport: { width: 480, height: 300 } });
+test("switching from the live archive to dossier parks the canvas and restores it for cassette and home", async t => {
+  const { page, base, errors } = await featurePage(t, await dossierSite(t), {}, { viewport: { width: 480, height: 300 } });
   await exposeScene(page);
   page.setDefaultTimeout(90000);
   const downloads = [];
   page.on("request", r => { if (/\/scene\.[^/]+\.js|\.glb$/.test(r.url())) downloads.push(r.url()); });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(base + "notes/short/");
-  await page.waitForFunction(() => document.querySelector("[data-profile-section]").textContent === "SECTION 01 / 01");
+  await page.waitForFunction(() => document.querySelector("[data-dossier-section]").textContent === "SECTION 01 / 01");
   assert.deepEqual(downloads, []);
   await page.evaluate(url => Rhine.navigate(url), base);
   await waitLive(page);
@@ -189,14 +189,14 @@ test("switching from the live archive to profile parks the canvas and restores i
     window.restY = scene.model.position.y;
     Rhine.navigate(document.querySelector('[data-rl-action="open"]').href);
   });
-  await page.waitForFunction(() => scene.profileStart !== undefined && scene.model.position.y > restY + .1);
+  await page.waitForFunction(() => scene.dossierStart !== undefined && scene.model.position.y > restY + .1);
   await page.evaluate(url => Rhine.navigate(url), base);
   await page.waitForFunction(() => scene.mode === "archive" && !scene.paused &&
-    scene.profileStart === undefined && Math.abs(scene.model.position.y - restY) < .1);
+    scene.dossierStart === undefined && Math.abs(scene.model.position.y - restY) < .1);
   const canvas = await page.locator("#rl-scene canvas").elementHandle();
   const navigate = path => page.evaluate(url => Rhine.navigate(url), base + path);
   await navigate("posts/example/");
-  await page.locator("html[data-rl-profile] .rl-profile-badge").waitFor();
+  await page.locator("html[data-rl-dossier] .rl-dossier-badge").waitFor();
   assert.ok(await page.evaluate(() => scene.paused && !scene.raf));
   assert.equal(await canvas.isVisible(), false);
   await navigate("posts/classic/");
@@ -221,19 +221,19 @@ test("switching from the live archive to profile parks the canvas and restores i
 });
 
 async function finishEntrance(page) {
-  await page.locator(".rl-post--profile").evaluate(el => {
+  await page.locator(".rl-post--dossier").evaluate(el => {
     for (const a of el.getAnimations({ subtree: true })) if (a.effect.getTiming().iterations !== Infinity) a.finish();
   });
-  await page.waitForFunction(() => !document.querySelector(".rl-profile-building"));
-  assert.equal(await page.locator(".rl-profile-sleeve").count(), 12);
+  await page.waitForFunction(() => !document.querySelector(".rl-dossier-building"));
+  assert.equal(await page.locator(".rl-dossier-sleeve").count(), 12);
 }
 
 async function nextGesture(page) {
   await page.clock.fastForward("00:16");
-  return page.locator(".rl-profile-rack").evaluate(el => {
-    const lights = [...el.querySelectorAll(".rl-profile-reflection")];
+  return page.locator(".rl-dossier-rack").evaluate(el => {
+    const lights = [...el.querySelectorAll(".rl-dossier-reflection")];
     const delays = lights.map(light => light.getAnimations()[0]?.effect.getTiming().delay);
-    const flips = [...el.querySelectorAll(".rl-profile-disk")].flatMap(d => d.getAnimations());
+    const flips = [...el.querySelectorAll(".rl-dossier-disk")].flatMap(d => d.getAnimations());
     if (lights.length !== 12 || lights.some(l => l.getAnimations().length !== 1)) throw Error("overlap or missing light");
     if (flips.length && flips.length !== 12) throw Error("partial flip");
     if (!delays.every((d, i) => !i || d < delays[i - 1])) throw Error("wrong direction");
@@ -247,18 +247,18 @@ async function startFlip(page, url) {
   await finishEntrance(page);
   for (let i = 0; i < 3; i++) {
     if (await nextGesture(page) === "flip") return;
-    await page.locator(".rl-profile-rack").evaluate(el => el.getAnimations({ subtree: true }).forEach(a => a.finish()));
+    await page.locator(".rl-dossier-rack").evaluate(el => el.getAnimations({ subtree: true }).forEach(a => a.finish()));
   }
   assert.fail("missing flip");
 }
 
-test("profile settles an active flip and rolls the conveyor continuously across article switches", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t));
+test("dossier settles an active flip and rolls the conveyor continuously across article switches", async t => {
+  const { page, base, errors } = await featurePage(t, await dossierSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await startFlip(page, base + "posts/example/");
-  const rack = await page.locator(".rl-profile-rack").elementHandle();
+  const rack = await page.locator(".rl-dossier-rack").elementHandle();
   const state = await rack.evaluate(async (el, url) => {
-    const disk = el.querySelector(".rl-profile-disk");
+    const disk = el.querySelector(".rl-dossier-disk");
     const swing = disk.getAnimations()[0];
     swing.pause();
     const { delay, duration } = swing.effect.getTiming();
@@ -266,36 +266,36 @@ test("profile settles an active flip and rolls the conveyor continuously across 
     const pose = () => new DOMMatrix(getComputedStyle(disk).transform).toFloat32Array();
     const tilt = pose();
     let smooth, clock;
-    el.closest("#rl-swap").addEventListener("profile-exit", () => queueMicrotask(() => {
+    el.closest("#rl-swap").addEventListener("dossier-exit", () => queueMicrotask(() => {
       smooth = swing.playState === "idle" && pose().every((value, i) => Math.abs(value - tilt[i]) < .01);
       clock = el.getAnimations()[0];
     }), { once: true });
     await Rhine.navigate(url);
     const remaining = clock.effect.getTiming().duration - clock.currentTime;
     const start = selector => document.querySelector(selector).getAnimations()[0].effect.getTiming().delay;
-    const reads = [...el.querySelectorAll(".rl-profile-sleeve:not([data-rack-clone]) .rl-profile-reflection")]
+    const reads = [...el.querySelectorAll(".rl-dossier-sleeve:not([data-rack-clone]) .rl-dossier-reflection")]
       .map(light => light.getAnimations()[0].effect.getTiming().delay);
     return {
-      smooth, carried: el === document.querySelector(".rl-profile-rack") && el.getAnimations()[0] === clock,
-      delayed: [start(".rl-profile-badge strong"), start(".rl-reader-eyebrow b"), ...reads].every(d => d > remaining),
+      smooth, carried: el === document.querySelector(".rl-dossier-rack") && el.getAnimations()[0] === clock,
+      delayed: [start(".rl-dossier-badge strong"), start(".rl-reader-eyebrow b"), ...reads].every(d => d > remaining),
       reverse: reads.every((d, i) => !i || d < reads[i - 1]),
-      building: !!document.querySelector(".rl-profile-building"), reading: el.classList.contains("rl-profile-reading"),
+      building: !!document.querySelector(".rl-dossier-building"), reading: el.classList.contains("rl-dossier-reading"),
     };
   }, base + "notes/default/");
   assert.deepEqual(state, { smooth: true, carried: true, delayed: true, reverse: true, building: false, reading: false });
   await page.waitForFunction(() => getComputedStyle(document.querySelector(".rl-reader")).opacity === "1");
-  assert.equal(await page.locator(".rl-profile-sleeve").count(), 15);
-  await page.locator(".rl-profile-rack.rl-profile-reading").waitFor();
-  assert.equal(await page.locator(".rl-profile-sleeve").count(), 12);
+  assert.equal(await page.locator(".rl-dossier-sleeve").count(), 15);
+  await page.locator(".rl-dossier-rack.rl-dossier-reading").waitFor();
+  assert.equal(await page.locator(".rl-dossier-sleeve").count(), 12);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.waitForFunction(() => !document.querySelector(".rl-profile-stage").getAnimations({ subtree: true }).length);
-  assert.match(await page.locator(".rl-profile-label span").textContent(), /notes/i);
+  await page.waitForFunction(() => !document.querySelector(".rl-dossier-stage").getAnimations({ subtree: true }).length);
+  assert.match(await page.locator(".rl-dossier-label span").textContent(), /notes/i);
   assert.deepEqual(errors, []);
 });
 
 test("switch console tracks optical travel and reverse reads, then restores both archive buffers", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t));
-  const logs = page.locator(".rl-profile-log span");
+  const { page, base, errors } = await featurePage(t, await dossierSite(t));
+  const logs = page.locator(".rl-dossier-log span");
   for (const [width, height] of [[1280, 800], [1280, 640], [390, 840]]) {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -306,15 +306,15 @@ test("switch console tracks optical travel and reverse reads, then restores both
       const doc = new DOMParser().parseFromString(await (await fetch(url)).text(), "text/html");
       let firstFrame;
       document.addEventListener("rl:beforeswap", () => requestAnimationFrame(() => {
-        firstFrame = document.querySelector(".rl-profile-log span").textContent;
+        firstFrame = document.querySelector(".rl-dossier-log span").textContent;
       }), { once: true });
       await Rhine.navigate(url);
-      return { firstFrame, destination: [...doc.querySelectorAll(".rl-profile-log span")].map(el => el.textContent) };
+      return { firstFrame, destination: [...doc.querySelectorAll(".rl-dossier-log span")].map(el => el.textContent) };
     }, base + "notes/default/");
     assert.match(firstFrame, /^ARCHIVE BUS \/\/ OPTICAL SEEK\n/);
-    const { frames, handoff } = await page.locator(".rl-profile-stage").evaluate(async stage => {
-      const tracks = [...stage.querySelectorAll(".rl-profile-log span")].filter(el => el.getClientRects().length);
-      const pulses = [...stage.querySelectorAll(".rl-profile-sleeve:not([data-rack-clone]) .rl-profile-reflection")]
+    const { frames, handoff } = await page.locator(".rl-dossier-stage").evaluate(async stage => {
+      const tracks = [...stage.querySelectorAll(".rl-dossier-log span")].filter(el => el.getClientRects().length);
+      const pulses = [...stage.querySelectorAll(".rl-dossier-sleeve:not([data-rack-clone]) .rl-dossier-reflection")]
         .reverse().map(el => el.getAnimations()[0].effect.getTiming());
       const animations = stage.getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations !== Infinity);
       animations.forEach(a => a.pause());
@@ -322,7 +322,7 @@ test("switch console tracks optical travel and reverse reads, then restores both
         animations.forEach(a => { a.currentTime = time; });
         await new Promise(requestAnimationFrame);
         for (const track of tracks) {
-          const style = getComputedStyle(track.closest(".rl-profile-log"));
+          const style = getComputedStyle(track.closest(".rl-dossier-log"));
           if (+style.opacity <= 0 || style.clipPath !== "none" || track.scrollWidth > track.clientWidth ||
             track.textContent.split("\n").some(line => !/^[ -~]{1,28}$/.test(line))) throw Error(track.textContent);
         }
@@ -336,7 +336,7 @@ test("switch console tracks optical travel and reverse reads, then restores both
       await new Promise(requestAnimationFrame);
       const handoff = tracks.map((track, i) => ({
         outgoing: outgoing[i], lines: track.textContent.split("\n"),
-        tail: track.querySelector("code.rl-profile-telemetry")?.textContent,
+        tail: track.querySelector("code.rl-dossier-telemetry")?.textContent,
         overflow: track.scrollWidth - track.clientWidth,
         height: track.getBoundingClientRect().height / parseFloat(getComputedStyle(track).lineHeight),
         transform: getComputedStyle(track).transform,
@@ -366,22 +366,22 @@ test("switch console tracks optical travel and reverse reads, then restores both
     await page.evaluate(url => Rhine.navigate(url), base + "posts/example/");
     assert.match(await logs.first().textContent(), /SEEK  \[/);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.waitForFunction(() => !document.querySelector(".rl-profile-telemetry"));
+    await page.waitForFunction(() => !document.querySelector(".rl-dossier-telemetry"));
     assert.deepEqual(await logs.allTextContents(), source);
   }
   assert.deepEqual(errors, []);
 });
 
-test("interrupting a profile conveyor transfer before reader mount disposes the unclaimed roll", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t));
+test("interrupting a dossier conveyor transfer before reader mount disposes the unclaimed roll", async t => {
+  const { page, base, errors } = await featurePage(t, await dossierSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(base + "posts/example/");
-  const rack = await page.locator(".rl-profile-rack").elementHandle();
+  const rack = await page.locator(".rl-dossier-rack").elementHandle();
   await page.evaluate(base => new Promise(resolve => {
     document.addEventListener("rl:beforeswap", () => {
-      window.roll = document.querySelector(".rl-profile-rack").getAnimations()[0];
+      window.roll = document.querySelector(".rl-dossier-rack").getAnimations()[0];
       requestAnimationFrame(() => {
-        window.unclaimed = document.querySelector(".rl-profile-log span");
+        window.unclaimed = document.querySelector(".rl-dossier-log span");
         resolve(Rhine.navigate(base + "about/"));
       });
     }, { once: true });
@@ -389,25 +389,25 @@ test("interrupting a profile conveyor transfer before reader mount disposes the 
   }), base);
   assert.equal(await page.evaluate(() => roll.playState), "idle");
   assert.match(await page.evaluate(() => unclaimed.textContent), /^COLUMBIA DIGITAL ARCHIVE/);
-  assert.equal(await page.evaluate(() => unclaimed.classList.contains("rl-profile-telemetry")), false);
-  assert.equal(await rack.evaluate(el => el.querySelectorAll(".rl-profile-sleeve").length), 12);
-  assert.equal(await page.locator(".rl-swapping,.rl-profile-switch,.rl-profile-leaving").count(), 0);
+  assert.equal(await page.evaluate(() => unclaimed.classList.contains("rl-dossier-telemetry")), false);
+  assert.equal(await rack.evaluate(el => el.querySelectorAll(".rl-dossier-sleeve").length), 12);
+  assert.equal(await page.locator(".rl-swapping,.rl-dossier-switch,.rl-dossier-leaving").count(), 0);
   assert.deepEqual(errors, []);
 });
 
-test("profile carries both locator directions but skips the conveyor for history and fragments", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t));
+test("dossier carries both locator directions but skips the conveyor for history and fragments", async t => {
+  const { page, base, errors } = await featurePage(t, await dossierSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(base + "posts/example/");
   await finishEntrance(page);
   await page.evaluate(() => document.querySelector("#middle").scrollIntoView({ behavior: "instant" }));
-  await page.waitForFunction(() => document.querySelector(".rl-profile-log span").textContent.includes(
+  await page.waitForFunction(() => document.querySelector(".rl-dossier-log span").textContent.includes(
     "CHAPTER REGISTER UPDATED\nACTIVE SECTION 02 / 03 // OFFSET SYNCHRONIZED"));
   await page.evaluate(() => scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
-  await page.waitForFunction(() => document.querySelector("[data-profile-progress]").textContent.includes("100%"));
+  await page.waitForFunction(() => document.querySelector("[data-dossier-progress]").textContent.includes("100%"));
   for (const [phase, path] of [[3000, "notes/default/"], [11000, "posts/nested/second/"]]) {
     const delta = await page.evaluate(async ([phase, url]) => {
-      const animations = () => document.querySelector(".rl-profile-rail i").getAnimations();
+      const animations = () => document.querySelector(".rl-dossier-rail i").getAnimations();
       animations()[0].currentTime = phase;
       const start = performance.now();
       await Rhine.navigate(url);
@@ -430,27 +430,27 @@ test("profile carries both locator directions but skips the conveyor for history
 });
 
 test("a scrolled-away banner rolls after swap and releases its sleeves on interruption", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  const { page, base, errors } = await featurePage(t, await dossierSite(t));
   await page.setViewportSize({ width: 390, height: 840 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(base + "posts/example/#middle");
-  const old = await page.locator(".rl-profile-rack").elementHandle();
+  const old = await page.locator(".rl-dossier-rack").elementHandle();
   assert.ok(await old.evaluate(el => el.getBoundingClientRect().bottom < 0));
   await page.evaluate(url => Rhine.navigate(url), base + "notes/default/");
   assert.equal(await old.evaluate(el => el.isConnected), false);
-  const rack = await page.locator(".rl-profile-rack").elementHandle();
-  assert.equal(await page.locator(".rl-profile-sleeve").count(), 15);
+  const rack = await page.locator(".rl-dossier-rack").elementHandle();
+  assert.equal(await page.locator(".rl-dossier-sleeve").count(), 15);
   await page.evaluate(url => Rhine.navigate(url), base + "about/");
-  assert.equal(await rack.evaluate(el => el.querySelectorAll(".rl-profile-sleeve").length), 12);
+  assert.equal(await rack.evaluate(el => el.querySelectorAll(".rl-dossier-sleeve").length), 12);
   assert.deepEqual(errors, []);
 });
 
-test("profile orders the disk feed, shortens banner entry and skips entry on history traversal", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t));
+test("dossier orders the disk feed, shortens banner entry and skips entry on history traversal", async t => {
+  const { page, base, errors } = await featurePage(t, await dossierSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => {
     document.addEventListener("rl:navigate", () => queueMicrotask(() => {
-      const post = document.querySelector(".rl-post--profile");
+      const post = document.querySelector(".rl-post--dossier");
       if (!post) return;
       window.sequence = post.getAnimations({ subtree: true }).filter(a => a.effect.getTiming().iterations !== Infinity);
       sequence.forEach(a => a.pause());
@@ -470,14 +470,14 @@ test("profile orders the disk feed, shortens banner entry and skips entry on his
       };
       return {
         text: range(".rl-reader", "opacity"),
-        count: document.querySelectorAll(".rl-profile-sleeve").length,
-        feed: range(".rl-profile-rack", undefined),
-        scan: range(".rl-profile-badge strong"),
+        count: document.querySelectorAll(".rl-dossier-sleeve").length,
+        feed: range(".rl-dossier-rack", undefined),
+        scan: range(".rl-dossier-badge strong"),
         plaque: range(".rl-reader-eyebrow b", "transform"),
-        firstRead: range(".rl-profile-sleeve:nth-child(12) .rl-profile-reflection", "opacity"),
-        lastRead: range(".rl-profile-reflection", "opacity"),
-        plate: range(".rl-profile-plate", "transform"),
-        log: range(".rl-profile-log span", "transform"),
+        firstRead: range(".rl-dossier-sleeve:nth-child(12) .rl-dossier-reflection", "opacity"),
+        lastRead: range(".rl-dossier-reflection", "opacity"),
+        plate: range(".rl-dossier-plate", "transform"),
+        log: range(".rl-dossier-log span", "transform"),
         hidden: sequence.some(a => !a.effect.target.getClientRects().length),
       };
     });
@@ -490,20 +490,20 @@ test("profile orders the disk feed, shortens banner entry and skips entry on his
     assert.ok(plate.end < log.start && lastRead.end < log.start);
     totals.push(log.end);
     await finishEntrance(page);
-    assert.equal(await page.locator(".rl-profile-rail i").evaluate(el => el.getAnimations().length), width === 390 ? 0 : 1);
+    assert.equal(await page.locator(".rl-dossier-rail i").evaluate(el => el.getAnimations().length), width === 390 ? 0 : 1);
     await page.evaluate(url => { window.departure = Rhine.navigate(url); }, base + "about/");
-    await page.locator(".rl-profile-leaving .rl-profile-sleeve:nth-last-child(20)").waitFor({ state: "attached" });
-    assert.ok(await page.locator(".rl-profile-stage").evaluate(stage =>
-      getComputedStyle(stage).opacity === "1" && !stage.classList.contains("rl-profile-arriving") &&
-      [...stage.querySelectorAll(".rl-profile-sleeve")].every(el => Number(getComputedStyle(el).opacity) > 0)));
+    await page.locator(".rl-dossier-leaving .rl-dossier-sleeve:nth-last-child(20)").waitFor({ state: "attached" });
+    assert.ok(await page.locator(".rl-dossier-stage").evaluate(stage =>
+      getComputedStyle(stage).opacity === "1" && !stage.classList.contains("rl-dossier-arriving") &&
+      [...stage.querySelectorAll(".rl-dossier-sleeve")].every(el => Number(getComputedStyle(el).opacity) > 0)));
     await page.evaluate(() => window.departure);
     await page.goBack();
-    await page.locator("html[data-rl-profile]:not(.rl-swapping)").waitFor();
+    await page.locator("html[data-rl-dossier]:not(.rl-swapping)").waitFor();
     assert.equal(await page.evaluate(() => window.sequence.length), 0);
     await page.goBack();
     await page.locator('html[data-rl-kind="page"]:not(.rl-swapping)').waitFor({ state: "attached" });
     await page.goForward();
-    await page.locator("html[data-rl-profile]:not(.rl-swapping)").waitFor();
+    await page.locator("html[data-rl-dossier]:not(.rl-swapping)").waitFor();
     assert.equal(await page.evaluate(() => window.sequence.length), 0);
     await page.goForward();
     await page.locator('html[data-rl-kind="page"]:not(.rl-swapping)').waitFor({ state: "attached" });
@@ -512,20 +512,20 @@ test("profile orders the disk feed, shortens banner entry and skips entry on his
   assert.deepEqual(errors, []);
 });
 
-test("profile repeats the staggered swing even with the 3D background off", async t => {
-  const site = await profileSite(t);
-  await site.put("hugo.toml", site.config + '\n[params.rhine]\nliveBackground = "off"\n[params.rhine.article]\nlayout = "profile"\n');
+test("dossier repeats the staggered swing even with the 3D background off", async t => {
+  const site = await dossierSite(t);
+  await site.put("hugo.toml", site.config + '\n[params.rhine]\nliveBackground = "off"\n[params.rhine.article]\nlayout = "dossier"\n');
   const { page, base, errors } = await featurePage(t, site);
   // Explicit full motion overrides the fixture's reduced OS preference.
   await page.addInitScript(() => localStorage.setItem("rl-settings", '{"motion":"full"}'));
   await startFlip(page, base + "posts/example/");
-  const rack = page.locator(".rl-profile-rack");
-  const disks = await rack.evaluate(el => [...el.querySelectorAll(".rl-profile-disk")].map(disk => {
+  const rack = page.locator(".rl-dossier-rack");
+  const disks = await rack.evaluate(el => [...el.querySelectorAll(".rl-dossier-disk")].map(disk => {
     const swing = disk.getAnimations().find(a => a.effect.getKeyframes()[0].transform);
     const { delay, duration } = swing.effect.getTiming();
     const frames = swing.effect.getKeyframes();
     const stops = frames.map(f => f.computedOffset);
-    const light = disk.querySelector(".rl-profile-reflection");
+    const light = disk.querySelector(".rl-dossier-reflection");
     const reflection = light?.getAnimations()[0];
     const samples = [];
     if (reflection) {
@@ -565,14 +565,14 @@ test("profile repeats the staggered swing even with the 3D background off", asyn
 });
 
 test("idle rack deals balanced serial waves while diagnostics scroll above pinned readouts", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  const { page, base, errors } = await featurePage(t, await dossierSite(t));
   await page.clock.install();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(base + "posts/example/");
   assert.equal(await page.locator(".rl-reader").evaluate(el => getComputedStyle(el).opacity), "1");
   await finishEntrance(page);
-  const tracks = page.locator(".rl-profile-log span");
-  const pinned = page.locator(".rl-profile-log i");
+  const tracks = page.locator(".rl-dossier-log span");
+  const pinned = page.locator(".rl-dossier-log i");
   const initial = await tracks.allTextContents();
   const readings = await pinned.allTextContents();
   assert.deepEqual(initial.map(text => text.split("\n").length), [7, 4]);
@@ -580,13 +580,13 @@ test("idle rack deals balanced serial waves while diagnostics scroll above pinne
   const actions = [];
   for (let i = 0; i < 8; i++) {
     actions.push(await nextGesture(page));
-    await page.locator(".rl-profile-rack").evaluate(el => {
+    await page.locator(".rl-dossier-rack").evaluate(el => {
       const animations = el.getAnimations({ subtree: true });
       animations.slice(1).forEach(a => a.finish());
       animations[0].pause();
     });
     await page.clock.fastForward("00:16");
-    assert.equal(await page.locator(".rl-profile-rack").evaluate(el => {
+    assert.equal(await page.locator(".rl-dossier-rack").evaluate(el => {
       const animations = el.getAnimations({ subtree: true });
       animations.forEach(a => a.finish());
       return animations.length;
@@ -597,31 +597,31 @@ test("idle rack deals balanced serial waves while diagnostics scroll above pinne
   assert.ok((await tracks.allTextContents()).every((value, i) => value !== initial[i]));
   assert.deepEqual(await pinned.allTextContents(), readings);
   await page.locator('.rl-toc a[href="#middle"]').evaluate(el => el.click());
-  assert.equal(await page.locator(".rl-profile-reading .rl-profile-reflection").count(), 12);
+  assert.equal(await page.locator(".rl-dossier-reading .rl-dossier-reflection").count(), 12);
   assert.deepEqual(errors, []);
 });
 
 test("disabling motion restores the label, removes transport sleeves and releases a paused exit", async t => {
-  const { page, base, errors } = await featurePage(t, await profileSite(t));
+  const { page, base, errors } = await featurePage(t, await dossierSite(t));
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 960, height: 480 });
   await page.goto(base + "posts/example/");
-  const label = page.locator(".rl-profile-label span");
+  const label = page.locator(".rl-dossier-label span");
   assert.equal(await label.textContent(), "SELECTING FILES");
-  assert.equal(await page.locator(".rl-profile-sleeve").count(), 20);
-  assert.ok(await page.locator(".rl-profile-log").evaluateAll(logs =>
+  assert.equal(await page.locator(".rl-dossier-sleeve").count(), 20);
+  assert.ok(await page.locator(".rl-dossier-log").evaluateAll(logs =>
     logs.every(log => !log.getAnimations({ subtree: true }).length)));
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.waitForFunction(() => !document.querySelector(".rl-profile-building"));
+  await page.waitForFunction(() => !document.querySelector(".rl-dossier-building"));
   assert.notEqual(await label.textContent(), "SELECTING FILES");
-  assert.equal(await page.locator(".rl-profile-sleeve").count(), 12);
+  assert.equal(await page.locator(".rl-dossier-sleeve").count(), 12);
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.waitForSelector('html[data-rl-motion="full"]');
   await page.evaluate(url => {
     window.departure = Rhine.navigate(url);
   }, base + "about/");
   await page.waitForFunction(() => {
-    if (!document.querySelector(".rl-profile-leaving")) return false;
+    if (!document.querySelector(".rl-dossier-leaving")) return false;
     const wait = document.documentElement.getAnimations().find(a => !a.effect.getKeyframes().length);
     wait?.pause();
     return !!wait;

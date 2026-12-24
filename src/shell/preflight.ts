@@ -1,4 +1,4 @@
-import { pendingMs } from "../shared/profile-timing";
+import { pendingMs } from "../shared/dossier-timing";
 import { reducedMotion, shouldPlayBoot } from "../shared/boot-policy";
 import { compactScreen, liteEffects } from "./device";
 import type { Config, Preferences } from "./settings";
@@ -10,13 +10,13 @@ try {
   let values: Preferences = {};
   try { values = JSON.parse(localStorage.getItem("rl-settings") || "{}") ?? {}; } catch { /* Optional storage. */ }
   const home = html.dataset.rlKind === "home";
-  if (html.hasAttribute("data-rl-profile")) {
+  if (html.hasAttribute("data-rl-dossier")) {
     // Reserve only the decorative layer. Even a stalled module must leave the article readable.
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     if (!location.hash && navigation?.type !== "back_forward" && !liteEffects(values.fullEffects ?? config.fullEffects, compactScreen()) &&
         !reducedMotion(values.motion, matchMedia("(prefers-reduced-motion: reduce)").matches)) {
-      html.classList.add("rl-profile-pending");
-      const reveal = () => html.classList.remove("rl-profile-pending");
+      html.classList.add("rl-dossier-pending");
+      const reveal = () => html.classList.remove("rl-dossier-pending");
       document.addEventListener("DOMContentLoaded", reveal, { once: true });
       setTimeout(reveal, pendingMs);
     }

@@ -1,0 +1,5 @@
+{{- $layout := "cassette" -}}
+{{- if eq (partial "rhine/kind.html" .) "post" -}}
+  {{- if eq (.Params.rhineLayout | default site.Params.rhine.article.layout) "dossier" }}{{ $layout = "dossier" }}{{ end -}}
+{{- end -}}
+{{- return $layout -}}

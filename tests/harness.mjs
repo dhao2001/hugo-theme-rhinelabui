@@ -1,12 +1,12 @@
-import { createSite, readingConfig } from "../scripts/runtime/site.mjs";
+import { createSite, cassetteConfig } from "../scripts/runtime/site.mjs";
 import { launch } from "../scripts/runtime/browser.mjs";
 
 export { launch };
 export { buildSite, serve } from "../scripts/runtime/site.mjs";
 export { openPage } from "../scripts/runtime/page.mjs";
 
-export async function startFixture({ subpath = false, reading = false } = {}) {
-  const options = reading ? { config: readingConfig } : undefined;
+export async function startFixture({ subpath = false, cassette = false } = {}) {
+  const options = cassette ? { config: cassetteConfig } : undefined;
   const server = await createSite("/", options);
   let browser, sub;
   async function close() {

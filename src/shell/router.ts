@@ -1,5 +1,5 @@
-import { exit, sceneFade, swapMs } from "../shared/profile-timing";
-import { prepareProfile, leaveProfile, liftProfileCard, profileMotion, stickyProfile } from "./profile";
+import { exit, sceneFade, swapMs } from "../shared/dossier-timing";
+import { prepareDossier, leaveDossier, liftDossierCard, dossierMotion, stickyDossier } from "./dossier";
 import type { SceneManager } from "./scene";
 import { prepareToc } from "./reader";
 import { HudMorph } from "./hud-morph";
@@ -169,23 +169,23 @@ export class Router {
       const script = page.querySelector<HTMLScriptElement>('script#rl-shell[src]');
       if (page.documentElement.lang !== document.documentElement.lang) throw new Error("Language changed");
       if (!next || !current || !script || new URL(script.getAttribute("src")!, href).href !== this.scriptURL) throw new Error("Shell changed");
-      const profile = page.documentElement.hasAttribute("data-rl-profile");
-      const previous = document.documentElement.hasAttribute("data-rl-profile");
-      const animate = (previous || profile) && profileMotion(this.settings);
-      const lift = animate && profile && !previous && !restore && !fragment
-        ? liftProfileCard(current, requestURL, this.scene.controller, controller.signal) : undefined;
-      const cinematicSwitch = previous && profile && animate && !restore && !fragment;
+      const dossier = page.documentElement.hasAttribute("data-rl-dossier");
+      const previous = document.documentElement.hasAttribute("data-rl-dossier");
+      const animate = (previous || dossier) && dossierMotion(this.settings);
+      const lift = animate && dossier && !previous && !restore && !fragment
+        ? liftDossierCard(current, requestURL, this.scene.controller, controller.signal) : undefined;
+      const cinematicSwitch = previous && dossier && animate && !restore && !fragment;
       let exitTime = cinematicSwitch ? exit.switch : swapMs;
-      if (animate && previous && !profile && !restore) {
+      if (animate && previous && !dossier && !restore) {
         exitTime = next.dataset.rlKind === "home" ? exit.home : exit.page;
-        if (!stickyProfile(current)) exitTime = exit.banner;
+        if (!stickyDossier(current)) exitTime = exit.banner;
       }
-      const departure = cinematicSwitch || (animate && previous && !profile && !restore)
-        ? leaveProfile(current, cinematicSwitch, exitTime, controller.signal) : undefined;
+      const departure = cinematicSwitch || (animate && previous && !dossier && !restore)
+        ? leaveDossier(current, cinematicSwitch, exitTime, controller.signal) : undefined;
       const roll = departure?.roll;
       const interrupt = () => {
         roll?.cancel();
-        document.querySelector("#rl-swap")?.classList.remove("rl-profile-switch");
+        document.querySelector("#rl-swap")?.classList.remove("rl-dossier-switch");
         document.documentElement.classList.remove("rl-swapping");
       };
       controller.signal.addEventListener("abort", interrupt, { once: true });
@@ -195,7 +195,7 @@ export class Router {
         const cancel = () => wait.cancel();
         controller.signal.addEventListener("abort", cancel, { once: true });
         const preference = new MutationObserver(() => {
-          if (!profileMotion(this.settings)) cancel();
+          if (!dossierMotion(this.settings)) cancel();
         });
         if (animate) preference.observe(document.documentElement, { attributes: true, attributeFilter: ["data-rl-motion", "class"] });
         await wait.finished.catch(() => {});
@@ -204,7 +204,7 @@ export class Router {
       }
       if (revision !== this.revision) return;
       const sourceRect = lift?.() ?? null;
-      const switching = cinematicSwitch && profileMotion(this.settings);
+      const switching = cinematicSwitch && dossierMotion(this.settings);
       if (!switching) roll?.cancel();
       const morph = this.hud.capture(revision);
       document.dispatchEvent(new CustomEvent("rl:beforeswap", { detail: { url: href } }));
@@ -227,14 +227,14 @@ export class Router {
       });
       const swapped = document.importNode(next, true);
       if (switching) {
-        swapped.classList.add("rl-profile-switch");
+        swapped.classList.add("rl-dossier-switch");
         roll?.swap(swapped);
       }
       current.replaceWith(swapped);
       releaseBridge = departure?.finishExit(switching ? swapped : undefined);
       document.documentElement.dataset.rlKind = swapped.dataset.rlKind;
-      if (profile || previous) this.scene.setProfile(profile);
-      if (animate && previous && !profile && document.documentElement.classList.contains("rl-live")) {
+      if (dossier || previous) this.scene.setDossier(dossier);
+      if (animate && previous && !dossier && document.documentElement.classList.contains("rl-live")) {
         this.fade = document.getElementById("rl-scene")?.animate({ opacity: [0, 1] },
           { ...sceneFade, easing: "ease-out", fill: "backwards" });
       }
@@ -257,13 +257,13 @@ export class Router {
         currentScrollElement().scrollTo({ left: 0, top: 0, behavior: "instant" });
       }
       document.documentElement.classList.remove("rl-swapping");
-      if (animate && profile && (!previous || switching) && profileMotion(this.settings) && !restore && !scrollY && !location.hash) {
-        prepareProfile(swapped, { source: sourceRect, roll, locator: departure?.locator });
+      if (animate && dossier && (!previous || switching) && dossierMotion(this.settings) && !restore && !scrollY && !location.hash) {
+        prepareDossier(swapped, { source: sourceRect, roll, locator: departure?.locator });
       } else roll?.cancel();
       announce(document.title);
       document.dispatchEvent(new CustomEvent("rl:navigate", { detail: { url: location.href, kind: swapped.dataset.rlKind } }));
       controller.signal.removeEventListener("abort", interrupt);
-      swapped.classList.remove("rl-profile-switch");
+      swapped.classList.remove("rl-dossier-switch");
     } catch (error) {
       controller.abort();
       if (revision === this.revision) location.assign(href);

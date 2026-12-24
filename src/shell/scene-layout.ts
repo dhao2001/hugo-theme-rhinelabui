@@ -1,13 +1,13 @@
 import type { SceneLayoutInput } from "../shared/contract";
 import { kind } from "./settings";
 
-const article = () => document.querySelector<HTMLElement>(".rl-reader[data-reading-layout]:not(.rl-reader--page)");
+const article = () => document.querySelector<HTMLElement>(".rl-reader[data-rl-layout]:not(.rl-reader--page)");
 
 export function measureLayout(): SceneLayoutInput {
   const page = kind();
   const reader = page === "post" && article();
   if (!reader) return { kind: page };
-  if (reader.dataset.readingLayout === "profile") return { kind: page, readingLayout: "profile" };
+  if (reader.dataset.rlLayout === "dossier") return { kind: page, articleLayout: "dossier" };
   const header = document.getElementById("rl-hud-top")!.getBoundingClientRect();
   const footer = document.getElementById("rl-hud-bottom")!.getBoundingClientRect();
   const bottom = footer.height ? footer.top - 26 : innerHeight;
@@ -16,7 +16,7 @@ export function measureLayout(): SceneLayoutInput {
   post?.style.setProperty("--rl-footer-space", `${innerHeight - bottom}px`);
   const slot = post?.querySelector(".rl-stage-slot")?.getBoundingClientRect();
   const caption = post?.querySelector(".rl-caption")?.getBoundingClientRect();
-  if (!slot || !caption) return { kind: page, readingLayout: "reading", showcase: null };
+  if (!slot || !caption) return { kind: page, articleLayout: "cassette", showcase: null };
   const stacked = getComputedStyle(reader).getPropertyValue("--rl-showcase-stacked").trim() === "1";
   const gap = 12;
   const top = header.bottom + gap;
@@ -25,7 +25,7 @@ export function measureLayout(): SceneLayoutInput {
   // Measure its resting height directly, independent of scroll and swap transforms.
   const height = Math.min(bottom - (stacked ? 0 : caption.height), header.bottom + slot.height) - gap - top;
   return {
-    kind: page, readingLayout: "reading",
+    kind: page, articleLayout: "cassette",
     showcase: width > 0 && height > 0 ? { left: slot.left + gap, top, width, height } : null,
   };
 }
@@ -45,7 +45,7 @@ export function observeLayout(update: () => void) {
   });
   document.addEventListener("rl:navigate", () => {
     const reader = kind() === "post" && article();
-    if (!reader || reader.dataset.readingLayout === "profile") return;
+    if (!reader || reader.dataset.rlLayout === "dossier") return;
     for (const element of [...document.querySelectorAll(".rl-stage-slot,.rl-caption,#rl-hud-top,#rl-hud-bottom,#rl-scene")]) {
       observer.observe(element, { box: "border-box" });
     }

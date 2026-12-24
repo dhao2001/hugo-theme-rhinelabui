@@ -38,7 +38,7 @@ export class SceneManager {
       if (this.controller && document.documentElement.classList.contains("rl-live")) this.controller.setLayout(measureLayout());
     });
     // Arm this on non-home routes too: PJAX can paint the home DOM before rl:navigate.
-    this.setProfile(document.documentElement.hasAttribute("data-rl-profile"));
+    this.setDossier(document.documentElement.hasAttribute("data-rl-dossier"));
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) {
         ++this.modeRevision;
@@ -47,17 +47,17 @@ export class SceneManager {
       } else void this.navigate();
     });
   }
-  // Profile owns a DOM stage, including on first paint. Park a warm canvas
+  // Dossier owns a DOM stage, including on first paint. Park a warm canvas
   // for the return trip, without reserving a second reading showcase.
   private parked = false;
   private restoring = false;
   private get usesScene() {
     return kind() === "home" || kind() === "post" || this.settings.config.liveBackground === "all";
   }
-  setProfile(profile: boolean) {
+  setDossier(dossier: boolean) {
     const html = document.documentElement;
-    html.toggleAttribute("data-rl-profile", profile);
-    if (profile) {
+    html.toggleAttribute("data-rl-dossier", dossier);
+    if (dossier) {
       this.parked ||= html.classList.contains("rl-live");
       html.classList.remove("rl-live", "rl-scene-pending");
       this.controller?.pause();
@@ -141,7 +141,7 @@ export class SceneManager {
     if (document.documentElement.classList.contains("rl-booting")) return;
     const revision = ++this.modeRevision;
     this.archive.syncArticle();
-    if (document.hidden || document.documentElement.hasAttribute("data-rl-profile")) return;
+    if (document.hidden || document.documentElement.hasAttribute("data-rl-dossier")) return;
     if (!this.controller) {
       if (this.usesScene) await this.mount();
       else await this.loading;

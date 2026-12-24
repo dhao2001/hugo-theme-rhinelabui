@@ -4,7 +4,7 @@ import { startFixture, openPage, waitLive, sceneViewport } from "./harness.mjs";
 import { exposeScene } from "./film-harness.mjs";
 
 let fixture;
-before(async () => { fixture = await startFixture({ reading: true }); });
+before(async () => { fixture = await startFixture({ cassette: true }); });
 after(() => fixture?.close());
 
 async function home(t, { preferences, reduced, off } = {}) {

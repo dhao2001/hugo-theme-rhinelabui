@@ -1,4 +1,4 @@
-import { rackTiming, switchRoll, type Cue } from "../shared/profile-timing";
+import { rackTiming, switchRoll, type Cue } from "../shared/dossier-timing";
 
 export function randomRange(key: string) {
   let seed = 1;
@@ -21,7 +21,7 @@ function railPose(sleeve: HTMLElement, u: number, first = false) {
   if (sleeve.dataset.rackDepth !== depth) sleeve.dataset.rackDepth = depth;
 }
 
-const permanentSleeve = ":scope > .rl-profile-sleeve:not([data-rack-clone])";
+const permanentSleeve = ":scope > .rl-dossier-sleeve:not([data-rack-clone])";
 function cloneSleeve(source: HTMLElement) {
   const clone = source.cloneNode(true) as HTMLElement;
   clone.dataset.rackClone = "";
@@ -85,14 +85,14 @@ const cursorPulse: Keyframe[] = [
 
 export function readRack(rack: HTMLElement, [delay, length]: Cue = [0, pulse + 11 * step]) {
   const scale = length / (pulse + 11 * step);
-  const lights = [...rack.querySelectorAll(permanentSleeve + " .rl-profile-reflection")];
+  const lights = [...rack.querySelectorAll(permanentSleeve + " .rl-dossier-reflection")];
   return lights.map((light, i) => light.animate(cursorPulse,
     { delay: delay + (lights.length - 1 - i) * step * scale, duration: pulse * scale, fill: "backwards" }));
 }
 
 function rackQueue(rack: HTMLElement) {
   const random = randomRange(location.pathname);
-  const disks = [...rack.querySelectorAll(permanentSleeve + " .rl-profile-disk")];
+  const disks = [...rack.querySelectorAll(permanentSleeve + " .rl-dossier-disk")];
   type Action = "flip" | "read";
   let bag: Action[] = [];
   let last: Action | undefined;
@@ -122,15 +122,15 @@ function rackQueue(rack: HTMLElement) {
   function play(action: Action) {
     if (active.length) return;
     clearTimeout(timer);
-    if (action === "read") rack.classList.add("rl-profile-reading");
+    if (action === "read") rack.classList.add("rl-dossier-reading");
     active = action === "read" ? readRack(rack) : disks.flatMap((disk, i) => {
       const timing = { delay: (disks.length - 1 - i) * stagger, duration };
-      return [disk.animate(swing, timing), disk.querySelector(".rl-profile-reflection")!.animate(reflection, timing)];
+      return [disk.animate(swing, timing), disk.querySelector(".rl-dossier-reflection")!.animate(reflection, timing)];
     });
     Promise.all(active.map(a => a.finished)).then(() => {
       if (stopped) return;
       active = [];
-      rack.classList.remove("rl-profile-reading");
+      rack.classList.remove("rl-dossier-reading");
       rest();
     }, () => {});
   }
@@ -140,7 +140,7 @@ function rackQueue(rack: HTMLElement) {
       stopped = true;
       clearTimeout(timer);
       active.forEach(a => a.cancel());
-      rack.classList.remove("rl-profile-reading");
+      rack.classList.remove("rl-dossier-reading");
     },
   };
 }
@@ -156,9 +156,9 @@ export function captureGesture(rack: HTMLElement) {
   const active = (selector: string) => [...rack.querySelectorAll(permanentSleeve + " " + selector)]
     .filter(el => el.getAnimations().length);
   return {
-    reading: rack.classList.contains("rl-profile-reading"),
-    disks: active(".rl-profile-disk").map(el => ({ el, transform: getComputedStyle(el).transform })),
-    lights: active(".rl-profile-reflection").map(el => ({ el, opacity: getComputedStyle(el).opacity })),
+    reading: rack.classList.contains("rl-dossier-reading"),
+    disks: active(".rl-dossier-disk").map(el => ({ el, transform: getComputedStyle(el).transform })),
+    lights: active(".rl-dossier-reflection").map(el => ({ el, opacity: getComputedStyle(el).opacity })),
   };
 }
 
@@ -184,7 +184,7 @@ export function rollRack(rack: HTMLElement, wide: boolean, retire?: ReturnType<t
   const belt = [clones[0], clones[1], ...permanent, clones[2]];
   const settling: Animation[] = [];
   if (retire) {
-    rack.classList.toggle("rl-profile-reading", retire.reading);
+    rack.classList.toggle("rl-dossier-reading", retire.reading);
     for (const { el, transform } of retire.disks) {
       settling.push(el.animate({ transform: [transform, "var(--rl-rack-rest)"] }, switchRoll.retireFlip));
     }
@@ -192,7 +192,7 @@ export function rollRack(rack: HTMLElement, wide: boolean, retire?: ReturnType<t
       settling.push(el.animate({ opacity: [opacity, "0"] }, switchRoll.retireRead));
     }
     if (retire.reading) Promise.all(settling.map(a => a.finished)).then(() => {
-      rack.classList.remove("rl-profile-reading");
+      rack.classList.remove("rl-dossier-reading");
     }, () => {});
   }
   const clock = rack.animate([], { duration, fill: "both" });
@@ -210,14 +210,14 @@ export function rollRack(rack: HTMLElement, wide: boolean, retire?: ReturnType<t
     clock.effect!.updateTiming({ fill: "none" });
     cancelAnimationFrame(frame);
     settling.forEach(a => a.cancel());
-    rack.classList.remove("rl-profile-reading");
+    rack.classList.remove("rl-dossier-reading");
     clones.forEach(el => el.remove());
     permanent.forEach((el, i) => railPose(el, i));
   }
   draw();
   return {
     rack, clock, duration, position, finished: clock.finished.then(reset, reset),
-    swap(next: HTMLElement) { next.querySelector(".rl-profile-rack")!.replaceWith(rack); },
+    swap(next: HTMLElement) { next.querySelector(".rl-dossier-rack")!.replaceWith(rack); },
     cancel() { reset(); clock.cancel(); },
   };
 }

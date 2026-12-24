@@ -70,7 +70,7 @@ before(async () => {
       resolveDir: fileURLToPath(new URL("../src/scene/", import.meta.url)), loader: "ts" },
     bundle: true, write: false, format: "esm", target: "es2022",
   });
-  fixture = await startFixture({ reading: true });
+  fixture = await startFixture({ cassette: true });
   ({ browser, server } = fixture);
 });
 after(() => fixture?.close());

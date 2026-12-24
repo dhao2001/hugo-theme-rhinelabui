@@ -7,7 +7,7 @@ import { childEnv } from "./config.mjs";
 import { temporaryDirectory } from "./artifacts.mjs";
 
 // Capture and exercise the 3D post stage independently of the example site's chosen layout.
-export const readingConfig = "hugo.toml," + projectPath("scripts/runtime/reading.toml");
+export const cassetteConfig = "hugo.toml," + projectPath("scripts/runtime/cassette.toml");
 
 export function hugoArgs(source = projectPath("exampleSite")) {
   return ["--source", source, "--themesDir", themesDir, "--theme", themeName];

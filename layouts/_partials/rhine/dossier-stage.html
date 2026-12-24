@@ -4,28 +4,28 @@
 {{- $label := .page.CurrentSection.LinkTitle -}}
 {{- with .page.GetTerms "categories" }}{{ $label = (index . 0).LinkTitle }}{{ end -}}
 {{- $brand := site.Params.rhine.brand.name | default "RHINE LAB" -}}
-<div class="rl-profile-stage" aria-hidden="true" dir="ltr">
-  <div class="rl-profile-rail"><i></i></div>
-  <div class="rl-profile-terminal">
+<div class="rl-dossier-stage" aria-hidden="true" dir="ltr">
+  <div class="rl-dossier-rail"><i></i></div>
+  <div class="rl-dossier-terminal">
     <b>{{ $brand }}{{ if eq $brand "RHINE LAB" }} LLC{{ end }} DATABASE</b>
-    <div class="rl-profile-log">
+    <div class="rl-dossier-log">
       <div><span>COLUMBIA DIGITAL ARCHIVE // RECORD INDEX ONLINE&#10;FILE CONTROL / {{ .record.id }} // ARCHIVE IDENTIFICATION&#10;&#10;SYNTHESIZING STRUCTURAL & CITATION REGISTRY&#10;VERIFYING CLEARANCE SIGNATURE & BLOCK CHECKSUM&#10;CROSS-REFERENCING ARCHIVE DIRECTORY NODES&#10;INDEX ONLINE // DOCUMENT HEADER REGISTERED</span></div>
-      <samp class="rl-profile-status"><em>FILE {{ .record.id }} &nbsp;//&nbsp; </em><i data-profile-section>SECTION 01 / 01</i><em> &nbsp;//&nbsp; INDEX SYNC</em></samp>
+      <samp class="rl-dossier-status"><em>FILE {{ .record.id }} &nbsp;//&nbsp; </em><i data-dossier-section>SECTION 01 / 01</i><em> &nbsp;//&nbsp; INDEX SYNC</em></samp>
     </div>
   </div>
-  <div class="rl-profile-terminal">
+  <div class="rl-dossier-terminal">
     <b>COMMAND ENTERED</b>
-    <div class="rl-profile-log">
+    <div class="rl-dossier-log">
       <div><span>ALLOCATING DOCUMENT SEGMENT & RENDER BUFFER&#10;LOADING [SCIENTIFIC RESEARCH SECTION STREAM]&#10;&#10;ESTABLISHING LOCAL STREAM & CHECKSUM CHANNEL</span></div>
-      <samp class="rl-profile-status">CURSOR &nbsp;//&nbsp; <i data-profile-progress>READING PROGRESS 000%</i></samp>
+      <samp class="rl-dossier-status">CURSOR &nbsp;//&nbsp; <i data-dossier-progress>READING PROGRESS 000%</i></samp>
     </div>
   </div>
-  {{ partial "rhine/profile-rack.html" .page }}
-  <div class="rl-profile-badge">
-    <i class="rl-profile-cover"></i>
+  {{ partial "rhine/dossier-rack.html" .page }}
+  <div class="rl-dossier-badge">
+    <i class="rl-dossier-cover"></i>
     <strong style="--rl-glyphs: {{ $slots }}">{{ $badge }}</strong>
     <small>INTERNAL DATABASE</small>
-    <i class="rl-profile-scan"></i>
+    <i class="rl-dossier-scan"></i>
   </div>
-  <div class="rl-profile-label"><span>{{ $label }}</span></div>
+  <div class="rl-dossier-label"><span>{{ $label }}</span></div>
 </div>

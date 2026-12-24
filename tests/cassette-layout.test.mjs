@@ -6,13 +6,13 @@ import { waitLive } from "./harness.mjs";
 const portrait = { width: 390, height: 844 };
 const landscape = { width: 844, height: 390 };
 
-async function readingSite(t, { live = "home", ...options } = {}) {
+async function cassetteSite(t, { live = "home", ...options } = {}) {
   const site = await featureSite(t);
-  await site.put("hugo.toml", site.config + `\n[params.rhine]\nliveBackground = "${live}"\n[params.rhine.footer]\ncopyright = "Reading fixture"\n`);
+  await site.put("hugo.toml", site.config + `\n[params.rhine]\nliveBackground = "${live}"\n[params.rhine.footer]\ncopyright = "Cassette fixture"\n`);
   const paragraphs = "A paragraph of article text to exercise line wrapping and document scrolling.\n\n".repeat(12);
   for (const [slug, layout] of [["default", ""], ["unknown", "rhineLayout: unexpected"]]) {
     await site.put(`content/posts/${slug}.md`, `---
-title: Reading ${slug}
+title: Cassette ${slug}
 date: 2024-01-01
 ${layout}
 ---
@@ -36,8 +36,8 @@ async function assertNoBand(page) {
   assert.ok(gap >= -1 && gap <= 80, `ordinary header spacing: ${gap}px`);
 }
 
-for (const mode of ["no-js", "lite", "off", "failed"]) test(`${mode}: reading fallback retains article data without a showcase`, async t => {
-  const { page, base, errors } = await readingSite(t, { js: mode !== "no-js", live: mode === "off" ? "off" : "home" });
+for (const mode of ["no-js", "lite", "off", "failed"]) test(`${mode}: cassette fallback retains article data without a showcase`, async t => {
+  const { page, base, errors } = await cassetteSite(t, { js: mode !== "no-js", live: mode === "off" ? "off" : "home" });
   if (mode === "failed") await page.route(/\/scene\.[^/?]+\.js$/, route => route.fulfill({
     contentType: "text/javascript", body: "export default () => { throw Error('WebGL unavailable'); }",
   }));
@@ -48,7 +48,7 @@ for (const mode of ["no-js", "lite", "off", "failed"]) test(`${mode}: reading fa
     await page.goto(base + `posts/${slug}/`);
     await page.locator(mode === "no-js" ? "html.no-js" : mode === "lite" ? "html.js.rl-lite" : "html.js:not(.rl-live,.rl-scene-pending)").waitFor();
     const reader = page.locator("article.rl-reader[data-rl-path][data-rl-id][data-rl-column][data-rl-row][data-rl-gallery]");
-    assert.equal(await reader.getAttribute("data-reading-layout"), "reading");
+    assert.equal(await reader.getAttribute("data-rl-layout"), "cassette");
     assert.equal(await reader.locator(".rl-prose #middle").count(), 1);
     assert.equal(await page.locator(".rl-caption").isVisible(), false);
     assert.equal(await page.locator(".rl-actions-share").isVisible(), mode !== "no-js");
@@ -124,7 +124,7 @@ async function exposeScene(page, theme) {
 }
 
 test("direct live post frames the first detail without displacing its URL fragment", async t => {
-  const { page, base, errors } = await readingSite(t, { live: "all" });
+  const { page, base, errors } = await cassetteSite(t, { live: "all" });
   await exposeScene(page, "dark");
   await page.goto(base + "posts/default/#middle");
   await waitLive(page);
@@ -138,7 +138,7 @@ test("direct live post frames the first detail without displacing its URL fragme
 });
 
 for (const theme of ["dark", "light"]) test(`${theme}: paused detail fits the free area and preserves reading position on rotation`, async t => {
-  const { page, base, errors } = await readingSite(t);
+  const { page, base, errors } = await cassetteSite(t);
   await exposeScene(page, theme);
   await page.goto(base);
   await waitLive(page);
@@ -153,7 +153,7 @@ for (const theme of ["dark", "light"]) test(`${theme}: paused detail fits the fr
   const card = await assertComposition(page, theme, true);
   assert.ok(await page.evaluate(() => {
     const previous = scene.showcase;
-    scene.setLayout({ kind: "post", readingLayout: "reading", showcase: { ...previous, left: previous.left + .4 } });
+    scene.setLayout({ kind: "post", articleLayout: "cassette", showcase: { ...previous, left: previous.left + .4 } });
     return scene.showcase === previous;
   }), "subpixel jitter is ignored");
   const canvas = await page.locator("#rl-scene canvas").elementHandle();
