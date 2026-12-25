@@ -70,10 +70,11 @@ export class SearchService {
               matches.push({ url: hit.url, heading: hit.localCrumbs?.join(" / ") || hit.title, snippet: hit.snippet });
             }
           }
+          const pageSnippet = hits.find(hit => !hit.anchor && hit.snippet)?.snippet ?? "";
           return {
             url: url.split("#")[0], title: hierarchy.at(-1) || hits[0]?.title || url,
             hierarchy: hierarchy.slice(0, -1), matches,
-            snippet: hits.find(hit => !hit.anchor && hit.snippet)?.snippet || hits[0]?.snippet || "",
+            snippet: pageSnippet || (matches.length ? "" : hits[0]?.snippet || ""),
           };
         }),
       };

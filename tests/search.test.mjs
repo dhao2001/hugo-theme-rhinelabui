@@ -45,6 +45,7 @@ for (const mount of ["/", "/blog/"]) {
     const hit = page.locator(`.rl-search-match[href="${mount}about/#来源与致谢"]`);
     await hit.locator("strong mark").waitFor();
     assert.match(await page.locator(`.rl-search-result[href="${mount}about/"] strong`).textContent(), /关于这座档案馆/);
+    assert.equal(await page.locator(`.rl-search-result[href="${mount}about/"] p`).count(), 0);
     assert.match(await hit.locator("p").textContent(), /RhineLabUI/);
     await input.press("ArrowDown");
     assert.ok(await hit.evaluate(node => node.classList.contains("rl-active")));

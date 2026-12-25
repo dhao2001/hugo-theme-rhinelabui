@@ -33,10 +33,12 @@ export function searchGroup(entry: SearchResult, terms: string[], more: string, 
     subtitle.textContent = entry.subtitle;
     content.append(subtitle);
   }
-  const summary = document.createElement("p");
-  summary.className = "rl-record-summary";
-  highlight(summary, entry.snippet, terms);
-  content.append(summary);
+  if (entry.snippet) {
+    const summary = document.createElement("p");
+    summary.className = "rl-record-summary";
+    highlight(summary, entry.snippet, terms);
+    content.append(summary);
+  }
   if (standalone) link.append(body);
   group.append(link);
   if (!entry.matches.length) return group;

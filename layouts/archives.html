@@ -6,6 +6,7 @@
     <p class="rl-eyebrow"><a href="{{ site.Home.RelPermalink }}">{{ i18n "archive" }}</a></p>
     <h1>{{ .Title }}</h1>
   </header>
+  {{ with .Content }}<div class="rl-list-intro rl-prose">{{ . }}</div>{{ end }}
   {{ if $posts }}
     <div class="rl-archive-filters" hidden>
       {{ range slice "year" "month" "category" }}
@@ -17,7 +18,6 @@
     </div>
     <p class="rl-empty" hidden>{{ i18n "archiveEmpty" }}</p>
   {{ end }}
-  {{ with .Content }}<div class="rl-list-intro rl-prose">{{ . }}</div>{{ end }}
   {{ range $posts.GroupByDate "2006" }}
     <section class="rl-record-group" id="{{ .Key }}">
       <h2 class="rl-group-head"><a href="#{{ .Key }}">{{ .Key }}</a><span>{{ len .Pages }} {{ i18n "records" }}</span></h2>
