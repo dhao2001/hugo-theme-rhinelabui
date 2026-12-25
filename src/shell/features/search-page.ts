@@ -1,3 +1,4 @@
+import { searchGroup } from "../search-results";
 import type { PageFeature } from "../lifecycle";
 import type { SearchService } from "../search";
 import type { Router } from "../router";
@@ -29,21 +30,8 @@ export function searchPage(search: SearchService, router: Router, strings: Recor
           }
           status.textContent = response.results.length ? String(response.total)
             : input.value || Object.keys(filters).length ? strings.noResults : strings.searchPlaceholder;
-          for (const hit of response.results) {
-            const link = document.createElement("a");
-            link.className = "rl-record";
-            link.href = hit.url;
-            const body = document.createElement("span");
-            body.className = "rl-record-body";
-            const title = document.createElement("strong");
-            title.textContent = hit.title;
-            const summary = document.createElement("span");
-            summary.className = "rl-record-summary";
-            summary.textContent = hit.snippet;
-            body.append(title, summary);
-            link.append(body);
-            list.append(link);
-          }
+          const terms = input.value.split(/[\s"]+/).filter(Boolean);
+          list.replaceChildren(...response.results.map(hit => searchGroup(hit, terms, strings.moreMatches, true)));
         } catch {
           if (!signal.aborted && current === revision) status.textContent = strings.searchError;
         }

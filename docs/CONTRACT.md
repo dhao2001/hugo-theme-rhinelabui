@@ -145,7 +145,7 @@
 | `navigate(url)` | 触发 PJAX 导航 |
 | `updateQuery(...)` | 更新查询参数并保留 `history.state.rl` |
 
-内置注册的 `PageFeature`：`reader`、`gallery`、`math`、`mermaid`、`search-page`、`comments`。
+内置注册的 `PageFeature`：`reader`、`gallery`、`math`、`mermaid`、`archives`、`search-page`、`comments`。
 
 ### 自定义事件与本地存储
 
@@ -160,6 +160,7 @@
   - `rl-quality:v6:<renderer>:<pixelBucket>:<dpr4>`：自动画质测量记忆
 - **sessionStorage**：
   - `rl-booted`：标记当前会话已播放开场
+  - `rl-search`：保留检索浮窗的查询词、筛选器与滚动位置
 - **全局快捷键**：主页 `←/→` 切列、`↑/↓` 切档、`Enter` 打开、`L` 切视图；全局 `/` 搜索、`Esc` 关闭顶层浮层或返回（输入框聚焦或带修饰键时忽略）。
 
 ## 6. CSS 设计令牌（`assets/rhine/css/tokens.css`）

@@ -90,6 +90,7 @@ describe("post canvas remains visible after its reveal and pause", { skip: hardw
           warnings.push(message.text());
       });
       try {
+        await page.route("https://player.bilibili.com/**", route => route.fulfill({ contentType: "text/html", body: "" }));
         await page.route(/\/scene\.[^/]*js$/, route => route.fulfill({
           contentType: "text/javascript", body: bundle.outputFiles[0].text,
         }));

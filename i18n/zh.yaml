@@ -191,3 +191,19 @@ archiveRemoved:
 
 archived:
   other: "已收藏"
+clearSearch:
+  other: "清空"
+moreMatches:
+  other: "+ {count} 处匹配"
+allYear:
+  other: "全部年份"
+allMonth:
+  other: "全部月份"
+allCategory:
+  other: "全部分类"
+resetFilters:
+  other: "重置"
+archiveStatus:
+  other: "{visible} / {total} 份档案"
+archiveEmpty:
+  other: "没有符合筛选条件的档案。"

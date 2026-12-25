@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { openPage, startFixture } from "./harness.mjs";
 import { featurePage, featureSite } from "./feature-site.mjs";
 
 async function contentSite(t) {
@@ -98,4 +99,51 @@ test("404 keeps a home link and opens the search modal", async t => {
   assert.equal(await page.locator('.rl-not-found a[href="/blog/"]').count(), 1);
   await page.locator('.rl-not-found button[data-rl-action="search"]').click();
   await page.getByRole("searchbox").waitFor();
+});
+
+test("archive filters scope months, count records and survive article navigation on mobile", async t => {
+  const fixture = await startFixture();
+  t.after(() => fixture.close());
+  const { page, errors } = await openPage(fixture.browser, { viewport: { width: 375, height: 812 } });
+  await page.goto(fixture.server.origin + "/archives/?other=keep");
+  const bar = page.locator(".rl-archive-filters");
+  const year = bar.locator("[name=year]"), month = bar.locator("[name=month]"), category = bar.locator("[name=category]");
+  const rows = page.locator("li[data-year]:visible");
+  const badges = page.locator(".rl-group-head:visible span");
+  const reset = bar.locator("button");
+  const initial = await badges.allTextContents();
+  assert.equal(await reset.isVisible(), false);
+  assert.deepEqual(await year.locator("option").allTextContents(), ["全部年份", "2026 (8)", "2025 (11)"]);
+  await month.selectOption("07");
+  assert.equal(await rows.count(), 2);
+  await year.selectOption("2026");
+  assert.equal(await month.inputValue(), "");
+  assert.equal(await month.locator('[value="07"]').count(), 0);
+  assert.equal(await rows.count(), 8);
+  await month.selectOption("03");
+  await category.selectOption("数据工程");
+  assert.equal(await rows.count(), 0);
+  assert.equal(await badges.count(), 0);
+  assert.ok(await page.locator(".rl-archives > .rl-empty").isVisible());
+  assert.match(await bar.locator("[role=status]").textContent(), /^0 \/ 19/);
+  await category.selectOption("系统工程");
+  assert.equal(await rows.count(), 1);
+  assert.deepEqual(await badges.allTextContents(), ["1 份档案"]);
+  assert.ok(await bar.evaluate(node => node.scrollWidth <= node.clientWidth && document.documentElement.scrollWidth <= innerWidth));
+  const url = new URL(page.url());
+  assert.deepEqual(Object.fromEntries(url.searchParams), { other: "keep", year: "2026", month: "03", category: "系统工程" });
+  await rows.locator("a").click();
+  await bar.waitFor({ state: "detached" });
+  await page.goBack();
+  await bar.waitFor();
+  assert.equal(page.url(), url.href);
+  assert.deepEqual(await Promise.all([year.inputValue(), month.inputValue(), category.inputValue()]), ["2026", "03", "系统工程"]);
+  assert.equal(await rows.count(), 1);
+  await reset.click();
+  assert.equal(new URL(page.url()).search, "?other=keep");
+  assert.deepEqual(await badges.allTextContents(), initial);
+  assert.equal(await rows.count(), 19);
+  await category.selectOption("数据工程");
+  assert.equal(await rows.count(), 3);
+  assert.deepEqual(errors, []);
 });
