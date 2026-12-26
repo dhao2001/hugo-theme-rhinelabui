@@ -28,6 +28,35 @@ test("manifest parents and leaves navigate on the first click", async t => {
   }
 });
 
+test("smooth TOC jumps travel directly from the current scroll offset and re-scroll on same hash", async t => {
+  const { page, base } = await fixture(t);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => localStorage.setItem("rl-settings",
+    JSON.stringify({ fullEffects: "off", motion: "full" })));
+  await page.goto(base + "posts/outline/");
+  await page.locator("#second").evaluate(el => el.scrollIntoView({ behavior: "instant" }));
+  const start = await page.evaluate(() => {
+    window.__minY = scrollY;
+    window.addEventListener("scroll", () => { if (scrollY < window.__minY) window.__minY = scrollY; }, { passive: true });
+    return scrollY;
+  });
+  assert.ok(start > 400, `started mid-article at ${start}`);
+  const dock = page.locator("#rl-main > .rl-toc-dock[data-visible]");
+  await dock.hover();
+  const drawer = dock.locator(".rl-toc-drawer");
+  await drawer.waitFor();
+  await drawer.locator('a[href="#long"]').click();
+  await page.waitForFunction(() => document.querySelector('.rl-toc-drawer a[href="#long"]')?.getAttribute("aria-current") === "location");
+  const minY = await page.evaluate(() => window.__minY);
+  assert.ok(minY >= start - 2, `scroll never jumped back to top (start=${start}, min=${minY})`);
+  // Scroll away manually, then click the exact same #long link again.
+  await page.evaluate(() => window.scrollTo({ top: 300, behavior: "instant" }));
+  await page.waitForFunction(() => scrollY < 400);
+  await drawer.locator('a[href="#long"]').click();
+  await page.waitForFunction(s => scrollY > s + 200, start);
+});
+
 test("folding the manifest at the top hands navigation to the dock", async t => {
   const { page, base } = await fixture(t);
   await page.setViewportSize({ width: 1440, height: 900 });

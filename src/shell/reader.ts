@@ -166,6 +166,7 @@ function mountDock(nav: HTMLElement, links: HTMLAnchorElement[], signal: AbortSi
   const items = links.map((link, i) => {
     const tick = document.createElement("span");
     tick.dataset.index = pad(i + 1);
+    tick.style.setProperty("--i", String(Math.min(i, 16)));
     tick.toggleAttribute("data-nested", link.matches("li li > a"));
     rail.append(tick);
     return { tick, links: [link, copies.get(link)!] };
@@ -201,9 +202,14 @@ function mountDock(nav: HTMLElement, links: HTMLAnchorElement[], signal: AbortSi
   dock.addEventListener("pointermove", () => {
     if (suppressed) { suppressed = false; enter(); }
   }, { signal });
-  dock.addEventListener("pointerleave", () => {
+  dock.addEventListener("pointerleave", event => {
     suppressed = false;
-    if (desktop.matches) leave();
+    if (desktop.matches) {
+      if (event.pointerType === "mouse" && dock.contains(document.activeElement)) {
+        (document.activeElement as HTMLElement).blur();
+      }
+      leave();
+    }
   }, { signal });
   dock.addEventListener("focusin", enter, { signal });
   dock.addEventListener("focusout", () => { if (desktop.matches) leave(); }, { signal });

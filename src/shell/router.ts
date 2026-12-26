@@ -14,22 +14,38 @@ function sameDocument(url: URL | HTMLAnchorElement) {
   return url.pathname === location.pathname && url.search === location.search;
 }
 
+function fragmentTarget(hash: string) {
+  if (!hash || hash === "#") return null;
+  let id = hash.slice(1);
+  try { id = decodeURIComponent(id); } catch { /* Preserve literal malformed hashes. */ }
+  const target = id ? document.getElementById(id) : null;
+  if (target) return { target };
+  return id.toLowerCase() === "top" ? { target: null } : null;
+}
+
+function fragmentTop(target: HTMLElement | null) {
+  if (!target) return 0;
+  const scroller = currentScrollElement();
+  const base = scroller === document.scrollingElement ? scrollY : scroller.scrollTop;
+  const swap = document.getElementById("rl-swap");
+  const transform = swap ? getComputedStyle(swap).transform : "none";
+  const shift = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
+  const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  return Math.max(0, Math.min(max, target.getBoundingClientRect().top + base - shift - padding));
+}
+
 // Keep a landing fragment aligned through late math, images and HUD measurement.
 // Explicit history restoration and subsequent reader input always take priority.
 function followFragment(swap: HTMLElement, hash: string) {
-  let id = hash.slice(1);
-  try { id = decodeURIComponent(id); } catch { /* Preserve literal malformed hashes. */ }
-  const target = document.getElementById(id);
-  if (!target) return false;
+  const resolved = fragmentTarget(hash);
+  if (!resolved?.target) return false;
+  const { target } = resolved;
   const controller = new AbortController();
   const stop = () => { controller.abort(); observer.disconnect(); };
   const align = () => {
     if (hash !== location.hash || !target.isConnected) return stop();
-    const transform = getComputedStyle(swap).transform;
-    const shift = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
-    const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-    const top = target.getBoundingClientRect().top + scrollY - shift - padding;
-    currentScrollElement().scrollTo({ left: 0, top, behavior: "instant" });
+    currentScrollElement().scrollTo({ left: 0, top: fragmentTop(target), behavior: "instant" });
   };
   const observer = new ResizeObserver(align);
   observer.observe(swap);
@@ -54,6 +70,9 @@ export class Router {
   private currentURL = location.href;
   private scriptURL = document.querySelector<HTMLScriptElement>('script#rl-shell[src]')?.src;
   private requestedURL?: string;
+  private rememberTimer = 0;
+  private lastReplace = 0;
+  private fragmentJump?: AbortController;
   constructor(private settings: Settings, private scene: SceneManager) {
     this.hud = new HudMorph(settings);
     const initial = document.querySelector<HTMLElement>("#rl-swap");
@@ -61,7 +80,7 @@ export class Router {
       followFragment(initial, location.hash);
     }
     this.entry = history.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: scrollX, y: scrollY } };
-    history.replaceState({ ...history.state, rl: this.entry }, "");
+    this.writeState(true);
     history.scrollRestoration = "manual";
     let scheduled = false;
     document.addEventListener("scroll", event => {
@@ -71,21 +90,21 @@ export class Router {
       scheduled = true;
       requestAnimationFrame(() => { scheduled = false; this.remember(); });
     }, { capture: true, passive: true });
-    addEventListener("pagehide", () => this.remember());
+    addEventListener("pagehide", () => this.remember(true));
     addEventListener("hashchange", () => {
       if (history.state?.rl) return;
       const target = currentScrollElement();
       this.entry = { id: crypto.randomUUID(), scroll: target === document.scrollingElement ? { x: scrollX, y: scrollY } : { x: target.scrollLeft, y: target.scrollTop } };
       this.currentURL = location.href;
-      history.replaceState({ ...history.state, rl: this.entry }, "");
+      this.writeState(true);
     });
     document.addEventListener("click", event => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
       if (!link || !this.eligible(link)) return;
       if (sameDocument(link)) {
-        // Leave fragment scrolling to the browser, but never reload the current page.
-        if (!link.hash) event.preventDefault();
+        event.preventDefault();
+        if (link.hash) this.scrollToFragment(link.hash);
         return;
       }
       event.preventDefault();
@@ -98,15 +117,27 @@ export class Router {
     document.addEventListener("pointerover", prefetch, { passive: true });
     document.addEventListener("touchstart", prefetch, { passive: true });
     addEventListener("popstate", event => {
-      const entry: Entry = event.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: 0, y: 0 } };
+      this.fragmentJump?.abort();
       if (sameDocument(new URL(this.currentURL))) {
         ++this.revision; this.controller?.abort();
         document.documentElement.classList.remove("rl-swapping");
-        this.entry = entry; this.currentURL = location.href;
-        currentScrollElement().scrollTo({ left: entry.scroll.x, top: entry.scroll.y, behavior: "instant" });
+        if (event.state?.rl) {
+          this.entry = event.state.rl;
+          this.currentURL = location.href;
+          currentScrollElement().scrollTo({ left: this.entry.scroll.x, top: this.entry.scroll.y, behavior: "instant" });
+        } else {
+          const resolved = fragmentTarget(location.hash);
+          const scroller = currentScrollElement();
+          if (resolved) scroller.scrollTo({ left: 0, top: fragmentTop(resolved.target), behavior: "instant" });
+          const scroll = scroller === document.scrollingElement ? { x: scrollX, y: scrollY } : { x: scroller.scrollLeft, y: scroller.scrollTop };
+          this.entry = { id: crypto.randomUUID(), scroll };
+          this.currentURL = location.href;
+          this.writeState(true);
+        }
         this.onFragmentRestore();
         return;
       }
+      const entry: Entry = event.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: 0, y: 0 } };
       void this.navigate(location.href, entry);
     });
   }
@@ -114,25 +145,84 @@ export class Router {
   markSearchOrigin(link: HTMLAnchorElement) {
     if (sameDocument(link) && (!link.hash || link.hash === location.hash)) return;
     this.entry.reopenSearch = true;
-    this.remember();
+    this.remember(true);
   }
   consumeSearchOrigin() {
     if (!this.entry.reopenSearch || history.state?.rl?.id !== this.entry.id) return false;
     delete this.entry.reopenSearch;
-    history.replaceState({ ...history.state, rl: this.entry }, "");
+    this.writeState(true);
     return true;
+  }
+  private scrollToFragment(hash: string) {
+    const resolved = fragmentTarget(hash);
+    if (!resolved) return;
+    this.fragmentJump?.abort();
+    this.remember(true);
+    const top = fragmentTop(resolved.target);
+    const oldURL = location.href;
+    const nextURL = new URL(hash, oldURL).href;
+    if (nextURL !== oldURL) {
+      this.entry = { id: crypto.randomUUID(), scroll: { x: 0, y: top } };
+      try { history.pushState({ rl: this.entry }, "", nextURL); } catch { /* Fall through to scrolling. */ }
+      this.lastReplace = performance.now();
+      this.currentURL = location.href;
+      dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: location.href }));
+    } else {
+      this.entry.scroll = { x: 0, y: top };
+      this.writeState(true);
+    }
+    const controller = this.fragmentJump = new AbortController();
+    const { signal } = controller;
+    const stop = () => controller.abort();
+    const go = () => {
+      if (signal.aborted || (resolved.target && !resolved.target.isConnected)) return;
+      currentScrollElement().scrollTo({
+        left: 0,
+        top: fragmentTop(resolved.target),
+        behavior: this.settings.reduced ? "instant" : "smooth",
+      });
+    };
+    if (document.documentElement.classList.contains("rl-modal-open")) {
+      const unlock = new MutationObserver(() => {
+        if (!document.documentElement.classList.contains("rl-modal-open")) {
+          unlock.disconnect();
+          go();
+        }
+      });
+      unlock.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+      signal.addEventListener("abort", () => unlock.disconnect(), { once: true });
+    } else {
+      go();
+    }
+    for (const type of ["wheel", "touchstart", "keydown"]) {
+      addEventListener(type, stop, { signal, passive: true });
+    }
+    document.addEventListener("rl:beforeswap", stop, { signal, once: true });
   }
   private eligible(link: HTMLAnchorElement) {
     return link.origin === location.origin && /^https?:$/.test(link.protocol) &&
       !link.hasAttribute("download") && !link.hasAttribute("target") &&
       !link.hasAttribute("data-rl-no-pjax") && !resource.test(link.pathname);
   }
-  private remember() {
+  private writeState(immediate = false) {
+    clearTimeout(this.rememberTimer);
+    this.rememberTimer = 0;
+    const commit = () => {
+      this.rememberTimer = 0;
+      if (history.state?.rl && history.state.rl.id !== this.entry.id) return;
+      this.lastReplace = performance.now();
+      try { history.replaceState({ ...history.state, rl: this.entry }, ""); } catch { /* Ignore browser History rate limits. */ }
+    };
+    const elapsed = performance.now() - this.lastReplace;
+    if (immediate || elapsed >= 100) commit();
+    else this.rememberTimer = window.setTimeout(commit, 100 - elapsed);
+  }
+  private remember(immediate = false) {
     // A pending popstate already points history at the destination entry.
     if (history.state?.rl?.id !== this.entry.id) return;
     const target = currentScrollElement();
     this.entry.scroll = target === document.scrollingElement ? { x: scrollX, y: scrollY } : { x: target.scrollLeft, y: target.scrollTop };
-    history.replaceState({ ...history.state, rl: this.entry }, "");
+    this.writeState(immediate);
   }
   private fetchPage(href: string, signal?: AbortSignal): Promise<string> {
     const url = new URL(href, location.href); url.hash = "";
@@ -171,7 +261,8 @@ export class Router {
     const fragment = requestURL.hash;
     requestURL.hash = "";
     this.requestedURL = requestURL.href;
-    if (!restore) this.remember();
+    this.fragmentJump?.abort();
+    if (!restore) this.remember(true);
     let releaseBridge: (() => void) | undefined;
     try {
       const source = await this.fetchPage(href, controller.signal);
