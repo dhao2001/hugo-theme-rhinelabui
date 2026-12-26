@@ -160,13 +160,15 @@ function mountDock(nav: HTMLElement, links: HTMLAnchorElement[], signal: AbortSi
   list.setAttribute("aria-label", title);
   list.append(nav.firstElementChild!.cloneNode(true));
   dock.querySelector(".rl-toc-drawer")!.append(list);
-  const copies = new Map([...list.querySelectorAll("a")].map(a => [a.hash, a]));
+  const sourceLinks = [...nav.querySelectorAll<HTMLAnchorElement>("a[href*='#']")];
+  const copyLinks = [...list.querySelectorAll<HTMLAnchorElement>("a[href*='#']")];
+  const copies = new Map(sourceLinks.map((a, i) => [a, copyLinks[i]]));
   const items = links.map((link, i) => {
     const tick = document.createElement("span");
     tick.dataset.index = pad(i + 1);
     tick.toggleAttribute("data-nested", link.matches("li li > a"));
     rail.append(tick);
-    return { tick, links: [link, copies.get(link.hash)!] };
+    return { tick, links: [link, copies.get(link)!] };
   });
   document.getElementById("rl-main")!.append(dock);
 
@@ -209,7 +211,7 @@ function mountDock(nav: HTMLElement, links: HTMLAnchorElement[], signal: AbortSi
   close.addEventListener("click", () => setOpen(false), { signal });
   document.addEventListener("click", event => {
     const target = event.target as Element;
-    if (!desktop.matches && opened() && (!dock.contains(target) || target.closest("a"))) setOpen(false);
+    if (opened() && (!dock.contains(target) || (!desktop.matches && target.closest("a")))) setOpen(false);
   }, { signal });
   document.addEventListener("keydown", event => {
     if (event.key !== "Escape" || !opened()) return;
