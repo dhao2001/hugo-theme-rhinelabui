@@ -23,7 +23,7 @@ export async function run({ browser, work, directory, output }) {
         await shot.locator(`html.js[data-rl-theme="${theme}"]`).waitFor();
         await shot.locator("html.rl-lite").waitFor();
         await shot.locator("#rl-poster").evaluate(img => img.decode());
-        await shot.locator(".rl-toc-panel:not([hidden])").waitFor();
+        await shot.locator(".rl-toc-fold[open]").waitFor();
         const file = `${theme}-${device}-${enabled ? "on" : "off"}.png`;
         await shot.screenshot({ path: join(directory, file) });
         files.push(file);

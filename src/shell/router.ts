@@ -1,7 +1,6 @@
 import { exit, sceneFade, swapMs } from "../shared/dossier-timing";
 import { prepareDossier, leaveDossier, liftDossierCard, dossierMotion, stickyDossier } from "./dossier";
 import type { SceneManager } from "./scene";
-import { prepareToc } from "./reader";
 import { HudMorph } from "./hud-morph";
 import { announce } from "./settings";
 import type { Settings } from "./settings";
@@ -59,7 +58,6 @@ export class Router {
     this.hud = new HudMorph(settings);
     const initial = document.querySelector<HTMLElement>("#rl-swap");
     if (initial && location.hash && !history.state?.rl) {
-      prepareToc(initial);
       followFragment(initial, location.hash);
     }
     this.entry = history.state?.rl ?? { id: crypto.randomUUID(), scroll: { x: scrollX, y: scrollY } };
@@ -260,7 +258,6 @@ export class Router {
         fresh.textContent = old.textContent;
         old.replaceWith(fresh);
       }
-      prepareToc(swapped);
       morph?.();
       // Keep focus and scroll restoration independent of HUD animation timing.
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));

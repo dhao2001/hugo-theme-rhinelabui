@@ -102,7 +102,7 @@
   #rl-scene,#rl-scene canvas { transition: none !important; }
 }
 @media print {
-  #rl-scene,#rl-poster,#rl-veil,#rl-hud-top,#rl-hud-bottom,#rl-modal-root,#rl-boot,.rl-stage,.rl-reader-actions,.rl-copy,.rl-toc,.rl-pager { display: none !important; }
+  #rl-scene,#rl-poster,#rl-veil,#rl-hud-top,#rl-hud-bottom,#rl-modal-root,#rl-boot,.rl-stage,.rl-reader-actions,.rl-copy,.rl-toc,.rl-toc-dock,.rl-pager { display: none !important; }
   #rl-main { padding: 0; }
   .rl-archive-hud,.rl-list-toggle { display: none !important; }
   .rl-fallback { display: block !important; position: static !important; mask-image: none !important; padding: 0 !important; }

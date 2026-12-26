@@ -32,14 +32,13 @@ test("KaTeX renders inline math in prose and TOC on entry and PJAX, reusing scri
       await page.evaluate(url => Rhine.navigate(url), base + "posts/plain/");
       await page.evaluate(url => Rhine.navigate(url), base + "posts/on/");
     }
-    for (const selector of [".rl-prose", ".rl-toc"]) {
+    for (const selector of [".rl-prose", ".rl-toc", ".rl-toc-dock"]) {
       await page.waitForSelector(selector + "[data-rendered]", { state: "attached" });
     }
-    assert.ok(await page.locator(".rl-toc-strip a").first().evaluate(link =>
+    assert.ok(await page.locator(".rl-toc a").first().evaluate(link =>
       document.getElementById(link.hash.slice(1))?.matches(".rl-prose h2")));
-    assert.equal(await page.locator(".rl-toc-panel[hidden]").count(), 1);
     const renders = await page.evaluate(() => window.renders);
-    assert.equal(renders.length, (i + 1) * 2);
+    assert.equal(renders.length, (i + 1) * 3);
     for (const { tags, text } of renders) {
       assert.ok(text.includes("\\(x+y\\)"));
       assert.ok(text.includes("Hidden \\(z\\)"));

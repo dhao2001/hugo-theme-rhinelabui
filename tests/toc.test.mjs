@@ -58,12 +58,12 @@ test("TOC numbers default on while prose headings, IDs and anchors stay unchange
   } finally { await context.close(); }
 });
 
-test("tocNumbered false removes numbers from both tabs and nested links", async () => {
+test("tocNumbered false removes numbers from the entire manifest", async () => {
   const { context, page } = await open("baseline", "force-off", true);
   try {
-    await page.locator(".rl-toc-strip").waitFor();
-    assert.equal(await page.locator(".rl-toc-strip a").count(), 2);
-    assert.equal(await page.locator(".rl-toc-panel a").count(), 4);
+    await page.locator(".rl-toc-fold[open] > .rl-toc-head").waitFor();
+    assert.equal(await page.locator(".rl-toc-count").textContent(), "06");
+    assert.equal(await page.locator(".rl-toc nav a:visible").count(), 6);
     assert.equal(await page.locator(".rl-toc-number").count(), 0);
   } finally { await context.close(); }
 });
@@ -149,9 +149,8 @@ test("PJAX preserves server numbering and scroll-highlighting", async () => {
     await page.locator(".rl-heading-number").first().waitFor();
     assert.equal(await header.evaluate(e => e === document.querySelector("#rl-hud-top")), true);
     assert.deepEqual((await numbering(page)).headings.map(h => h.number), numbers);
-    await page.locator(".rl-toc-strip").waitFor();
-    await page.locator(".rl-toc-indicator").waitFor();
-    assert.equal(await page.locator(".rl-toc-strip a[data-active]").count(), 1);
+    await page.locator(".rl-toc a.rl-active").waitFor();
+    assert.equal(await page.locator("#rl-main > .rl-toc-dock a.rl-active").count(), 1);
     for (const id of ["alpha", "middle", "beta"]) {
       await page.locator(`#${id}`).evaluate(e => e.scrollIntoView({ block: "start", behavior: "instant" }));
       await page.waitForFunction(id => document.querySelector(`.rl-toc a[href="#${id}"]`)?.getAttribute("aria-current") === "location", id);
