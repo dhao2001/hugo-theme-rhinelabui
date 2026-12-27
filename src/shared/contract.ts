@@ -54,7 +54,6 @@ export interface SceneLayoutInput {
   kind: PageKind;
   articleLayout?: ArticleLayout;
   showcase?: SceneRect | null;
-  safeInsets?: { top: number; right: number; bottom: number; left: number };
 }
 
 /** Scene presentation mode. */
@@ -201,8 +200,6 @@ export interface ShellEventMap {
 
 export type PosterPair = Record<"dark" | "light", { src: string; srcset: string }>;
 export interface PosterURLs {
-  dark: string;
-  light: string;
   home: PosterPair;
   post: Record<"landscape" | "portrait", PosterPair>;
 }

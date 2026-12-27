@@ -17,7 +17,7 @@ export interface Config {
   transmission: TransmissionPreference;
   antialias: AntialiasPreference;
   fullEffects: "auto" | "on" | "off";
-  brand: { name: string; tagline: string; system: string; systemMark: string; poweredBy: string };
+  brand: { name: string; tagline: string; system: string; systemMark: string };
   operator: string; i18n: Record<string, string>;
 }
 export interface Preferences {
@@ -142,6 +142,6 @@ export function roll(element: HTMLElement | null, value: string, reduced: boolea
   else if (!force && !reduced) return;
   animateRoll(element, reduced, duration, { blur: true });
 }
-export const pad = (value: number) => String(value).padStart(2, "0");
+export { pad } from "../shared/math";
 export const kind = () => (document.querySelector<HTMLElement>("#rl-swap")?.dataset.rlKind ?? "page") as PageKind;
 export const announce = (message: string) => { const node = document.querySelector("#rl-announcer"); if (node) node.textContent = message; };

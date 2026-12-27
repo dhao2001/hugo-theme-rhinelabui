@@ -10,7 +10,7 @@ type Effects = Pick<RenderQuality, "depthOfField" | "aoSamples" | "shadows" | "m
 export interface QualityResult { level: Tier; scale: number; capture: CaptureScale; effects?: Effects }
 type Profile = Required<QualityResult>;
 export const QUALITY_MEMORY_VERSION = 6;
-export const IDLE_TARGET_FPS = 30;
+const IDLE_TARGET_FPS = 30;
 export const CALIBRATION_BUDGET = 1000 / 60 * .85;
 const WINDOW_MS = 1000, MIN_SAMPLES = 8;
 const scales = [1, .92, .84, .76, .68, .60];

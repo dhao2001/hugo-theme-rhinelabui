@@ -1,11 +1,13 @@
 {{- $columns := slice -}}
 {{- $records := slice -}}
-{{- $byPage := dict -}}
-{{- $ids := dict -}}
+{{- $state := newScratch -}}
+{{- $state.Set "byPage" dict -}}
+{{- $state.Set "ids" dict -}}
 {{- $prefix := site.Params.rhine.filePrefix | default "X-" -}}
 {{- range $i, $page := site.RegularPages.ByDate -}}
-  {{- $ids = merge $ids (dict $page.RelPermalink ($page.Params.fileNumber | default (printf "%s%03d" $prefix (add $i 1)))) -}}
+  {{- $state.SetInMap "ids" $page.RelPermalink ($page.Params.fileNumber | default (printf "%s%03d" $prefix (add $i 1))) -}}
 {{- end -}}
+{{- $ids := $state.Get "ids" -}}
 {{- $groups := slice -}}
 {{- if eq (site.Params.rhine.columns | default "sections") "categories" -}}
   {{- range site.Taxonomies.categories.ByCount -}}
@@ -23,13 +25,18 @@
     {{- $column := len $columns -}}
     {{- $columns = $columns | append (dict "key" .page.Path "name" .page.Title "url" .page.RelPermalink "count" (len .pages)) -}}
     {{- range $row, $page := .pages.ByDate.Reverse -}}
-      {{- $id := index $ids $page.RelPermalink -}}
-      {{- $record := merge (partial "rhine/record-data.html" $page) (dict "id" $id "column" $column "row" $row) -}}
-      {{- $records = $records | append $record -}}
-      {{- if not (isset $byPage $page.RelPermalink) -}}
-        {{- $byPage = merge $byPage (dict $page.RelPermalink $record) -}}
+      {{- $key := $page.RelPermalink -}}
+      {{- $id := index $ids $key -}}
+      {{- $existing := index ($state.Get "byPage") $key -}}
+      {{- $record := dict -}}
+      {{- if $existing -}}
+        {{- $record = merge $existing (dict "column" $column "row" $row) -}}
+      {{- else -}}
+        {{- $record = merge (partial "rhine/record-data.html" $page) (dict "id" $id "column" $column "row" $row) -}}
+        {{- $state.SetInMap "byPage" $key $record -}}
       {{- end -}}
+      {{- $records = $records | append $record -}}
     {{- end -}}
   {{- end -}}
 {{- end -}}
-{{- return (dict "columns" $columns "records" $records "byPage" $byPage) -}}
+{{- return (dict "columns" $columns "records" $records "byPage" ($state.Get "byPage")) -}}

@@ -1,3 +1,5 @@
+import { sampleHermite, smootherstep as smooth, type Knot } from "../shared/math.ts";
+
 // Ported from RhineLabUI. Copyright (c) 2026 LBEILC, MIT.
 // Measured against the local reference at 25 fps. Times here are ORIGINAL video
 // seconds, unlike the camera's historical (original minus five) time convention.
@@ -8,43 +10,11 @@ const INTERACTIVE_RATE = 1.5;
 // 36.20 and before label starts fading at 37.68.
 const CUT_START = 36.25;
 const CUT_LENGTH = 1.26;
-const clamp = (value: number) => Math.max(0, Math.min(1, value));
-const smooth = (value: number) => {
-  const x = clamp(value);
-  return x * x * x * (10 + x * (-15 + x * 6));
-};
 
-type Knot = readonly [number, number];
 // Monotone cubic Hermite interpolation preserves the measured easing without
 // overshoot or velocity jumps at a frame sample. End velocities are zero.
 export function sampleCurve(knots: readonly Knot[], time: number) {
-  if (time <= knots[0][0]) return knots[0][1];
-  if (time >= knots[knots.length - 1][0]) return knots[knots.length - 1][1];
-  const secant = (i: number) =>
-    (knots[i + 1][1] - knots[i][1]) / (knots[i + 1][0] - knots[i][0]);
-  const slope = (i: number) => {
-    if (i === 0 || i === knots.length - 1) return 0;
-    const a = secant(i - 1),
-      b = secant(i);
-    if (a * b <= 0) return 0;
-    const left = knots[i][0] - knots[i - 1][0],
-      right = knots[i + 1][0] - knots[i][0];
-    const w1 = 2 * right + left,
-      w2 = right + 2 * left;
-    return (w1 + w2) / (w1 / a + w2 / b);
-  };
-  let i = 0;
-  while (time > knots[i + 1][0]) i++;
-  const span = knots[i + 1][0] - knots[i][0],
-    t = (time - knots[i][0]) / span,
-    t2 = t * t,
-    t3 = t2 * t;
-  return (
-    (2 * t3 - 3 * t2 + 1) * knots[i][1] +
-    (t3 - 2 * t2 + t) * span * slope(i) +
-    (-2 * t3 + 3 * t2) * knots[i + 1][1] +
-    (t3 - t2) * span * slope(i + 1)
-  );
+  return sampleHermite(knots, time, true);
 }
 
 const GROW: readonly Knot[] = [

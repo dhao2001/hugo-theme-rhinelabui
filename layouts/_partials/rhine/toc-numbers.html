@@ -4,15 +4,20 @@
 {{- if isset .Params "toc" }}{{ $enable = ne .Params.toc false }}{{ end -}}
 {{- if isset .Params "tocnumbered" }}{{ $numbered = eq .Params.tocNumbered true }}{{ end -}}
 {{- if isset .Params "numberheadings" }}{{ $numberHeadings = eq .Params.numberHeadings true }}{{ end -}}
+{{- if not (or $enable $numberHeadings) -}}
+  {{- return (dict "visible" false "count" 0 "items" "" "list" "ul" "content" .Content) -}}
+{{- end -}}
 {{- $oracle := .TableOfContents | string -}}
 {{- $state := newScratch -}}
 {{- $state.Set "counters" (slice) -}}
 {{- $state.Set "count" 0 -}}
 {{- $list := cond (strings.Contains $oracle "<ol>") "ol" "ul" -}}
 {{- $tree := partial "rhine/toc-tree.html" (dict "headings" .Fragments.Headings "state" $state "oracle" $oracle "list" $list "numbered" $numbered) -}}
-{{- $content := .Content -}}
+{{- $content := "" -}}
 {{- if and $numberHeadings ($state.Get "numbers") -}}
   {{- .Store.Set "rl-heading-numbers" ($state.Get "numbers") -}}
   {{- $content = (.Markup "rl-numbered").Content -}}
+{{- else -}}
+  {{- $content = .Content -}}
 {{- end -}}
 {{- return (dict "visible" (and $enable (ne $tree "")) "count" ($state.Get "count") "items" $tree "list" $list "content" $content) -}}

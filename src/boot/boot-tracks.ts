@@ -1,36 +1,12 @@
 // Reference-space measurements (1920×1080, 25 fps). See reference/measure-boot.py.
 // Monotone cubic interpolation preserves measured speeds between source frames;
 // unlike easing each interval separately, it does not stop at every keyframe.
-type Key = readonly [number, number];
 import { BOOT_TIMING } from "./boot-timing";
+import { sampleHermite, type Knot } from "../shared/math";
+
+type Key = Knot;
 export function track(keys: readonly Key[], frame: number): number {
-  if (frame <= keys[0][0]) return keys[0][1];
-  const last = keys.length - 1;
-  if (frame >= keys[last][0]) return keys[last][1];
-  const slope = (i: number) =>
-    (keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0]);
-  const tangent = (i: number) => {
-    if (i === 0) return slope(0);
-    if (i === last) return slope(last - 1);
-    const a = slope(i - 1),
-      b = slope(i);
-    if (a * b <= 0) return 0;
-    const h0 = keys[i][0] - keys[i - 1][0],
-      h1 = keys[i + 1][0] - keys[i][0];
-    const w0 = 2 * h1 + h0,
-      w1 = h1 + 2 * h0;
-    return (w0 + w1) / (w0 / a + w1 / b);
-  };
-  let i = 0;
-  while (frame > keys[i + 1][0]) i++;
-  const h = keys[i + 1][0] - keys[i][0],
-    p = (frame - keys[i][0]) / h;
-  return (
-    (2 * p ** 3 - 3 * p ** 2 + 1) * keys[i][1] +
-    (p ** 3 - 2 * p ** 2 + p) * h * tangent(i) +
-    (-2 * p ** 3 + 3 * p ** 2) * keys[i + 1][1] +
-    (p ** 3 - p ** 2) * h * tangent(i + 1)
-  );
+  return sampleHermite(keys, frame);
 }
 
 // Corner brand lines enter from the right.

@@ -153,7 +153,7 @@ export class Archive {
     announce(this.settings.config.i18n[this.saved.has(path) ? "archiveSaved" : "archiveRemoved"]);
   }
   refreshSaved() {
-    document.querySelectorAll<HTMLElement>("[data-rl-saved-count], #rl-saved-count").forEach(node => roll(node, pad(this.saved.size), this.settings.reduced));
+    document.querySelectorAll<HTMLElement>("[data-rl-saved-count]").forEach(node => roll(node, pad(this.saved.size), this.settings.reduced));
     document.querySelectorAll<HTMLButtonElement>('[data-rl-action="save"]').forEach(button => {
       const saved = this.saved.has(button.dataset.rlPath ?? "");
       button.setAttribute("aria-pressed", String(saved));

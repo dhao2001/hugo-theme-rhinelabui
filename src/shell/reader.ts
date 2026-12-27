@@ -1,3 +1,4 @@
+import { pad } from "../shared/math";
 import { dossierReadout } from "./dossier";
 import type { Archive } from "./archive";
 import type { Settings } from "./settings";
@@ -133,7 +134,6 @@ function mountDock(nav: HTMLElement, links: HTMLAnchorElement[], signal: AbortSi
   const fold = nav.closest("details")!;
   const actions = nav.closest(".rl-reader")!.querySelector(".rl-reader-actions");
   const title = nav.getAttribute("aria-label")!;
-  const pad = (n: number) => String(n).padStart(2, "0");
   const dock = document.createElement("aside");
   dock.className = "rl-toc-dock";
   dock.innerHTML = `

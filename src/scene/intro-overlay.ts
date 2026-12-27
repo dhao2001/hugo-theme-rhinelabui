@@ -23,10 +23,7 @@ function edge(keys: number[][], frame: number) {
   return keys[keys.length - 1][1];
 }
 
-function smooth(t: number) {
-  t = Math.max(0, Math.min(1, t));
-  return t * t * (3 - 2 * t);
-}
+import { smoothstep as smooth } from "../shared/math.ts";
 
 export function sampleIntroOverlay(frame: number, reduced = false) {
   if (frame < 674 || frame >= 762) {

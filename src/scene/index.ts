@@ -41,11 +41,11 @@ import {
   type ArchiveCell,
   type ArchiveNavigation,
 } from "./archive-loop";
-import { labelMarkSvg } from "./brand";
+import { smootherstep as ease } from "../shared/math";
+import { labelMarkSvg } from "../shared/brand";
 import { archiveFraming, detailProjection, detailDirection, detailDistance, detailRotation } from "./viewport-layout";
 import { ArchiveDrag, ArchivePlaneMomentum, type DragAxis, type DragProjection, type DragPosition } from "./archive-drag";
 import type { MountScene, SceneController, SceneOptions, SceneLayoutInput, SceneRect, SceneMode, SceneSelection, SceneEvents, QualityLevel, QualityPreference, FrameRateCap, SceneQualityState, TransmissionPreference, AntialiasPreference } from "../shared/contract";
-import { fullMotion, reducedMotion, type MotionPreferences } from "./motion-preferences";
 import {
   baselineSelectionWave,
   settledHeight,
@@ -54,6 +54,9 @@ import {
   idleWave,
   INSPECTION_LIFT,
   returnStep,
+  fullMotion,
+  reducedMotion,
+  type MotionPreferences,
 } from "./motion";
 
 import { filmField, filmLens, filmLift } from "./film-motion";
@@ -81,10 +84,6 @@ function yieldPreparation() {
   });
 }
 
-const ease = (t: number) => {
-  t = THREE.MathUtils.clamp(t, 0, 1);
-  return t * t * t * (t * (t * 6 - 15) + 10);
-};
 class ArchiveScene implements SceneController {
   private readonly data: ArchiveData;
   private mode: SceneMode = "archive";

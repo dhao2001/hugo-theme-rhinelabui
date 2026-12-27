@@ -28,8 +28,8 @@
 {{ end }}
 <article class="rl-reader{{ if not $isPost }} rl-reader--page{{ end }}{{ if $toc.visible }} rl-reader--has-toc{{ end }}"
   data-rl-layout="{{ $layout }}"
-  {{ if $math }}data-rl-math="katex" data-rl-katex="{{ partial "rhine/external.html" "katex" | jsonify }}" data-rl-math-toc="{{ site.Params.rhine.math.renderTOC }}"{{ end }}
-  {{ if site.Params.rhine.gallery.lightbox }} data-rl-gallery="{{ partial "rhine/external.html" "photoswipe" | jsonify }}"{{ end }} data-rl-path="{{ .Path }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
+  {{ if $math }}data-rl-math="katex" data-rl-katex="{{ partialCached "rhine/external.html" "katex" "katex" site.Language.Lang | jsonify }}" data-rl-math-toc="{{ site.Params.rhine.math.renderTOC }}"{{ end }}
+  {{ if site.Params.rhine.gallery.lightbox }} data-rl-gallery="{{ partialCached "rhine/external.html" "photoswipe" "photoswipe" site.Language.Lang | jsonify }}"{{ end }} data-rl-path="{{ .Path }}"{{ with $record }} data-rl-id="{{ .id }}" data-rl-column="{{ .column }}" data-rl-row="{{ .row }}"{{ end }}>
   <header class="rl-reader-head">
     <div class="rl-reader-eyebrow">
       {{- if $dossier -}}

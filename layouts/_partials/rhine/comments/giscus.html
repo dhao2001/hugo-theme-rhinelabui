@@ -1,5 +1,5 @@
 {{- $g := site.Params.rhine.comments.giscus -}}
-{{- $script := (partial "rhine/external.html" "giscus").script -}}
+{{- $script := (partialCached "rhine/external.html" "giscus" "giscus" site.Language.Lang).script -}}
 {{- if and $g.script (ne $g.script "https://giscus.app/client.js") }}{{ $script = relURL $g.script }}{{ end -}}
 {{- if and $g.repo $g.repoID $g.category $g.categoryID $script -}}
   {{- $attributes := dict "repo" $g.repo "repoId" $g.repoID "category" $g.category "categoryId" $g.categoryID

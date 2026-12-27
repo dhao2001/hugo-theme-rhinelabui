@@ -1,13 +1,12 @@
+import { BRAND_MARK_PATHS } from "../shared/brand";
 import type { BootOptions } from "../shared/contract";
 
 export const escapeHTML = (value: string) => value.replace(/[&<>"']/g, (character) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[character]!);
 
-const paths = `<path d="M156 75C127 48 103 15 70 15C37 15 15 39 15 70S38 128 70 128C103 128 127 96 176 52M155 75C182 99 208 128 240 128C273 128 295 105 295 73S273 15 240 15C221 15 207 23 192 38" fill="none" stroke="currentColor" stroke-width="26"/><path d="M44 70h50M69 45v50M219 70h44" fill="none" stroke="currentColor" stroke-width="15"/>`;
-
 export function logo(brand: BootOptions["brand"]) {
-  return `<svg viewBox="0 0 310 185" aria-label="${escapeHTML(brand.name)}" role="img">${paths}<text x="20" y="174" textLength="270" lengthAdjust="spacing" font-size="16" font-weight="700">${escapeHTML(brand.name)}</text></svg>`;
+  return `<svg viewBox="0 0 310 185" aria-label="${escapeHTML(brand.name)}" role="img">${BRAND_MARK_PATHS}<text x="20" y="174" textLength="270" lengthAdjust="spacing" font-size="16" font-weight="700">${escapeHTML(brand.name)}</text></svg>`;
 }
 
 // The original continuous Bezier contour, animated with moving draw/erase ends.
