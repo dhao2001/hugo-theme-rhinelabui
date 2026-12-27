@@ -8,7 +8,7 @@ const FROST_SPAN = 0.016;
 
 // Three's default mip rule grows blur relative to an object as the viewport
 // shrinks. Bound the frosted footprint to 1.6% of the projected cover height.
-export function frostedTransmissionLod(
+function frostedTransmissionLod(
   panelPixels: number,
   textureWidth: number,
   roughness: number,

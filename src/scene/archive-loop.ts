@@ -8,7 +8,7 @@ export const COLUMN_SPACING = 5.2;
 export const ROW_SPACING = 0.62;
 const POOL_LANES = [0, 1, 2, 3, 4, -2, -1, 5, 6];
 export const wrap = (value: number, count: number) => ((value % count) + count) % count;
-export const nearestOccurrence = (value: number, center: number, period: number) =>
+const nearestOccurrence = (value: number, center: number, period: number) =>
   value + Math.floor((center - value + period / 2) / period) * period;
 export const cellKey = (cell: ArchiveCell) => `${cell.lane}:${cell.row}`;
 export const sameCell = (a: ArchiveCell, b: ArchiveCell) => a.lane === b.lane && a.row === b.row;

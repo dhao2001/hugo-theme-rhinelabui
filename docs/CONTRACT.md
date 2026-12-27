@@ -84,7 +84,7 @@
 | `visitURL` | `{ lighting, stock, hero, rotors? }`，均为加指纹资源路径 |
 | `archiveURL` / `searchClientURL` | 档案索引与 Hugo 原生搜索客户端路径 |
 | `sceneURL` / `bootURL` / `modelURL` | 懒加载 JS bundle 与 `archive-cassette.glb` 路径 |
-| `posterURL` | `{ dark, light, home: { dark, light }, post: { landscape, portrait } }`，各项含 `{ src, srcset }` |
+| `posterURL` | `{ home: { dark, light }, post: { landscape, portrait } }`，各项含 `{ src, srcset }` |
 | `homeURL` | 站点首页 `RelPermalink` |
 | `theme` / `liveBackground` / `boot` | 站点默认主题、实时背景与开场策略 |
 | `quality` / `fps` / `transmission` / `antialias` / `fullEffects` | 渲染偏好默认值 |

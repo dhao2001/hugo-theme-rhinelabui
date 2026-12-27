@@ -1,8 +1,11 @@
+import { smootherstep } from "../shared/math.ts";
+
 // Ported from RhineLabUI. Copyright (c) 2026 LBEILC, MIT.
-export const smooth = (t: number) => {
-  t = Math.max(0, Math.min(1, t));
-  return t * t * t * (10 + t * (-15 + 6 * t));
-};
+export type MotionPreferences = Record<"selectionWave" | "idleWave" | "pointerParallax" | "dragMomentum" | "selectionTransition" | "detailTransition" | "modelDecryption" | "surfaceTransitions", boolean>;
+export const fullMotion = (): MotionPreferences => ({ selectionWave: true, idleWave: true, pointerParallax: true, dragMomentum: true, selectionTransition: true, detailTransition: true, modelDecryption: true, surfaceTransitions: true });
+export const reducedMotion = (): MotionPreferences => ({ selectionWave: false, idleWave: false, pointerParallax: false, dragMomentum: false, selectionTransition: false, detailTransition: false, modelDecryption: false, surfaceTransitions: false });
+
+export const smooth = smootherstep;
 const bell = (x: number, width: number) => Math.exp(-0.5 * (x / width) ** 2);
 /** Stable profile shared by the final Film frame and the interactive rack. */
 export function settledHeight(distance: number) {
@@ -36,7 +39,7 @@ export function idleWave(row: number, lane: number, time: number) {
 }
 
 export const INSPECTION_LIFT = 4.05;
-export const ALIGNMENT_EPSILON = 0.001;
+const ALIGNMENT_EPSILON = 0.001;
 // Hold altitude while facing back into the slot. Descent begins only once
 // alignment is complete; this also applies to independently returning copies.
 export function returnStep(angle: number, dt: number, reduced = false) {

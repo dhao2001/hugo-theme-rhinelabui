@@ -94,7 +94,7 @@ export class ArchiveDrag {
 }
 
 /** Free scrolling first, then a short spring to the nearest resting cell. */
-export class ArchiveMomentum {
+class ArchiveMomentum {
   value: number;
   velocity: number;
   phase: "coasting" | "snapping" | "idle";
