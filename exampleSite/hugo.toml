@@ -51,6 +51,7 @@ summaryLength = 60
   ]
 
 [params.rhine.article]
+  # available options: ["cassette", "dossier"]
   layout = "cassette"
 
 [params.rhine.article.license]

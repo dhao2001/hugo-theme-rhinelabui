@@ -20,8 +20,6 @@
   &nbsp;·&nbsp;
   <a href="#快速安装--quick-start">快速安装 / Quick Start</a>
   &nbsp;·&nbsp;
-  <a href="#双文章页版式--dual-post-layouts">文章版式 / Post Layouts</a>
-  &nbsp;·&nbsp;
   <a href="#功能与优化--features--optimizations">功能与优化 / Features</a>
   &nbsp;·&nbsp;
   <a href="docs/DESIGN.md">设计说明 / Design Notes</a>
