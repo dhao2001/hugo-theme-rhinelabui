@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import { startFixture } from "./harness.mjs";
 
-test("the persistent HUD and frameless reading surfaces follow each route and theme", async t => {
-  const fixture = await startFixture();
-  t.after(() => fixture.close());
+let fixture;
+before(async () => { fixture = await startFixture(); });
+after(() => fixture?.close());
+
+test("the persistent HUD and frameless reading surfaces follow each route and theme", async () => {
   const { server, browser } = fixture;
   for (const [width, height, theme] of [[1440, 900, "light"], [320, 568, "dark"]]) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 600 });
@@ -65,9 +67,7 @@ test("the persistent HUD and frameless reading surfaces follow each route and th
   }
 });
 
-test("portrait navigation centers content-sized indicators inside touch targets", async t => {
-  const fixture = await startFixture();
-  t.after(() => fixture.close());
+test("portrait navigation centers content-sized indicators inside touch targets", async () => {
   for (const [width, height] of [[390, 844], [320, 568]]) {
     const page = await fixture.browser.newPage({ viewport: { width, height }, hasTouch: true });
     await page.goto(fixture.server.origin + "/about/");

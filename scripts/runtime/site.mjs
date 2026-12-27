@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { extname, join, relative, isAbsolute, sep } from "node:path";
 import { mountedPath, projectPath, projectRoot, themeName, themesDir } from "./paths.mjs";
-import { childEnv } from "./config.mjs";
+import { childEnv, runSnapshot } from "./config.mjs";
 import { temporaryDirectory } from "./artifacts.mjs";
 
 // Capture and exercise the 3D post stage independently of the example site's chosen layout.
@@ -58,6 +58,11 @@ export async function serve(dir, mount = "/") {
 }
 
 export async function createSite(mount = "/", options) {
+  const cachedDir = !options?.source ? runSnapshot().siteCache?.[`${mount}|${options?.config ?? ""}`] : undefined;
+  if (cachedDir) {
+    const http = await serve(cachedDir, mount);
+    return { directory: cachedDir, origin: http.origin, close: http.close };
+  }
   const work = await temporaryDirectory();
   try {
     buildSite(mount, work.directory, options);

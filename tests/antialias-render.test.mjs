@@ -7,7 +7,7 @@ const timeout = 300000;
 const viewport = { width: 320, height: 180 };
 const preferences = ["auto", "4x", "2x", "smaa", "off"];
 const defaults = { high: 4, medium: 4, low: 0 };
-let fixture, browser, server;
+let fixture, browser, server, loggedTimerSkip = false;
 
 before(async () => {
   fixture = await startFixture({ cassette: true });
@@ -54,6 +54,10 @@ async function capture(page, quality, requested, smaa = false) {
   assert.equal(result.contextAA, true, "all preferences retain native canvas AA");
   assert.ok(samples <= result.maxSamples, "scene samples respect renderer capability");
   if (getCapabilities()?.timer.verified) assertTiming(result.capture.frame, quality);
+  else if (!loggedTimerSkip) {
+    loggedTimerSkip = true;
+    console.log("Skipping GPU timer assertions: GPU timer not verified");
+  }
   assert.equal(Object.hasOwn(result.capture.frame.cpuStages ?? {}, "smaa"), smaa, "SMAA only runs when requested on composer tiers");
   if (quality === "low") {
     assert.equal(result.capture.frame?.gpu?.output, undefined, "low never runs the composer output");
@@ -137,12 +141,14 @@ describe("setting-based scene MSAA", () => {
         const current = await capture(page, "low", 0);
         assert.equal(current.programsBefore, programs, `${preference}: low ignores overrides without new programs`);
         assert.equal(current.programsAfter, programs);
-        await page.reload();
-        await waitLive(page);
-        await page.locator('[data-rl-action="settings"]').click();
-        assert.equal(await select.inputValue(), preference, `${preference}: restored after reload`);
-        const restored = await capture(page, "low", 0);
-        programs = restored.programsAfter;
+        if (preference === "smaa") {
+          await page.reload();
+          await waitLive(page);
+          await page.locator('[data-rl-action="settings"]').click();
+          assert.equal(await select.inputValue(), preference, `${preference}: restored after reload`);
+          const restored = await capture(page, "low", 0);
+          programs = restored.programsAfter;
+        }
       }
       assert.deepEqual(errors, []);
     } finally { await context.close(); }

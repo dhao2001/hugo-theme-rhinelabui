@@ -10,9 +10,3 @@ export function capabilitySkip(name) {
     default: throw Error("Unknown capability: " + name);
   }
 }
-
-export function requireCapability(t, name) {
-  const reason = capabilitySkip(name);
-  if (reason) t.skip(reason);
-  return !reason;
-}

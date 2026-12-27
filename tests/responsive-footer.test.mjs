@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import { featureSite } from "./feature-site.mjs";
 import { launch, serve } from "./harness.mjs";
+
+let browser;
+before(async () => { browser = await launch(); });
+after(() => browser?.close());
 
 const sizes = [[360,780], [375,667], [393,852], [412,915], [667,375], [915,412], [1024,768], [1024,1366], [1280,720], [430,932], [844,390], [600,900], [768,1024], [820,1180], [1280,800], [1440,900]];
 
@@ -173,8 +177,6 @@ const fixtures = {
 };
 
 for (const [variant, config] of Object.entries(fixtures)) test(`${variant} card, list and post footers`, async t => {
-  const browser = await launch();
-  t.after(() => browser.close());
   const site = await featureSite(t);
   await site.put("hugo.toml", site.config + "\n" + config);
   await site.put("layouts/_partials/rhine/extend/site-footer.html", "<b>Extension</b>");
@@ -186,6 +188,7 @@ for (const [variant, config] of Object.entries(fixtures)) test(`${variant} card,
   const url = server.origin + "/blog/";
   const errors = [];
   const page = await browser.newPage();
+  t.after(() => page.close());
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
   page.setDefaultTimeout(5000);

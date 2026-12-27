@@ -253,7 +253,8 @@ describe("reader", () => {
   });
 
   test("direct landing on a post renders article, TOC and copy buttons before WebGL is ready", async () => {
-    const post = (await archive(rootSite)).records.find(r => r.url.startsWith("/posts/"));
+    const post = (await archive(rootSite)).records.find(r => r.url === "/posts/docker-rootless/");
+    assert.ok(post, "docker-rootless post exists in archive");
     const { context, page, errors } = await openPage(browser);
     // Keep the embedded third-party player out of the reader readiness check.
     await page.route("https://player.bilibili.com/**", route => route.fulfill({ contentType: "text/html", body: "" }));
@@ -268,9 +269,8 @@ describe("reader", () => {
     assert.ok(await page.locator(".rl-toc").isVisible());
     assert.ok(await page.locator("#rl-poster").isVisible());
     const code = page.locator("figure.rl-code").first();
-    if (await code.count()) {
-      await code.locator("button").first().waitFor();
-    }
+    assert.ok(await code.count() > 0, "selected post contains a code block");
+    await code.locator("button").first().waitFor();
     release();
     await page.locator("html.rl-live #rl-scene canvas").waitFor({ timeout: 90000 });
     assert.equal(sceneRequests.filter(url => url.endsWith(".js")).length, 1);

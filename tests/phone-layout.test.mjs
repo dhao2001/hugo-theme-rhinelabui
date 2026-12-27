@@ -96,14 +96,20 @@ async function assertListEnd(page, js = true) {
   assert.ok(bounds.record.bottom <= bounds.footer.top + .5, `last record ends above the footer: ${JSON.stringify(bounds)}`);
 }
 
-for (const [width, height] of [[390, 844], [375, 667], [393, 852], [360, 780], [430, 932], [844, 390]]) for (const theme of ["dark", "light"]) {
-  test(`${width}×${height} ${theme}: card controls are separate touch targets and list end stays unobscured`, async () => {
-    const { context, page, errors } = await open(width, height, theme);
+const phoneSizes = [[390, 844], [375, 667], [393, 852], [360, 780], [430, 932], [844, 390]];
+for (const theme of ["dark", "light"]) {
+  test(`${theme}: phone card controls are separate touch targets and list end stays unobscured`, async () => {
+    const { context, page, errors } = await open(phoneSizes[0][0], phoneSizes[0][1], theme);
     try {
-      assertCardGeometry(await cardGeometry(page));
-      await page.locator(".rl-list-toggle").click();
-      assert.ok(await page.locator(".rl-fallback").isVisible());
-      await assertListEnd(page);
+      for (const [width, height] of phoneSizes) {
+        await page.setViewportSize({ width, height });
+        assertCardGeometry(await cardGeometry(page));
+        await page.locator(".rl-list-toggle").click();
+        assert.ok(await page.locator(".rl-fallback").isVisible(), `${width}×${height}`);
+        await assertListEnd(page);
+        await page.locator(".rl-list-toggle").click();
+        await page.locator("html:not(.rl-listview)").waitFor();
+      }
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

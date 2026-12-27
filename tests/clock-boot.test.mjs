@@ -39,12 +39,13 @@ function instrument() {
   });
 }
 
-async function home(t, { boot = true, fail = false } = {}) {
+async function home(t, { boot = true, fail = false, clock = false } = {}) {
   const { context, page, errors } = await openPage(fixture.browser, { boot, viewport: { width: 1920, height: 1080 } });
   t.after(async () => {
     await context.close();
     assert.deepEqual(errors, []);
   });
+  if (clock) await page.clock.install();
   await page.addInitScript(instrument);
   if (!boot) await page.addInitScript(() => localStorage.setItem("rl-settings", JSON.stringify({ fullEffects: "off", listView: false })));
   let release;
@@ -136,7 +137,7 @@ test("fresh boot reveals the local clock and PJAX keeps it running without a res
 });
 
 test("Escape, Home and post replay, and PJAX cancellation restore one clock", async t => {
-  const page = await home(t);
+  const page = await home(t, { clock: true });
   await opening(page);
   await page.keyboard.press("Escape");
   await finished(page);
@@ -144,7 +145,7 @@ test("Escape, Home and post replay, and PJAX cancellation restore one clock", as
     if (from === "post") await post(page);
     await page.locator(`html[data-rl-kind="${from}"] .rl-reinit`).click();
     await opening(page);
-    await page.waitForTimeout(1150);
+    await page.clock.fastForward(1150);
     await page.keyboard.press("Enter");
     await finished(page);
     const restored = from === "home" ? ".rl-reinit" : "#rl-main";
@@ -163,7 +164,7 @@ test("failed boot import uncovers a live clock", async t => {
 });
 
 test("HUD tier and tab visibility pause the clock and resume without rolling", async t => {
-  const page = await home(t, { boot: false });
+  const page = await home(t, { boot: false, clock: true });
   const tier = n => page.locator(`#rl-hud-bottom[data-rl-hud-tier="${n}"]`).waitFor();
   await tier(0);
   for (const mode of ["hud", "tab"]) {
@@ -179,7 +180,7 @@ test("HUD tier and tab visibility pause the clock and resume without rolling", a
     await page.waitForFunction(() => !clockProbe.active.size, null, { timeout: 800 });
     const paused = () => page.evaluate(() => [clockProbe.ticks, clockProbe.read().time]);
     const before = await paused();
-    await page.waitForTimeout(1150);
+    await page.clock.fastForward(1150);
     assert.deepEqual(await paused(), before);
     if (style) {
       await style.evaluate(node => node.remove());
