@@ -70,7 +70,7 @@ if (configNode?.textContent) {
       html.style.setProperty(property, `${bar.getBoundingClientRect().height}px`);
       hudObserver.observe(bar, { box: "border-box" });
     }
-    html.classList.replace("no-js", "js"); html.classList.add("js");
+    html.classList.remove("no-js"); html.classList.add("js");
     new Scrollbar();
     archive.onSelect = selection => scene.controller?.select(selection);
     const open = () => {

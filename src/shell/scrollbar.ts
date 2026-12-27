@@ -38,8 +38,6 @@ export class Scrollbar {
     addEventListener("resize", () => this.scheduleMeasure(), { passive: true });
     document.addEventListener("rl:navigate", () => this.scheduleMeasure());
     new MutationObserver(() => this.scheduleMeasure()).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-rl-kind"] });
-    const swap = document.querySelector("#rl-main");
-    if (swap) new MutationObserver(() => this.scheduleMeasure()).observe(swap, { childList: true, subtree: true });
     // Geometry is cached by measurement; scroll frames only update the thumb transform.
     document.addEventListener("scroll", event => {
       if (event.target !== this.target && !(event.target === document && this.target === document.scrollingElement)) return;
@@ -104,8 +102,10 @@ export class Scrollbar {
     if (target !== this.target && this.drag) this.root.releasePointerCapture(this.drag.pointer);
     this.target = target;
     const observed = new Set<Element>([this.target, ...(this.target === document.scrollingElement ? [document.body] : this.target.children)]);
+    const main = document.querySelector("#rl-main");
     const header = document.querySelector("#rl-hud-top");
     const footer = document.querySelector("#rl-hud-bottom");
+    if (main) observed.add(main);
     if (header) observed.add(header);
     if (footer) observed.add(footer);
     for (const element of this.observed) if (!observed.has(element)) this.resizeObserver.unobserve(element);

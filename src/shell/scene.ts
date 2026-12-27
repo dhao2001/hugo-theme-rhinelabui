@@ -292,8 +292,12 @@ export class SceneManager {
         onPrepare, onSkip, onArrayEntry: enterArray });
       document.documentElement.classList.remove("rl-boot-pending");
       if (!logoOnly && !this.controller && !this.loading && this.settings.config.liveBackground !== "off") {
-        // Fetch bytes only: importing the scene would evaluate Three and run synchronous work during the logo.
-        const sceneBytes = fetch(this.settings.config.sceneURL).then(response => response.arrayBuffer()).catch(() => undefined);
+        // Warm HTTP cache without evaluating Three or retaining an unused ArrayBuffer.
+        const sceneBytes = fetch(this.settings.config.sceneURL).then(async response => {
+          const reader = response.body?.getReader();
+          if (!reader) return;
+          while (!(await reader.read()).done) { /* drain stream */ }
+        }).catch(() => undefined);
         this.prefetchVisit();
         const modelBytes = fetch(this.settings.config.modelURL).then(response => {
           if (!response.ok) throw new Error("Model unavailable");

@@ -15,6 +15,7 @@ export class Archive {
   private rendered = new WeakMap<HTMLElement, SceneSelection>();
   private ticks?: HTMLElement;
   private tickObserver = new ResizeObserver(() => this.layoutTicks());
+  private maskFrame = 0;
   private saved = readSaved();
   private hoverMedia = matchMedia("screen and (hover:hover) and (pointer:fine) and (orientation:landscape) and (min-width:1200px) and (min-height:700px)");
   private hoverTimer?: number;
@@ -167,7 +168,8 @@ export class Archive {
     const record = this.current;
     if (!record || !this.index) return;
     const hud = document.querySelector<HTMLElement>(".rl-archive-hud");
-    const previous = hud && this.rendered.get(hud);
+    if (!hud) { this.refreshSaved(); return; }
+    const previous = this.rendered.get(hud);
     const columnChanged = !!previous && previous.column !== record.column;
     const recordChanged = columnChanged || (!!previous && previous.row !== record.row);
     const reduced = this.settings.reduced;
@@ -196,12 +198,15 @@ export class Archive {
         this.tickObserver.disconnect();
         this.ticks = ticks;
         this.tickObserver.observe(ticks);
-        ticks.addEventListener("scroll", () => this.maskTicks(), { passive: true });
+        ticks.addEventListener("scroll", () => {
+          if (this.maskFrame) return;
+          this.maskFrame = requestAnimationFrame(() => { this.maskFrame = 0; this.maskTicks(); });
+        }, { passive: true });
       }
       this.layoutTicks(columnChanged || reduced);
       if (columnChanged || reduced) animateRoll(ticks, reduced);
     }
-    if (hud) this.rendered.set(hud, { column: record.column, row: record.row });
+    this.rendered.set(hud, { column: record.column, row: record.row });
     this.refreshSaved();
   }
   private layoutTicks(instant = this.settings.reduced) {

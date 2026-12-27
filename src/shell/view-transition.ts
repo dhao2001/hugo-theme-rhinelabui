@@ -4,13 +4,22 @@ export class ViewTransition {
   private timer?: number;
   private rows: HTMLElement[] = [];
   private phoneScroll = 0;
+  private lastFlags = "";
 
   constructor() {
+    this.lastFlags = this.flags();
     new MutationObserver(() => {
-      const html = document.documentElement;
-      if (html.classList.contains("rl-booting")) this.finish();
+      const next = this.flags();
+      if (next === this.lastFlags) return;
+      this.lastFlags = next;
+      if (document.documentElement.classList.contains("rl-booting")) this.finish();
       this.accessibility();
     }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  }
+
+  private flags() {
+    const { classList } = document.documentElement;
+    return ["rl-booting", "rl-listview", "rl-live", "rl-lite"].map(c => classList.contains(c) ? "1" : "0").join("");
   }
 
   change(listView: boolean, animate: boolean) {
@@ -41,19 +50,24 @@ export class ViewTransition {
       const bounds = list.getBoundingClientRect();
       const top = Math.max(bounds.top, parseFloat(getComputedStyle(html).getPropertyValue("--rl-header-height")) || 0);
       const bottom = Math.min(bounds.bottom, innerHeight);
+      const visible: HTMLElement[] = [];
       for (const row of list.querySelectorAll<HTMLElement>(".rl-group-head,a.rl-record")) {
         const rectangle = row.getBoundingClientRect();
         if (rectangle.bottom <= top || rectangle.top >= bottom) continue;
+        visible.push(row);
+        if (visible.length === 8) break;
+      }
+      for (const row of visible) {
         row.style.setProperty("--rl-view-row", String(this.rows.length));
         row.setAttribute("data-rl-view-row", "");
         this.rows.push(row);
-        if (this.rows.length === 8) break;
       }
     }
     this.timer = window.setTimeout(() => this.finish(), 600);
   }
 
   private accessibility() {
+    this.lastFlags = this.flags();
     const html = document.documentElement;
     const listVisible = html.classList.contains("rl-listview") || !html.matches(".rl-live,.rl-lite");
     for (const [selector, hidden] of [[".rl-archive-hud", listVisible], [".rl-fallback", !listVisible]] as const) {

@@ -69,7 +69,6 @@ export class Router {
   private entry: Entry;
   private currentURL = location.href;
   private scriptURL = document.querySelector<HTMLScriptElement>('script#rl-shell[src]')?.src;
-  private requestedURL?: string;
   private rememberTimer = 0;
   private lastReplace = 0;
   private fragmentJump?: AbortController;
@@ -110,12 +109,30 @@ export class Router {
       event.preventDefault();
       void this.navigate(link.href);
     });
-    const prefetch = (event: Event) => {
-      const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
-      if (link && this.eligible(link) && !sameDocument(link)) this.fetchPage(link.href).catch(() => {});
+    let hoverTimer = 0;
+    let hoverLink: HTMLAnchorElement | null = null;
+    const prefetch = (link: HTMLAnchorElement) => {
+      if (this.eligible(link) && !sameDocument(link)) this.fetchPage(link.href).catch(() => {});
     };
-    document.addEventListener("pointerover", prefetch, { passive: true });
-    document.addEventListener("touchstart", prefetch, { passive: true });
+    document.addEventListener("pointerover", event => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+      if (!link || link === hoverLink) return;
+      clearTimeout(hoverTimer);
+      hoverLink = link;
+      hoverTimer = window.setTimeout(() => { hoverTimer = 0; prefetch(link); }, 65);
+    }, { passive: true });
+    document.addEventListener("pointerout", event => {
+      if (!hoverLink) return;
+      const related = event.relatedTarget as Element | null;
+      if (related && hoverLink.contains(related)) return;
+      clearTimeout(hoverTimer);
+      hoverTimer = 0;
+      hoverLink = null;
+    }, { passive: true });
+    document.addEventListener("touchstart", event => {
+      const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+      if (link) prefetch(link);
+    }, { passive: true });
     addEventListener("popstate", event => {
       this.fragmentJump?.abort();
       if (sameDocument(new URL(this.currentURL))) {
@@ -174,11 +191,11 @@ export class Router {
     const controller = this.fragmentJump = new AbortController();
     const { signal } = controller;
     const stop = () => controller.abort();
-    const go = () => {
+    const go = (targetTop?: number) => {
       if (signal.aborted || (resolved.target && !resolved.target.isConnected)) return;
       currentScrollElement().scrollTo({
         left: 0,
-        top: fragmentTop(resolved.target),
+        top: targetTop ?? fragmentTop(resolved.target),
         behavior: this.settings.reduced ? "instant" : "smooth",
       });
     };
@@ -192,7 +209,7 @@ export class Router {
       unlock.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
       signal.addEventListener("abort", () => unlock.disconnect(), { once: true });
     } else {
-      go();
+      go(top);
     }
     for (const type of ["wheel", "touchstart", "keydown"]) {
       addEventListener(type, stop, { signal, passive: true });
@@ -254,13 +271,11 @@ export class Router {
     const revision = ++this.revision;
     if (this.controller && !this.controller.signal.aborted) {
       this.controller.abort();
-      if (this.requestedURL) this.cache.delete(this.requestedURL);
     }
     const controller = this.controller = new AbortController();
     const requestURL = new URL(href);
     const fragment = requestURL.hash;
     requestURL.hash = "";
-    this.requestedURL = requestURL.href;
     this.fragmentJump?.abort();
     if (!restore) this.remember(true);
     let releaseBridge: (() => void) | undefined;

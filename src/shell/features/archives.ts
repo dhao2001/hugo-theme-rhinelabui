@@ -56,7 +56,18 @@ export function archives(router: Router, strings: Record<string, string>): PageF
         status.textContent = strings.archiveStatus.replace("{visible}", String(visible)).replace("{total}", String(rows.length));
         empty.hidden = visible > 0;
         reset.hidden = !year.value && !month.value && !category.value;
-        router.updateQuery({ year: year.value || null, month: month.value || null, category: category.value || null });
+        const changes: Record<string, string | null> = {
+          year: year.value || null,
+          month: month.value || null,
+          category: category.value || null,
+        };
+        const current = new URLSearchParams(location.search);
+        const next = new URLSearchParams(location.search);
+        for (const [key, value] of Object.entries(changes)) {
+          if (value === null) next.delete(key);
+          else next.set(key, value);
+        }
+        if (next.toString() !== current.toString()) router.updateQuery(changes);
       }
       bar.addEventListener("change", event => {
         if (event.target === year) months(month.value);

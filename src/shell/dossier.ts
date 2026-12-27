@@ -57,49 +57,63 @@ export function stickyDossier(root: HTMLElement) {
 }
 
 export function leaveDossier(root: HTMLElement, switching: boolean, duration: number, signal: AbortSignal) {
-  root.classList.add("rl-dossier-leaving");
   const controller = new AbortController();
   const slides: Animation[] = [];
-  const slide = (selector: string, transform: string, [start, length]: Cue, opacity = 0) => {
-    const scale = duration / exit.home;
-    for (const target of root.querySelectorAll(selector)) {
-      if (!target.getClientRects().length) continue;
+  const scale = duration / exit.home;
+  const visible = (selector: string) => [...root.querySelectorAll(selector)].filter(el => el.getClientRects().length);
+  const rack = root.querySelector<HTMLElement>(".rl-dossier-rack")!;
+  const badge = root.querySelector<HTMLElement>(".rl-dossier-badge")!;
+  const badgeLeft = badge.offsetLeft;
+  const flowTargets = visible(".rl-flow");
+  let wide = false, gesture: ReturnType<typeof captureGesture> | undefined;
+  let badgeTargets: Element[] = [], textTargets: Element[] = [];
+  let railTargets: Element[] = [], tailTargets: Element[] = [];
+  let from = 0;
+  let roll: RackRoll | undefined, locator: Locator | undefined, continuation: Animation | undefined;
+  // Collect all layout reads before mutating classes, styles, or dispatching events.
+  if (switching) {
+    wide = stickyDossier(root);
+    const rect = rack.getBoundingClientRect();
+    gesture = wide || (rect.bottom > 0 && rect.top < innerHeight) ? captureGesture(rack) : undefined;
+    badgeTargets = visible(".rl-dossier-badge");
+    textTargets = visible(".rl-dossier-label span,.rl-dossier-log span");
+  } else {
+    const first = rack.querySelector<HTMLElement>(".rl-dossier-sleeve:not([data-rack-clone])")!;
+    from = Number(first.style.getPropertyValue("--rl-rack-slot"));
+    badgeTargets = visible(".rl-dossier-badge");
+    railTargets = visible(".rl-dossier-rail");
+    tailTargets = visible(".rl-dossier-terminal,.rl-dossier-label");
+  }
+  const slideTargets = (targets: Element[], transform: string, [start, length]: Cue, opacity = 0) => {
+    for (const target of targets) {
       slides.push(target.animate([{ offset: 1, transform, opacity }], {
         duration: length * scale, delay: start * scale,
         easing: "cubic-bezier(.55,.05,.84,.6)", fill: "forwards",
       }));
     }
   };
-  const rack = root.querySelector<HTMLElement>(".rl-dossier-rack")!;
-  let roll: RackRoll | undefined, locator: Locator | undefined, continuation: Animation | undefined;
+  root.classList.add("rl-dossier-leaving");
   if (switching) {
-    const wide = stickyDossier(root);
-    const rect = rack.getBoundingClientRect();
-    const gesture = wide || (rect.bottom > 0 && rect.top < innerHeight) ? captureGesture(rack) : undefined;
     const cursor = root.querySelector(".rl-dossier-rail i")!;
     const active = cursor.getAnimations().find(a => a.effect?.getTiming().iterations === Infinity);
     if (wide) locator = { phase: Number(active?.currentTime ?? 0) % cycle, at: performance.now() };
     root.dispatchEvent(new Event("dossier-exit"));
     if (locator) continuation = patrol(cursor, locator);
     if (gesture) roll = rollRack(rack, wide, gesture);
-    slide(".rl-dossier-badge", "translateX(-35%)", [0, exit.home]);
-    for (const el of root.querySelectorAll(".rl-dossier-label span,.rl-dossier-log span")) {
-      if (!el.getClientRects().length) continue;
+    slideTargets(badgeTargets, "translateX(-35%)", [0, exit.home]);
+    for (const el of textTargets) {
       const frames = el.closest(".rl-dossier-label") ? { clipPath: ["inset(0)", "inset(0 100% 0 0)"] } : { transform: ["none", "translateY(-1lh)"], opacity: [1, .55] };
       slides.push(el.animate(frames, { duration, fill: "forwards" }));
     }
   } else {
-    const first = rack.querySelector<HTMLElement>(".rl-dossier-sleeve:not([data-rack-clone])")!;
-    const from = Number(first.style.getPropertyValue("--rl-rack-slot"));
     const reel = duration * exit.reel / exit.home * (from + 21) / 21;
     root.dispatchEvent(new Event("dossier-exit"));
     transportRack(rack, from, -21, [0, reel], controller.signal);
-    const badge = root.querySelector<HTMLElement>(".rl-dossier-badge")!;
-    slide(".rl-dossier-badge", `translateX(calc(-${badge.offsetLeft}px - 60%)) scale(1.14)`, exit.badge, 1);
-    slide(".rl-dossier-rail", "scaleY(0)", exit.tail);
-    slide(".rl-dossier-terminal,.rl-dossier-label", "translateX(-40%)", exit.tail);
+    slideTargets(badgeTargets, `translateX(calc(-${badgeLeft}px - 60%)) scale(1.14)`, exit.badge, 1);
+    slideTargets(railTargets, "scaleY(0)", exit.tail);
+    slideTargets(tailTargets, "translateX(-40%)", exit.tail);
   }
-  slide(".rl-flow", "translateX(16px)", switching ? [0, exit.home] : exit.flow);
+  slideTargets(flowTargets, "translateX(16px)", switching ? [0, exit.home] : exit.flow);
   const cancel = () => {
     continuation?.cancel();
     controller.abort();
@@ -135,13 +149,6 @@ function enterDossier(post: HTMLElement, entry: Arrival | undefined, switching: 
   const stop = remaining + ("breath" in cue ? cue.breath : 0);
   const afterStop = ([delay, duration]: Cue): Cue => [stop + delay, duration];
   const effects: Animation[] = [];
-  const play = (selector: string, [delay, duration]: Cue, frames: Keyframe[], easing = glide) => {
-    const el = post.querySelector(selector);
-    if (!el?.getClientRects().length) return;
-    const effect = el.animate(frames, { delay, duration, easing, fill: "backwards" });
-    effects.push(effect);
-    return effect;
-  };
   const wipe = [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }];
   const target = stage.querySelector(".rl-dossier-badge")!.getBoundingClientRect();
   const source = entry?.source;
@@ -149,42 +156,67 @@ function enterDossier(post: HTMLElement, entry: Arrival | undefined, switching: 
   const x = from ? from.left + from.width / 2 - target.left - target.width / 2 : target.width * .36;
   const y = from ? from.top + from.height / 2 - target.top - target.height / 2 : 0;
   const scale = from ? Math.max(.7, Math.min(1.6, from.width / target.width)) : 1;
+  // Pre-read cursor offset and element visibility before adding animation classes.
+  const locatorTop = "feed" in cue ? getComputedStyle(stage.querySelector(".rl-dossier-rail i")!).top : "";
+  const visibleMap = new Map<string, Element>();
+  const probe = (selector: string) => {
+    const el = post.querySelector(selector);
+    if (el?.getClientRects().length) visibleMap.set(selector, el);
+  };
+  for (const selector of [
+    ".rl-dossier-badge", ".rl-reader", ".rl-dossier-cover", ".rl-dossier-badge strong",
+    ".rl-dossier-scan", ".rl-dossier-badge small", ".rl-reader-eyebrow b", ".rl-reader-eyebrow b i",
+    ".rl-reader-eyebrow span", ".rl-reader-eyebrow span i", ".rl-dossier-plate",
+    ".rl-dossier-label span", ".rl-dossier-rail", ".rl-dossier-rail i",
+  ]) probe(selector);
+  if ("logs" in cue) cue.logs.forEach((_, i) => {
+    const prefix = i ? ".rl-dossier-terminal + .rl-dossier-terminal " : ".rl-dossier-terminal ";
+    probe(prefix + "b");
+    probe(prefix + ".rl-dossier-log");
+    probe(prefix + ".rl-dossier-log span");
+  });
+  const playCached = (selector: string, [delay, duration]: Cue, frames: Keyframe[], easing = glide) => {
+    const el = visibleMap.get(selector);
+    if (!el) return;
+    const effect = el.animate(frames, { delay, duration, easing, fill: "backwards" });
+    effects.push(effect);
+    return effect;
+  };
   if (from) stage.classList.add("rl-dossier-arriving");
-  const arrival = play(".rl-dossier-badge", roll ? [Math.max(0, remaining - cue.badge), cue.badge] : [0, cue.badge], [
+  const arrival = playCached(".rl-dossier-badge", roll ? [Math.max(0, remaining - cue.badge), cue.badge] : [0, cue.badge], [
     switching
       ? { transform: "translateX(32%) perspective(800px) rotateY(22deg)", opacity: 0 }
       : { transform: `translate(${x}px,${y}px) perspective(800px) rotateY(${from ? 54 : 28}deg) scale(${scale})` },
     { transform: "none" },
   ], "cubic-bezier(.14,.8,.25,1)");
   if (from && arrival) arrival.onfinish = () => stage.classList.remove("rl-dossier-arriving");
-  if (entry) play(".rl-reader", [0, cue.text], [
+  if (entry) playCached(".rl-reader", [0, cue.text], [
     { opacity: 0, translate: "9px 0" }, { opacity: 1, translate: "0 0" },
   ]);
-  if (from) play(".rl-dossier-cover", [0, cue.badge], [
+  if (from) playCached(".rl-dossier-cover", [0, cue.badge], [
     { opacity: .78, clipPath: "inset(0)" }, { opacity: .55, clipPath: "inset(0 0 0 100%)" },
   ]);
-  play(".rl-dossier-badge strong", afterStop(cue.scan), wipe);
-  play(".rl-dossier-scan", afterStop(cue.scan), [
+  playCached(".rl-dossier-badge strong", afterStop(cue.scan), wipe);
+  playCached(".rl-dossier-scan", afterStop(cue.scan), [
     { transform: "translateX(0)", opacity: 0 }, { opacity: .9, offset: .1 },
     { opacity: .8, offset: .82 }, { transform: "translateX(94cqi)", opacity: 0 },
   ]);
-  play(".rl-dossier-badge small", afterStop(cue.subtitle), [
+  playCached(".rl-dossier-badge small", afterStop(cue.subtitle), [
     { translate: "0 55%", opacity: 0 }, { translate: "0 0", opacity: 1 },
   ]);
   for (const [i, tag] of ["b", "span"].entries()) {
     const selector = ".rl-reader-eyebrow " + tag;
-    play(selector, [stop + cue.plaque[0] + i * cue.stagger, cue.plaque[1]], [
+    playCached(selector, [stop + cue.plaque[0] + i * cue.stagger, cue.plaque[1]], [
       { transform: "translateX(-55%)", opacity: 0 }, { opacity: 1, offset: .32 }, { transform: "none" },
     ]);
-    play(selector + " i", [stop + cue.letters[0] + i * cue.stagger, cue.letters[1]], wipe);
+    playCached(selector + " i", [stop + cue.letters[0] + i * cue.stagger, cue.letters[1]], wipe);
   }
   if ("logs" in cue) cue.logs.forEach((log, i) => {
     const selector = i ? ".rl-dossier-terminal + .rl-dossier-terminal " : ".rl-dossier-terminal ";
-    const bar = post.querySelector(selector + "b")!;
-    if (!bar.getClientRects().length) return;
-    play(selector + "b", cue.bars[i], [{ transform: "scaleX(0)" }, { transform: "none" }]);
-    play(selector + ".rl-dossier-log", afterStop(log), wipe);
-    play(selector + ".rl-dossier-log span", afterStop(log), printFrames(2), "steps(8,end)");
+    if (!visibleMap.has(selector + "b")) return;
+    playCached(selector + "b", cue.bars[i], [{ transform: "scaleX(0)" }, { transform: "none" }]);
+    playCached(selector + ".rl-dossier-log", afterStop(log), wipe);
+    playCached(selector + ".rl-dossier-log span", afterStop(log), printFrames(2), "steps(8,end)");
   });
 
   let settled = false;
@@ -192,11 +224,9 @@ function enterDossier(post: HTMLElement, entry: Arrival | undefined, switching: 
   const original = label.textContent;
   const restore = () => { label.textContent = original; };
   if ("feed" in cue) {
-    const locator = stage.querySelector(".rl-dossier-rail i")!;
-    const offset = getComputedStyle(locator).top;
-    play(".rl-dossier-rail", cue.rail, [{ transform: "scaleY(0)" }, { transform: "none" }]);
-    const seek = play(".rl-dossier-rail i", cue.cursor, [
-      { transform: "translateY(-" + offset + ")" }, { transform: "none" },
+    playCached(".rl-dossier-rail", cue.rail, [{ transform: "scaleY(0)" }, { transform: "none" }]);
+    const seek = playCached(".rl-dossier-rail i", cue.cursor, [
+      { transform: "translateY(-" + locatorTop + ")" }, { transform: "none" },
     ], "cubic-bezier(.12,.84,.25,1)");
     seek?.finished.then(() => { if (!signal.aborted) ready(); }, () => {});
     rack.classList.add("rl-dossier-reading");
@@ -219,14 +249,14 @@ function enterDossier(post: HTMLElement, entry: Arrival | undefined, switching: 
   const pulses = readRack(rack, read);
   effects.push(...pulses);
   const restoreConsole = roll && switchConsole(stage, roll, remaining, read, pulses, effects);
-  play(".rl-dossier-plate", afterStop(cue.plate), [
+  playCached(".rl-dossier-plate", afterStop(cue.plate), [
     { transform: switching ? "perspective(170vw) rotateY(-18deg) scaleX(.80)" : "perspective(170vw) rotateY(-24deg) scaleX(.74)", opacity: 0 },
     { transform: "none", opacity: 1 },
   ]);
   if (wide) {
     const timing = switching ? articleSwitch : labelTiming;
     label.textContent = "SELECTING FILES";
-    play(".rl-dossier-label span", timing.select, [{ ...wipe[0], translate: "-25% 0" }, wipe[1]]);
+    playCached(".rl-dossier-label span", timing.select, [{ ...wipe[0], translate: "-25% 0" }, wipe[1]]);
     effects.push(blink(label, 0, undefined, timing.blink));
     const clear = label.animate([...wipe].reverse(), {
       delay: stop + timing.clear[0], duration: timing.clear[1], easing: glide, fill: "forwards",

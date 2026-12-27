@@ -16,15 +16,17 @@ export function searchPage(search: SearchService, router: Router, strings: Recor
       const list = page.querySelector(".rl-record-list")!;
       input.value = url.searchParams.get("q") ?? "";
       let revision = 0;
+      let timer = 0;
+      signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
       async function render() {
         const current = ++revision;
         const filters = Object.fromEntries(selects.filter(s => s.value).map(s => [s.name, s.value]));
-        status.textContent = strings.loading;
-        list.replaceChildren();
+        if (!list.childElementCount) status.textContent = strings.loading;
         try {
           const response = await search.query(input.value.trim(), filters);
           if (signal.aborted || current !== revision) return;
           if (response.status === "disabled") {
+            list.replaceChildren();
             status.textContent = strings.searchDisabled;
             return;
           }
@@ -36,12 +38,22 @@ export function searchPage(search: SearchService, router: Router, strings: Recor
           if (!signal.aborted && current === revision) status.textContent = strings.searchError;
         }
       }
-      form.addEventListener("submit", event => event.preventDefault(), { signal });
-      input.addEventListener("input", () => {
+      const runNow = () => {
+        clearTimeout(timer);
+        timer = 0;
         router.updateQuery({ q: input.value || null });
         void render();
+      };
+      form.addEventListener("submit", event => { event.preventDefault(); runNow(); }, { signal });
+      input.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = window.setTimeout(runNow, 100);
       }, { signal });
-      selects.forEach(select => select.addEventListener("change", render, { signal }));
+      selects.forEach(select => select.addEventListener("change", () => {
+        clearTimeout(timer);
+        timer = 0;
+        void render();
+      }, { signal }));
       void search.filters().then(facets => {
         if (signal.aborted) return;
         for (const select of selects) {

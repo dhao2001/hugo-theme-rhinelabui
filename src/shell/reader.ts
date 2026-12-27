@@ -147,6 +147,7 @@ function mountDock(nav: HTMLElement, links: HTMLAnchorElement[], signal: AbortSi
   const rail = dock.querySelector<HTMLButtonElement>(".rl-toc-rail")!;
   rail.style.setProperty("--ticks", String(links.length));
   const trigger = dock.querySelector<HTMLButtonElement>(".rl-toc-trigger")!;
+  const triggerCount = trigger.querySelector("b")!;
   const close = dock.querySelector<HTMLButtonElement>(".rl-toc-close")!;
   const progress = dock.querySelector(".rl-toc-progress")!;
   dock.querySelector(".rl-toc-title")!.textContent = title;
@@ -249,7 +250,7 @@ function mountDock(nav: HTMLElement, links: HTMLAnchorElement[], signal: AbortSi
     }
     active = index;
     progress.textContent = pad(index + 1) + " / " + pad(items.length);
-    trigger.querySelector("b")!.textContent = pad(index + 1);
+    triggerCount.textContent = pad(index + 1);
     reveal();
   };
 }
@@ -265,6 +266,17 @@ function nextHeading(headings: HTMLElement[], line: number) {
   return low;
 }
 
+// First prose block whose bottom crosses the reading line.
+function firstBlockAt(blocks: HTMLElement[], line: number) {
+  let low = 0, high = blocks.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (blocks[mid].getBoundingClientRect().bottom <= line) low = mid + 1;
+    else high = mid;
+  }
+  return blocks[low];
+}
+
 function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settings) {
   document.querySelector(".rl-toc-dock")?.remove();
   const nav = reader.querySelector<HTMLElement>("[data-rl-toc]");
@@ -277,6 +289,7 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
   }
   const anchors = [...reader.querySelectorAll<HTMLElement>(".rl-reader-head h1,.rl-prose :is(h1,h2,h3,h4,h5,h6)")];
   const headings = anchors.filter(heading => links.has(heading));
+  const blocks = [...reader.querySelectorAll<HTMLElement>(".rl-prose > *")];
   const dossier = reader.closest<HTMLElement>(".rl-post--dossier");
   const readout = dossier && dossierReadout(dossier, settings, signal);
 
@@ -284,7 +297,7 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
   let offset = 0, width = innerWidth, frame = 0;
   const stage = document.querySelector<HTMLElement>("#rl-scene");
   const slot = document.querySelector(".rl-stage-slot");
-  let mode = "", distance = 1, dirty = true;
+  let mode = "", distance = 1, line = 0, dirty = true;
   const update = () => {
     frame = 0;
     // ResizeObserver runs after RAF. Publish the new header height before
@@ -293,16 +306,17 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
       const header = document.getElementById("rl-hud-top");
       if (header) document.documentElement.style.setProperty("--rl-header-height", `${header.getBoundingClientRect().height}px`);
     }
-    const line = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
     const previousMode = mode;
+    let clearStageAlpha = false;
     if (dirty || width !== innerWidth) {
       dirty = false;
+      line = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
       mode = getComputedStyle(reader).getPropertyValue("--rl-showcase-stacked").trim();
       if (mode === "1") {
         const transform = getComputedStyle(reader.closest("#rl-swap")!).transform;
         const shift = transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
         distance = Math.max(1, reader.getBoundingClientRect().top + scrollY - shift - line);
-      } else stage?.style.removeProperty("--rl-stage-alpha");
+      } else clearStageAlpha = true;
     }
     // A width change can rewrap the whole article and add/remove the showcase.
     // Keep the last visible heading at its old offset relative to the HUD.
@@ -310,26 +324,33 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
       const top = Math.min(line + offset, Math.max(line, innerHeight - 100));
       scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: "instant" });
     }
-    if (stage && mode === "1") {
-      const t = Math.max(0, Math.min(1, (scrollY / distance - .08) / .92));
-      const alpha = String(settings.reduced ? Number(t < 1) : 1 - t * t * (3 - 2 * t));
-      if (stage.style.getPropertyValue("--rl-stage-alpha") !== alpha) stage.style.setProperty("--rl-stage-alpha", alpha);
-    }
     width = innerWidth;
     const current = Math.max(0, nextHeading(headings, line + 1) - 1);
+    let nextAlpha: string | undefined;
+    if (stage && mode === "1") {
+      const t = Math.max(0, Math.min(1, (scrollY / distance - .08) / .92));
+      nextAlpha = String(settings.reduced ? Number(t < 1) : 1 - t * t * (3 - 2 * t));
+    }
+    let nextAnchor: HTMLElement | undefined;
+    let nextOffset = offset;
+    if (scrollY && reader.dataset.rlLayout) {
+      const index = nextHeading(anchors, line + 1);
+      const previous = anchors[index - 1];
+      nextAnchor = previous && previous.getBoundingClientRect().bottom >= line ? previous : anchors[index];
+      if (!nextAnchor || nextAnchor.getBoundingClientRect().top > innerHeight - 48) {
+        nextAnchor = firstBlockAt(blocks, line + 8);
+      }
+      if (nextAnchor) nextOffset = nextAnchor.getBoundingClientRect().top - line;
+    }
+    // Writes happen after all layout reads above.
+    if (clearStageAlpha) stage?.style.removeProperty("--rl-stage-alpha");
+    else if (stage && nextAlpha !== undefined && stage.style.getPropertyValue("--rl-stage-alpha") !== nextAlpha) {
+      stage.style.setProperty("--rl-stage-alpha", nextAlpha);
+    }
     updateDock?.(line, current);
     readout?.(current, headings.length);
-    anchor = undefined;
-    if (!scrollY || !reader.dataset.rlLayout) return;
-    const index = nextHeading(anchors, line + 1);
-    const previous = anchors[index - 1];
-    anchor = previous?.getBoundingClientRect().bottom >= line ? previous : anchors[index];
-    if (!anchor || anchor.getBoundingClientRect().top > innerHeight - 48) {
-      const bounds = reader.getBoundingClientRect();
-      anchor = document.elementFromPoint(bounds.left + bounds.width / 2, line + 8)
-        ?.closest<HTMLElement>(".rl-prose > *") ?? undefined;
-    }
-    if (anchor) offset = anchor.getBoundingClientRect().top - line;
+    anchor = nextAnchor;
+    if (anchor) offset = nextOffset;
   };
   const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
   const updateDock = nav && headings.length
