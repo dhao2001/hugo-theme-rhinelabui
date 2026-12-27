@@ -42,9 +42,11 @@ import {
   type ArchiveNavigation,
 } from "./archive-loop";
 import { smootherstep as ease } from "../shared/math";
-import { labelMarkSvg } from "../shared/brand";
+import { LABEL_WIDTH, LABEL_HEIGHT, loadLabelMark, createLabelMaterial, cloneOutgoingLabelCanvas, drawCardLabel } from "./label-canvas";
+import { yieldPreparation, tierVariantKey, compileTierVariant } from "./scene-compiler";
+import { bindPointer, computeDragProjection, pickCellAt, trackPosition } from "./scene-pointer";
 import { archiveFraming, detailProjection, detailDirection, detailDistance, detailRotation } from "./viewport-layout";
-import { ArchiveDrag, ArchivePlaneMomentum, type DragAxis, type DragProjection, type DragPosition } from "./archive-drag";
+import { ArchivePlaneMomentum, type DragPosition } from "./archive-drag";
 import type { MountScene, SceneController, SceneOptions, SceneLayoutInput, SceneRect, SceneMode, SceneSelection, SceneEvents, QualityLevel, QualityPreference, FrameRateCap, SceneQualityState, TransmissionPreference, AntialiasPreference } from "../shared/contract";
 import {
   baselineSelectionWave,
@@ -66,23 +68,6 @@ function poseCard(card: THREE.Group, pitch: number, yaw: number) {
   card.rotation.set(pitch, yaw, 0);
 }
 const calibrationShots = ["seek", "detail"] as const;
-
-/** Resume in a fresh task after a paint; hidden tabs must not wait for a suspended RAF. */
-function yieldPreparation() {
-  // The supported ES2022 library has no Promise.withResolvers().
-  return new Promise<void>(resolve => {
-    if (document.hidden) setTimeout(resolve, 0);
-    else {
-      const resume = () => {
-        cancelAnimationFrame(frame);
-        document.removeEventListener("visibilitychange", resume);
-        setTimeout(resolve, 0);
-      };
-      const frame = requestAnimationFrame(resume);
-      document.addEventListener("visibilitychange", resume);
-    }
-  });
-}
 
 class ArchiveScene implements SceneController {
   private readonly data: ArchiveData;
@@ -897,7 +882,6 @@ class ArchiveScene implements SceneController {
   private pointer = new THREE.Vector2();
   private hoverCell: ArchiveCell | null = null;
   private hoverLifts = new Map<string, number>();
-  private archiveDrag = new ArchiveDrag();
   private dragTrack: DragPosition | null = null;
   private navigatingDrag = false;
   private archiveMomentum: { motion: ArchivePlaneMomentum; time: number } | null = null;
@@ -1170,8 +1154,7 @@ class ArchiveScene implements SceneController {
     await this.setup();
     await yieldPreparation();
     this.perf?.mark("scene load start");
-    this.labelMark.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(labelMarkSvg)}`;
-    await this.labelMark.decode();
+    await loadLabelMark(this.labelMark);
     const modelData = this.options.modelData ?? await (await fetch(this.options.modelUrl)).arrayBuffer();
     this.options.modelData = undefined;
     performance.mark("rl:model parse start");
@@ -1337,8 +1320,8 @@ class ArchiveScene implements SceneController {
     this.scene.add(this.shadowCoverage.mesh);
     await yieldPreparation();
     performance.mark("rl:label texture start");
-    this.labelCanvas.width = 1536;
-    this.labelCanvas.height = 660;
+    this.labelCanvas.width = LABEL_WIDTH;
+    this.labelCanvas.height = LABEL_HEIGHT;
     const ink = this.labelMaterial(this.labelCanvas);
     this.labelTexture = ink.map!;
     const label = new THREE.Mesh(new THREE.PlaneGeometry(0.99, 0.46), ink);
@@ -1560,159 +1543,28 @@ class ArchiveScene implements SceneController {
     }
   }
   private variantKey(level: QualityLevel, quality: RenderQuality) {
-    return [level, quality.shadows > 0, quality.aoSamples, quality.depthOfField].join(":");
+    return tierVariantKey(level, quality);
   }
-  /** Freeze material variants for compileAsync: live renders must not replace
-   * the currentProgram that Three polls while an asynchronous compile is pending. */
   private async compileTier(level: QualityLevel, quality: RenderQuality) {
     const key = this.variantKey(level, quality);
     if (this.compiledTiers.has(key)) return;
-    const started = performance.now();
-    const parallelShaderCompile = this.renderer.extensions.has("KHR_parallel_shader_compile");
-    performance.mark("rl:prepare compile start", { detail: { level, parallelShaderCompile } });
-    const direct = level === "low";
-    // Three r183 chooses ACES and display encoding only for the default
-    // framebuffer or a display target. Mirror the latter in a 1px scratch
-    // target, keeping both program submissions off the live buffers.
-    const linear = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-    const display = Object.assign(new THREE.WebGLRenderTarget(1, 1), { isXRRenderTarget: true });
-    display.texture.colorSpace = this.renderer.outputColorSpace;
-    const work: { scene: THREE.Scene; camera: THREE.Camera; target: THREE.WebGLRenderTarget; lighting?: THREE.Scene }[] = [];
-    const geometry = new THREE.PlaneGeometry(2, 2);
-    const post = new THREE.Scene();
-    const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const variants = new THREE.Scene();
-    const snapshot = (source: THREE.Scene, transmissionBackfaces = false) => {
-      // Object3D.clone JSON-serializes userData, including our environment target.
-      // Compile snapshots need none of that application state.
-      const userData = new Map<THREE.Object3D, THREE.Object3D["userData"]>();
-      source.traverse(object => { userData.set(object, object.userData); object.userData = {}; });
-      let copy: THREE.Scene;
-      try { copy = source.clone(true); }
-      finally { for (const [object, value] of userData) object.userData = value; }
-      const materials = new Map<THREE.Material, THREE.Material>();
-      copy.traverse(object => {
-        if (!(object instanceof THREE.Mesh)) return;
-        const cloneMaterial = (material: THREE.Material) => {
-          let clone = materials.get(material);
-          if (!clone) {
-            if (material instanceof THREE.ShaderMaterial) {
-              const uniforms = material.uniforms;
-              material.uniforms = {};
-              try { clone = material.clone(); }
-              finally { material.uniforms = uniforms; }
-              const shaderClone = clone as THREE.ShaderMaterial;
-              shaderClone.uniforms = uniforms;
-            } else clone = material.clone();
-            // PhysicalMaterial.copy resets custom defines such as RHINE_RACK.
-            if (material instanceof THREE.MeshStandardMaterial && clone instanceof THREE.MeshStandardMaterial)
-              clone.defines = { ...material.defines };
-            clone.onBeforeCompile = material.onBeforeCompile;
-            clone.customProgramCacheKey = material.customProgramCacheKey.bind(material);
-            // Opaque DoubleSide glass is also drawn BackSide into the linear
-            // transmission capture; Three.compile only handles transparent sides.
-            if (transmissionBackfaces && clone instanceof THREE.MeshPhysicalMaterial &&
-                clone.transmission > 0 && clone.side === THREE.DoubleSide) clone.side = THREE.BackSide;
-            materials.set(material, clone);
-            this.compileMaterials.push(clone);
-          }
-          return clone;
-        };
-        object.material = Array.isArray(object.material) ? object.material.map(cloneMaterial) : cloneMaterial(object.material);
-      });
-      return copy;
-    };
-    const addOverride = (material: THREE.Material) => {
-      this.scene.traverse(object => {
-        if (!(object instanceof THREE.Mesh)) return;
-        const mesh = object instanceof THREE.InstancedMesh ?
-          new THREE.InstancedMesh(object.geometry, material, object.count) : new THREE.Mesh(object.geometry, material);
-        variants.add(mesh);
-      });
-    };
-    try {
-      this.setSuperPerformance(direct);
-      for (const amount of [0, 1]) {
-        this.appearance.apply(this.model, amount);
-        this.appearance.setClarity(this.model, amount);
-        const renderTargets = direct ? [linear, display] : [linear];
-        for (const renderTarget of renderTargets) {
-          work.push({ scene: snapshot(this.scene), camera: this.camera, target: renderTarget });
-        }
-        work.push({ scene: snapshot(this.scene, true), camera: this.camera, target: linear });
-      }
-      if (quality.aoSamples) {
-        // This temporary pass has its own packed-depth define. Changing
-        // sharing on the live pass would dispose its MRT during compilation.
-        const ao = new SharedDepthAO(this.scene, this.camera, 1, 1, quality.aoSamples);
-        ao.setSharing(quality.aoResolution === 1 && quality.depthOfField > 0);
-        addOverride(ao.normalMaterial);
-        for (const material of [ao.ssaoMaterial, ao.blurMaterial, ao.copyMaterial])
-          post.add(new THREE.Mesh(geometry, material));
-        ao.dispose();
-      }
-      if (!direct) {
-        addOverride(this.bokeh.materialDepth);
-        post.add(new THREE.Mesh(geometry, this.bokeh.materialBokeh));
-      }
-      if (quality.shadows) {
-        this.scene.traverse(object => {
-          if (!(object instanceof THREE.Mesh) || !object.castShadow) return;
-          object.customDepthMaterial ??= new THREE.MeshDepthMaterial();
-          const material = object.material as THREE.Material;
-          object.customDepthMaterial.side = material.shadowSide ?? (material.side === THREE.FrontSide ? THREE.BackSide : THREE.FrontSide);
-          const mesh = object instanceof THREE.InstancedMesh ?
-            new THREE.InstancedMesh(object.geometry, object.customDepthMaterial, object.count) :
-            new THREE.Mesh(object.geometry, object.customDepthMaterial);
-          variants.add(mesh);
-        });
-      }
-      for (const pass of this.composer.passes) {
-        if (pass instanceof OutputPass && !direct) {
-          post.add(new THREE.Mesh(geometry, pass.material));
-        }
-      }
-      work.push({ scene: snapshot(variants), camera: this.camera, target: linear, lighting: this.scene });
-      const fullscreen = snapshot(post);
-      fullscreen.traverse(mesh => {
-        if (mesh instanceof THREE.Mesh && mesh.material instanceof THREE.RawShaderMaterial)
-          mesh.material.defines = { SRGB_TRANSFER: "", ACES_FILMIC_TONE_MAPPING: "" };
-      });
-      work.push({ scene: fullscreen, camera: postCamera, target: linear });
-    } finally {
-      this.setSuperPerformance(this.activeLevel === "low");
-      this.appearance.apply(this.model, ease(this.lift.value / .4));
-      this.appearance.setClarity(this.model, this.modelClarity());
-    }
-    try {
-      for (let index = 0; index < work.length; index++) {
-        const item = work[index];
-        await yieldPreparation();
-        let compiling: Promise<unknown>;
-        // Only KHR completion polling is asynchronous. Scene traversal, shader
-        // submission/linking and drivers without KHR can still block this task.
-        // Restore the visible tier before awaiting the returned Promise.
-        const detail = { level, index, parallelShaderCompile };
-        performance.mark("rl:prepare compile submit start", { detail });
-        if (this.disposed) return;
-        const target = this.renderer.getRenderTarget();
-        const shadows = this.renderer.shadowMap.enabled;
-        try {
-          this.renderer.shadowMap.enabled = quality.shadows > 0;
-          this.renderer.setRenderTarget(item.target);
-          compiling = this.renderer.compileAsync(item.scene, item.camera, item.lighting);
-        } finally {
-          this.renderer.shadowMap.enabled = shadows;
-          this.renderer.setRenderTarget(target);
-          performance.mark("rl:prepare compile submit end", { detail });
-        }
-        await compiling;
-      }
-      this.compiledTiers.add(key);
-    }
-    finally { linear.dispose(); display.dispose(); geometry.dispose(); variants.clear(); post.clear(); }
-    performance.mark("rl:prepare compile end", { detail: {
-      level, ms: performance.now() - started, programs: this.renderer.info.programs?.length ?? 0 } });
+    const self = this;
+    const completed = await compileTierVariant({
+      scene: this.scene,
+      camera: this.camera,
+      renderer: this.renderer,
+      composer: this.composer,
+      model: this.model,
+      appearance: this.appearance,
+      bokeh: this.bokeh,
+      compileMaterials: this.compileMaterials,
+      get activeLevel() { return self.activeLevel; },
+      get liftValue() { return self.lift.value; },
+      get disposed() { return self.disposed; },
+      setSuperPerformance: enabled => this.setSuperPerformance(enabled),
+      modelClarity: () => this.modelClarity(),
+    }, level, quality);
+    if (completed) this.compiledTiers.add(key);
   }
   private configureTier(level: QualityLevel, quality: RenderQuality) {
     const changedShadows = this.renderer.shadowMap.enabled !== (quality.shadows > 0);
@@ -1796,10 +1648,7 @@ class ArchiveScene implements SceneController {
     if (this.looping && changed && this.loaded && this.lift.value > 0.0001) {
       const group = this.model.clone(true);
       const label = group.children[group.children.length - 1] as THREE.Mesh;
-      const canvas = document.createElement("canvas");
-      canvas.width = this.labelCanvas.width / 3;
-      canvas.height = this.labelCanvas.height / 3;
-      canvas.getContext("2d", { alpha: !!this.visit })!.drawImage(this.labelCanvas, 0, 0, canvas.width, canvas.height);
+      const canvas = cloneOutgoingLabelCanvas(this.labelCanvas, !!this.visit);
       label.material = this.labelMaterial(canvas);
       // Clone carries the selected label material by reference. Replace it
       // before installing appearance shaders, so theme hooks are not appended
@@ -1850,51 +1699,22 @@ class ArchiveScene implements SceneController {
     this.pulses = this.pulses.slice(-6);
   }
   private labelMaterial(canvas: HTMLCanvasElement) {
-    const map = new THREE.CanvasTexture(canvas);
-    // Film filters premultiplied ink before compositing it over lit paper.
-    if (this.visit) map.premultiplyAlpha = true;
-    else map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = Math.min(this.quality.anisotropy, this.renderer.capabilities.getMaxAnisotropy());
-    // Three premultiplies the final paper after theme and withdrawal opacity.
-    return new THREE.MeshBasicMaterial({
-      map, toneMapped: false, transparent: true, premultipliedAlpha: true, depthWrite: false,
-    });
+    return createLabelMaterial(
+      canvas,
+      Math.min(this.quality.anisotropy, this.renderer.capabilities.getMaxAnisotropy()),
+      !!this.visit,
+    );
   }
   private drawLabel(index: number) {
     if (!this.labelTexture) return;
-    const c = this.labelCanvas.getContext("2d", { alpha: !!this.visit })!;
-    if (this.visit) {
-      this.visit.stock.draw(c, this.options.labelBrand, this.options.index.records[index]?.id ?? "");
-      this.labelTexture.needsUpdate = true;
-      return;
-    }
-    c.setTransform(1.5, 0, 0, 1.5, 0, 0);
-    const paper = "#eeeae1", ink = "#171713";
-    c.fillStyle = paper;
-    c.fillRect(0, 0, 1024, 440);
-    c.fillStyle = c.strokeStyle = ink;
-    c.lineWidth = 6;
-    c.strokeRect(15, 15, 994, 410);
-    c.fillRect(764, 16, 4, 406);
-    c.fillRect(16, 194, 992, 4);
-    c.font = "800 88px system-ui, sans-serif";
-    c.fillText(this.options.labelBrand, 36, 112, 706);
-    c.font = "600 38px system-ui, sans-serif";
-    c.fillText("INTERNAL DATABASE", 38, 168, 706);
-    c.font = "800 148px system-ui, sans-serif";
-    const id = this.options.index.records[index]?.id ?? "";
-    c.fillText("NO." + (id.replace(/\D/g, "") || id || "—"), 32, 352, 710);
-    c.fillRect(38, 374, 704, 6);
-    for (let i = 0; i <= 32; i++) c.fillRect(38 + i * 22, 380, 4, i % 4 ? 10 : 22);
-    c.fillRect(766, 16, 244, 62);
-    c.fillStyle = paper;
-    c.font = "bold 32px system-ui, sans-serif";
-    c.fillText("R L / I S", 820, 58, 182);
-    c.fillStyle = ink;
-    c.font = "bold 76px system-ui, sans-serif";
-    c.fillText("INFO", 788, 164, 200);
-    c.drawImage(this.labelMark, 784, 260, 210, 98);
-    this.labelTexture.needsUpdate = true;
+    drawCardLabel(
+      this.labelCanvas,
+      this.labelTexture,
+      this.options.labelBrand,
+      this.options.index.records[index]?.id ?? "",
+      this.labelMark,
+      this.visit?.stock,
+    );
   }
   private ensureInstanceCapacity(required: number) {
     if (required <= this.instanceCapacity) return;
@@ -1974,60 +1794,22 @@ class ArchiveScene implements SceneController {
     for (const handler of this.events.hover) handler(index >= 0 ? this.data.selection(index) : null);
   }
   private pickCell(x: number, y: number) {
-    const r = this.renderer.domElement.getBoundingClientRect();
-    this.cursor.set(
-      ((x - r.left) / r.width) * 2 - 1,
-      (-(y - r.top) / r.height) * 2 + 1,
+    return pickCellAt(
+      x,
+      y,
+      this.renderer.domElement,
+      this.cursor,
+      this.raycaster,
+      this.camera,
+      this.instances[0],
+      this.model,
+      this.outgoing,
+      this.drawnCells,
+      this.selectedCell,
     );
-    this.raycaster.setFromCamera(this.cursor, this.camera);
-    const hit = this.raycaster.intersectObjects(
-      [this.instances[0], this.model, ...this.outgoing.filter(o => o.group.visible).map(o => o.group)],
-      true,
-    )[0];
-    if (!hit) return null;
-    if (hit.instanceId !== undefined) return { ...this.drawnCells[hit.instanceId] };
-    let object: THREE.Object3D | null = hit.object;
-    while (object) {
-      const copy = this.outgoing.find((o) => o.group === object);
-      if (copy) return { ...copy.cell };
-      object = object.parent;
-    }
-    return { ...this.selectedCell };
   }
-  private trackCoordinate(axis: DragAxis, value: number) {
-    return axis === "lane"
-      ? value / COLUMN_SPACING + 2
-      : (-value - 2.17) / ROW_SPACING + 15.5;
-  }
-  private dragProjection(): DragProjection {
-    this.model.updateMatrixWorld(true);
-    this.camera.updateMatrixWorld(true);
-    const center = this.model.localToWorld(new THREE.Vector3(0, 1.85, 0));
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    const project = (motion: THREE.Vector3) => {
-      const from = center
-        .clone()
-        .addScaledVector(motion, -0.5)
-        .project(this.camera);
-      const to = center
-        .clone()
-        .addScaledVector(motion, 0.5)
-        .project(this.camera);
-      return {
-        x: ((to.x - from.x) * rect.width) / 2,
-        y: (-(to.y - from.y) * rect.height) / 2,
-      };
-    };
-    // Positive navigation moves the array along -X for columns and -Z for rows.
-    return {
-      lane: project(new THREE.Vector3(-COLUMN_SPACING, 0, 0)),
-      row: project(new THREE.Vector3(0, 0, -ROW_SPACING)),
-    };
-  }
-  private trackPosition(axis: DragAxis, coordinate: number) {
-    return axis === "lane"
-      ? (coordinate - 2) * COLUMN_SPACING
-      : -2.17 - (coordinate - 15.5) * ROW_SPACING;
+  private dragProjection() {
+    return computeDragProjection(this.model, this.camera, this.renderer.domElement);
   }
   private navigatePlane(coordinate: DragPosition) {
     const goal = { lane: Math.round(coordinate.lane), row: Math.round(coordinate.row) };
@@ -2057,262 +1839,64 @@ class ArchiveScene implements SceneController {
     this.archiveMomentum = null;
   }
   private bindPointer() {
-    const canvas = this.renderer.domElement;
-    let activePointer: number | null = null;
-    let startX = 0, startY = 0, moved = false;
-    let browse = false,
-      cancelled = false;
-    let startTrack = { lane: 0, row: 0 };
-    let wheelTotal = 0,
-      wheelTime = 0;
-    const pointers = new Set<number>();
-    let mouse: Pick<PointerEvent, "clientX" | "clientY"> | null = null;
-    let pendingHover = false;
-    let lastPick = -Infinity;
-    this.clearHover = (keepMouse = false) => {
-      if (!keepMouse) mouse = null;
-      pendingHover = false;
-      lastPick = -Infinity;
-      this.setHover(null);
-      canvas.style.cursor = this.canBrowse() ? "grab" : "default";
-    };
-    this.flushHover = () => {
-      if (!mouse) return;
-      if (document.hidden || this.paused || activePointer !== null || this.archiveMomentum ||
-          canvas.closest("[inert]") || document.documentElement.matches(
-            ".rl-modal-open,.rl-booting,.rl-boot-pending,.rl-swapping,[data-rl-view-change]")) {
-        this.clearHover();
-        return;
-      }
-      if (pendingHover) {
-        const r = canvas.getBoundingClientRect();
-        this.pointer.set(
-          (mouse.clientX - r.left) / r.width - 0.5,
-          (mouse.clientY - r.top) / r.height - 0.5,
-        );
-      }
-      // Detail still uses the mouse for parallax. Only archive tracks need a hit.
-      if (!this.canBrowse() || document.documentElement.classList.contains("rl-listview")) {
-        this.clearHover();
-        return;
-      }
-      if (this.seeking || !this.tracksAligned(.06)) {
-        if (pendingHover || this.hoverCell || Number.isFinite(lastPick)) this.clearHover(true);
-        return;
-      }
-      // Pick against the last presented matrices once after settlement, then
-      // sample breathing at most 10 Hz, skipping empty space above the rack.
-      if (!pendingHover && Number.isFinite(lastPick) &&
-          (!this.idleGain || this.clock - lastPick < .1 || (!this.hoverCell && this.pointer.y < -.4))) return;
-      pendingHover = false;
-      lastPick = this.clock;
-      const cell = this.pickCell(mouse.clientX, mouse.clientY);
-      this.setHover(cell);
-      canvas.style.cursor = cell ? "pointer" : "grab";
-    };
-    const reset = (keepMouse = false) => {
-      this.clearHover(keepMouse);
-      const id = activePointer;
-      activePointer = null;
-      this.dragTrack = null;
-      this.holdingArchive = false;
-      browse = false;
-      if (id !== null && canvas.hasPointerCapture(id))
-        canvas.releasePointerCapture(id);
-    };
-    this.cancelPointer = (keepMouse = false) => {
-      cancelled = true;
-      this.stopMomentum();
-      pointers.clear();
-      wheelTotal = 0;
-      reset(keepMouse);
-    };
-    const moveArchive = (e: PointerEvent) => {
-      const pending = !this.archiveDrag.active;
-      for (const sample of e.getCoalescedEvents?.() ?? []) {
-        this.archiveDrag.move(sample.clientX, sample.clientY, sample.timeStamp);
-      }
-      this.archiveDrag.move(e.clientX, e.clientY, e.timeStamp);
-      moved ||= this.archiveDrag.moved;
-      if (!this.archiveDrag.active) return;
-      if (pending) {
-        startTrack = { lane: this.columnCamera.value, row: this.rail.value };
-      }
-      this.setHover(null);
-      this.lastInteraction = this.clock;
-      canvas.style.cursor = "grabbing";
-      this.dragTrack = {
-        lane: startTrack.lane + this.archiveDrag.value.lane * COLUMN_SPACING,
-        row: startTrack.row - this.archiveDrag.value.row * ROW_SPACING,
-      };
-      this.columnCamera.value = this.dragTrack.lane;
-      this.rail.value = this.dragTrack.row;
-      this.columnCamera.velocity = this.rail.velocity = 0;
-      this.navigatePlane({
-        lane: this.trackCoordinate("lane", this.columnCamera.value),
-        row: this.trackCoordinate("row", this.rail.value),
-      });
-    };
-    canvas.addEventListener("pointerdown", (e) => {
-      this.wakeCadence();
-      this.clearHover();
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      if (!this.canBrowse()) return;
-      this.lastInteraction = this.clock;
-      pointers.add(e.pointerId);
-      if (pointers.size > 1) {
-        cancelled = true;
-        reset();
-        return;
-      }
-      activePointer = e.pointerId;
-      cancelled = false;
-      moved = this.archiveMomentum !== null;
-      startX = e.clientX;
-      startY = e.clientY;
-      browse = this.canBrowse();
-      this.stopMomentum();
-      if (browse) {
-        this.columnCamera.velocity = 0;
-        this.rail.velocity = 0;
-      }
-      this.holdingArchive = browse;
-      startTrack = { lane: this.columnCamera.value, row: this.rail.value };
-      this.archiveDrag.start(e.clientX, e.clientY, this.dragProjection(), e.timeStamp);
-      canvas.setPointerCapture(e.pointerId);
-    }, { signal: this.inputEvents.signal });
-    canvas.addEventListener("pointermove", (e) => {
-      this.wakeCadence();
-      if (activePointer !== null && e.pointerId !== activePointer) return;
-      if (activePointer === null) {
-        // Coalesce uncaptured hover only; dragging and release velocity stay immediate.
-        if (e.pointerType !== "mouse" || e.buttons || pointers.size || this.archiveMomentum) {
-          this.clearHover();
-          return;
-        }
-        if (this.canBrowse()) this.lastInteraction = this.clock;
-        mouse = { clientX: e.clientX, clientY: e.clientY };
-        pendingHover = true;
-        return;
-      }
-      if (cancelled) return;
-      moved ||= Math.hypot(e.clientX - startX, e.clientY - startY) > 7;
-      if (browse) {
-        if (!this.canBrowse()) {
-          this.cancelPointer();
-          return;
-        }
-        moveArchive(e);
-        return;
-      }
-    }, { signal: this.inputEvents.signal });
-    canvas.addEventListener("pointerup", (e) => {
-      this.wakeCadence();
-      pointers.delete(e.pointerId);
-      if (e.pointerId !== activePointer) return;
-      if (!cancelled && browse && this.canBrowse()) {
-        moveArchive(e);
-        if (this.archiveDrag.active) {
-          if (this.motion.dragMomentum) {
-            this.archiveMomentum = {
-              time: performance.now() / 1000,
-              motion: new ArchivePlaneMomentum(
-                { lane: this.trackCoordinate("lane", this.columnCamera.value), row: this.trackCoordinate("row", this.rail.value) },
-                this.archiveDrag.releaseVelocity(e.timeStamp, false),
-              ),
-            };
-          }
-        } else if (!moved) {
-          const cell = this.pickCell(e.clientX, e.clientY);
-          if (cell) {
-            if (sameCell(cell, this.selectedCell)) { for (const handler of this.events.activate) handler(this.data.selection(this.selectedSlot)); }
-            else this.chooseCell(cell);
-          }
-        }
-      }
-      reset();
-    }, { signal: this.inputEvents.signal });
-    canvas.addEventListener("pointercancel", (e) => {
-      this.clearHover();
-      pointers.delete(e.pointerId);
-      if (e.pointerId === activePointer) {
-        cancelled = true;
-        reset();
-      }
-    }, { signal: this.inputEvents.signal });
-    canvas.addEventListener("lostpointercapture", (e) => {
-      pointers.delete(e.pointerId);
-      if (e.pointerId === activePointer) {
-        cancelled = true;
-        reset();
-      }
-    }, { signal: this.inputEvents.signal });
-    canvas.addEventListener("pointerleave", () => {
-      this.wakeCadence();
-      this.clearHover();
-      this.pointer.set(0, 0);
-    }, { signal: this.inputEvents.signal });
-    canvas.addEventListener(
-      "wheel",
-      (e) => {
-        this.wakeCadence();
-        if (
-          !this.canBrowse() ||
-          activePointer !== null ||
-          e.ctrlKey ||
-          Math.abs(e.deltaX) > Math.abs(e.deltaY)
-        )
-          return;
-        e.preventDefault();
-        if (this.archiveMomentum) this.stopMomentum();
-        const now = performance.now();
-        const delta = THREE.MathUtils.clamp(
-          e.deltaY *
-            (e.deltaMode === 1
-              ? 40
-              : e.deltaMode === 2
-                ? canvas.clientHeight
-                : 1),
-          -300,
-          300,
-        );
-        if (now - wheelTime > 180 || Math.sign(delta) !== Math.sign(wheelTotal))
-          wheelTotal = 0;
-        wheelTime = now;
-        wheelTotal += delta;
-        const steps = Math.min(3, Math.floor(Math.abs(wheelTotal) / 100));
-        if (!steps) return;
-        const direction = Math.sign(wheelTotal);
-        wheelTotal -= direction * steps * 100;
-        this.navigatingDrag = true;
-        try {
-          for (let i = 0; i < steps; i++) this.chooseCell({ lane: this.selectedCell.lane, row: this.selectedCell.row + direction });
-        } finally {
-          this.navigatingDrag = false;
-        }
+    const self = this;
+    const controller = bindPointer({
+      canvas: this.renderer.domElement,
+      signal: this.inputEvents.signal,
+      pointer: this.pointer,
+      columnCamera: this.columnCamera,
+      rail: this.rail,
+      get hoverCell() { return self.hoverCell; },
+      get selectedCell() { return self.selectedCell; },
+      get clock() { return self.clock; },
+      get idleGain() { return self.idleGain; },
+      get paused() { return self.paused; },
+      get seeking() { return self.seeking; },
+      get dragMomentum() { return self.motion.dragMomentum; },
+      get hasMomentum() { return self.archiveMomentum !== null; },
+      get dragTrack() { return self.dragTrack; },
+      set dragTrack(value) { self.dragTrack = value; },
+      get holdingArchive() { return self.holdingArchive; },
+      set holdingArchive(value) { self.holdingArchive = value; },
+      get lastInteraction() { return self.lastInteraction; },
+      set lastInteraction(value) { self.lastInteraction = value; },
+      wakeCadence: () => this.wakeCadence(),
+      canBrowse: () => this.canBrowse(),
+      tracksAligned: tolerance => this.tracksAligned(tolerance),
+      setHover: cell => this.setHover(cell),
+      pickCell: (x, y) => this.pickCell(x, y),
+      dragProjection: () => this.dragProjection(),
+      navigatePlane: coordinate => this.navigatePlane(coordinate),
+      stopMomentum: () => this.stopMomentum(),
+      startMomentum: (coordinate, velocity) => {
+        this.archiveMomentum = {
+          time: performance.now() / 1000,
+          motion: new ArchivePlaneMomentum(coordinate, velocity),
+        };
       },
-      { ...{ passive: false }, signal: this.inputEvents.signal },
-    );
-    matchMedia("screen and (hover: hover) and (pointer: fine) and (orientation: landscape) and (min-width: 1200px) and (min-height: 700px)")
-      .addEventListener("change", () => this.clearHover(), { signal: this.inputEvents.signal });
-    window.addEventListener("blur", () => this.cancelPointer(), { signal: this.inputEvents.signal });
-    document.addEventListener("visibilitychange", () => {
-      this.governor.setSamplingEligible(false);
-      if (document.hidden) {
-        this.cancelPointer();
-        if (this.themePending) {
-          if (this.paused) this.cancelFrame();
-          this.cancelDrawRetry();
-          this.theme.set(this.options.dark, performance.now() / 1000, this.selectedCell, true);
-        }
-      } else if (this.paused && this.themePending) this.drawFrame(performance.now() / 1000);
-    }, { signal: this.inputEvents.signal });
-    window.addEventListener("resize", () => this.cancelPointer(), { signal: this.inputEvents.signal });
-    // After multi-touch cancels capture, a finger can finish outside the canvas.
-    window.addEventListener("pointerup", (e) => pointers.delete(e.pointerId), { signal: this.inputEvents.signal });
-    window.addEventListener("pointercancel", (e) =>
-      pointers.delete(e.pointerId), { signal: this.inputEvents.signal }
-    );
+      activateSelected: () => {
+        for (const handler of this.events.activate) handler(this.data.selection(this.selectedSlot));
+      },
+      chooseCell: cell => this.chooseCell(cell),
+      withNavigatingDrag: fn => {
+        this.navigatingDrag = true;
+        try { fn(); } finally { this.navigatingDrag = false; }
+      },
+      onVisibilityChange: hidden => {
+        this.governor.setSamplingEligible(false);
+        if (hidden) {
+          this.cancelPointer();
+          if (this.themePending) {
+            if (this.paused) this.cancelFrame();
+            this.cancelDrawRetry();
+            this.theme.set(this.options.dark, performance.now() / 1000, this.selectedCell, true);
+          }
+        } else if (this.paused && this.themePending) this.drawFrame(performance.now() / 1000);
+      },
+    });
+    this.clearHover = controller.clearHover;
+    this.flushHover = controller.flushHover;
+    this.cancelPointer = controller.cancel;
   }
   update(
     time: number,
@@ -2396,8 +1980,8 @@ class ArchiveScene implements SceneController {
       }
     }
     if (momentum) {
-      this.columnCamera.value = this.trackPosition("lane", momentum.motion.lane.value);
-      this.rail.value = this.trackPosition("row", momentum.motion.row.value);
+      this.columnCamera.value = trackPosition("lane", momentum.motion.lane.value);
+      this.rail.value = trackPosition("row", momentum.motion.row.value);
       this.columnCamera.velocity = momentum.motion.lane.velocity * COLUMN_SPACING;
       this.rail.velocity = -momentum.motion.row.velocity * ROW_SPACING;
       if (momentum.motion.phase === "idle") this.archiveMomentum = null;
