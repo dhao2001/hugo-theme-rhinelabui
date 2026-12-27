@@ -9,15 +9,18 @@ import { buildSite, cassetteConfig } from "../runtime/site.mjs";
 import { summary } from "../runtime/gpu.mjs";
 import { openBrowser } from "../runtime/browser.mjs";
 
-const units = new Set(["archive", "customization", "ecosystem", "hud-fit", "images", "intro-overlay", "msaa-scene-pass", "quality-governor", "transition-policy", "visit-rotors"]);
-const isUnit = file => file.startsWith("runtime-") || units.has(file.replace(/\.test\.mjs$/, ""));
+const units = new Set(["archive", "customization", "ecosystem", "hud-fit", "images", "intro-overlay", "msaa-scene-pass", "quality-governor", "runtime", "transition-policy", "visit-rotors"]);
+const isUnit = file => units.has(file.replace(/\.test\.mjs$/, ""));
 const serialBrowser = new Set([
-  "antialias-render", "archive-roll", "cassette-layout", "detail-projection", "dossier-layout",
-  "film-depth", "film-render", "hover-preview", "intro-hud", "material-render", "mobile-lite",
-  "paused-theme-wave", "post-model-visible", "poster-motion", "quality-memory", "relocate-jump",
-  "rotor-render", "scene-transitions", "scroll-glass", "smoke", "view-switch",
+  "antialias-render", "detail-projection", "film-depth", "film-render",
+  "material-render", "post-model-visible", "quality-memory", "rotor-render",
+]);
+const webglBrowser = new Set([
+  "cassette-layout", "dossier-layout", "hover-preview", "intro-hud",
+  "paused-theme-wave", "relocate-jump", "scene-transitions", "smoke",
 ]);
 const isSerial = file => !isUnit(file) && serialBrowser.has(file.replace(/\.test\.mjs$/, ""));
+const isWebgl = file => !isUnit(file) && webglBrowser.has(file.replace(/\.test\.mjs$/, ""));
 const standardSites = [
   ["root", "/", ""],
   ["subpath", "/blog/", ""],
@@ -36,10 +39,12 @@ export async function test(config, { suite = "all", file = "", grep, concurrency
   if (!files.length) throw Error("No tests matched --suite and --file");
 
   const browserFiles = files.filter(name => !isUnit(name));
-  const parallelFiles = files.filter(name => !isSerial(name));
+  const parallelFiles = files.filter(name => !isSerial(name) && !isWebgl(name));
+  const webglFiles = files.filter(isWebgl);
   const serialFiles = files.filter(isSerial);
   const explicitConcurrency = concurrency !== undefined || config.tests.concurrency !== 1;
   const parallelConcurrency = explicitConcurrency ? config.tests.concurrency : Math.min(4, availableParallelism());
+  const webglConcurrency = explicitConcurrency ? config.tests.concurrency : Math.min(2, availableParallelism());
   const serialConcurrency = explicitConcurrency ? config.tests.concurrency : 1;
 
   let capabilities, siteCache, siteCacheMap;
@@ -75,12 +80,13 @@ export async function test(config, { suite = "all", file = "", grep, concurrency
     ], env);
 
     let exitCode = 0;
-    if (parallelFiles.length) {
-      const code = await runPhase(parallelFiles, parallelConcurrency);
-      if (code !== 0) exitCode = code;
-    }
-    if (serialFiles.length) {
-      const code = await runPhase(serialFiles, serialConcurrency);
+    for (const [phaseFiles, phaseConcurrency] of [
+      [parallelFiles, parallelConcurrency],
+      [webglFiles, webglConcurrency],
+      [serialFiles, serialConcurrency],
+    ]) {
+      if (!phaseFiles.length) continue;
+      const code = await runPhase(phaseFiles, phaseConcurrency);
       if (code !== 0 && exitCode === 0) exitCode = code;
     }
     return exitCode;

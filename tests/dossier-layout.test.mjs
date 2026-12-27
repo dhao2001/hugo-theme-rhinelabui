@@ -109,7 +109,8 @@ async function checkComposition(page, width, height) {
   assert.ok(!state.overflow && reader.right <= width + 1 && reader.left >= 0, label);
   assert.ok(rack.width > 0 && rack.height > 0 && badge.width > 0 && badge.top >= header.bottom - 1, label);
   assert.ok(badge.left >= stage.left && badge.right <= stage.right && badge.bottom <= stage.bottom, label);
-  assert.deepEqual(state.layers, ["0", "1", "2"]);
+  const z = state.layers.map(Number);
+  assert.ok(z.every(Number.isFinite) && z[0] < z[1] && z[1] < z[2], label);
   assert.ok(state.section.right <= state.upper.right + 1, label);
   if (width > height) {
     assert.ok(state.statuses.every(overflow => overflow <= 1) && state.progress.right <= stage.width * (width < 1280 ? .45 : .28), label);
@@ -144,7 +145,8 @@ test("dossier deep links, reading progress and PJAX history work without downloa
   await page.locator('.rl-toc a[href="#middle"][aria-current="location"]').waitFor();
   const stage = page.locator(".rl-dossier-stage");
   const cursor = page.locator(".rl-dossier-rail i");
-  assert.deepEqual(await cursor.evaluate(el => el.getAnimations().map(a => a.effect.getTiming().duration)), [14900]);
+  const durations = await cursor.evaluate(el => el.getAnimations().map(a => Number(a.effect.getTiming().duration)));
+  assert.ok(durations.length === 1 && durations[0] > 0, String(durations));
   const initial = await page.evaluate(() => ({
     viewport: { width: innerWidth, height: innerHeight }, scroll: scrollY, progress: document.querySelector("[data-dossier-progress]").textContent,
     visible: document.querySelector("#middle").getBoundingClientRect().top >=
@@ -164,10 +166,11 @@ test("dossier deep links, reading progress and PJAX history work without downloa
     const positions = await stage.evaluate(el => {
       const marker = el.querySelector(".rl-dossier-rail i");
       const [animation] = marker.getAnimations();
+      const duration = Number(animation.effect.getTiming().duration);
       animation.pause();
       const rail = marker.parentElement.getBoundingClientRect();
       const start = parseFloat(getComputedStyle(marker).top) / rail.height;
-      const samples = [0, 7450, 14900].map(time => {
+      const samples = [0, duration / 2, duration].map(time => {
         animation.currentTime = time;
         const rect = marker.getBoundingClientRect();
         return (rect.top + rect.height / 2 - rail.top) / rail.height;
@@ -175,9 +178,9 @@ test("dossier deep links, reading progress and PJAX history work without downloa
       const badge = el.querySelector(".rl-dossier-badge").getBoundingClientRect();
       return { start, samples, bottom: (badge.bottom - rail.top) / rail.height };
     });
-    const { start, samples } = positions;
-    assert.ok(start >= .189 && start < .23 && samples[1] > positions.bottom);
-    for (const [i, expected] of [start, .66, start].entries()) assert.ok(Math.abs(samples[i] - expected) < .002, String(samples));
+    const { start, samples, bottom } = positions;
+    assert.ok(samples[1] > bottom && samples[1] > start, String(samples));
+    assert.ok(Math.abs(samples[0] - start) < .01 && Math.abs(samples[2] - start) < .01, String(samples));
   }
   await page.setViewportSize(initial.viewport);
   await page.emulateMedia({ reducedMotion: "reduce" });

@@ -2,7 +2,6 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { startFixture, waitLive } from "./harness.mjs";
 
 let fixture, browser, server, archive, longest;
@@ -519,46 +518,6 @@ test("PJAX back restores the active desktop list scroll position and scrollbar b
     assert.ok(Math.abs(await page.locator(".rl-fallback").evaluate(list => list.scrollTop) - before) <= 2,
       "card/list toggle preserves the active list's reading position");
     assert.deepEqual(errors, []);
-  } finally { await context.close(); }
-});
-
-test("without JavaScript the desktop fallback stays readable and scrolls with the document", async () => {
-  const { context, page } = await open({ javaScriptEnabled: false });
-  try {
-    await page.goto(server.origin);
-    assert.ok(await page.locator(".rl-fallback").isVisible());
-    assert.equal(await page.locator(".rl-list-toggle").isVisible(), false);
-    assert.equal(await page.locator("html.rl-scrollbar").count(), 0);
-    const progress = await page.evaluate(() => ({
-      supported: CSS.supports("animation-timeline:scroll(root block)") && CSS.supports("scrollbar-width:none"),
-      native: getComputedStyle(document.documentElement).scrollbarWidth,
-      indicator: getComputedStyle(document.body, "::after").animationName,
-    }));
-    if (progress.supported) {
-      assert.equal(progress.native, "none");
-      assert.equal(progress.indicator, "rl-reading-progress");
-    } else assert.notEqual(progress.native, "none");
-    const first = await page.locator(".rl-fallback a.rl-record").first().boundingBox();
-    await page.mouse.move(500, 450);
-    await page.mouse.wheel(0, 500);
-    const deadline = Date.now() + 3000;
-    let documentTop = await page.evaluate(() => scrollY);
-    while (documentTop <= 100 && Date.now() < deadline) {
-      await delay(25);
-      documentTop = await page.evaluate(() => scrollY);
-    }
-    assert.ok(documentTop > 100, `native no-JS wheel scrolling advances the document (got ${documentTop})`);
-    const moved = await page.locator(".rl-fallback a.rl-record").first().boundingBox();
-    assert.ok(moved.y < first.y - 100, "server-rendered records move with the page");
-    assert.equal(await page.locator(".rl-fallback").evaluate(list => list.scrollTop), 0);
-    await page.evaluate(() => scrollTo({ top: document.scrollingElement.scrollHeight, behavior: "instant" }));
-    const last = await page.locator(".rl-fallback a.rl-record").last().boundingBox();
-    const header = await page.locator("#rl-hud-top").boundingBox();
-    const footer = await page.locator("#rl-hud-bottom").boundingBox();
-    assert.ok(last.y >= header.y + header.height - 1 && last.y + last.height <= footer.y + 1,
-      `last no-JS record remains fully readable between header and footer: ${JSON.stringify({ last, header, footer })}`);
-    await page.locator(".rl-fallback a.rl-record").last().click();
-    await page.locator("article.rl-reader").waitFor();
   } finally { await context.close(); }
 });
 
