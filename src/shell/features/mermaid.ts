@@ -68,7 +68,7 @@ export const mermaid: PageFeature = {
         if (stale()) return;
         const button = figure.querySelector("button") ?? document.createElement("button");
         button.type = "button";
-        button.setAttribute("aria-label", source.textContent!);
+        button.setAttribute("aria-label", "Expand diagram");
         button.innerHTML = svg;
         button.onclick = () => zoom(button);
         source.hidden = true;

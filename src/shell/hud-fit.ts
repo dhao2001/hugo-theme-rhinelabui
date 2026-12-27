@@ -57,6 +57,7 @@ export function mountHudFit(hud: HTMLElement) {
   const portraitPhone = matchMedia("(orientation: portrait) and (width < 600px)");
   const powered = hud.querySelector(".rl-powered");
   const mode = () => [root.dataset.rlKind, ...["rl-live", "rl-lite", "rl-listview"].map(c => root.classList.contains(c))].join("/");
+  const cache = new Map<string, Widths[]>();
   let previous = mode();
   let pending = false;
 
@@ -75,7 +76,12 @@ export function mountHudFit(hud: HTMLElement) {
       - parseFloat(css.borderLeftWidth) - parseFloat(css.borderRightWidth);
     const gap = parseFloat(css.columnGap);
     const floating = !!powered && getComputedStyle(powered).position === "fixed";
-    const rows = measure(hud, floating);
+    const key = `${floating}|${css.fontSize}|${css.letterSpacing}|${css.getPropertyValue("--rl-info-gap")}|${gap}`;
+    let rows = cache.get(key);
+    if (!rows) {
+      rows = measure(hud, floating);
+      cache.set(key, rows);
+    }
     const { tier, symmetric } = selectHudTier(width, gap, rows, portraitPhone.matches ? 3 : 0);
     hud.dataset.rlHudAlign = symmetric ? "center" : "gap";
     powered?.classList.toggle("rl-floating", floating);
@@ -87,6 +93,10 @@ export function mountHudFit(hud: HTMLElement) {
     if (!pending) requestAnimationFrame(solve);
     pending = true;
   }
+  function invalidate() {
+    cache.clear();
+    schedule();
+  }
   let width = -1;
   new ResizeObserver(([entry]) => {
     if (width === entry.contentRect.width) return;
@@ -94,17 +104,29 @@ export function mountHudFit(hud: HTMLElement) {
     schedule();
   }).observe(hud);
   new MutationObserver(() => {
-    if (previous === mode()) return;
-    previous = mode();
-    schedule();
+    const next = mode();
+    if (previous === next) return;
+    previous = next;
+    invalidate();
   }).observe(root, { attributeFilter: ["class", "data-rl-kind"] });
-  for (const event of ["resize", "orientationchange"]) window.addEventListener(event, schedule);
+  new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of [...record.addedNodes, ...record.removedNodes]) {
+        if (node instanceof Element && (node.tagName === "STYLE" || node.matches("link[rel~='stylesheet']"))) {
+          invalidate();
+          return;
+        }
+      }
+    }
+  }).observe(document.head, { childList: true });
+  window.addEventListener("orientationchange", schedule);
+  document.addEventListener("rl:navigate", invalidate);
   screen.addEventListener("change", schedule);
-  document.fonts.ready.then(schedule);
-  document.fonts.addEventListener("loadingdone", schedule);
+  document.fonts.ready.then(invalidate);
+  document.fonts.addEventListener("loadingdone", invalidate);
   for (const badge of hud.querySelectorAll(".rl-footer-link-icon")) {
-    badge.addEventListener("load", schedule);
-    badge.addEventListener("error", schedule);
+    badge.addEventListener("load", invalidate);
+    badge.addEventListener("error", invalidate);
   }
   schedule();
 }

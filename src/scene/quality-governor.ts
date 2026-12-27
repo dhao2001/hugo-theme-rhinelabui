@@ -66,14 +66,27 @@ export function idleCadenceDivisor(refreshMs: number) {
   return Math.max(1, Math.round(1000 / (IDLE_TARGET_FPS * refreshMs)));
 }
 
+const NOMINAL_RATES = [60, 75, 90, 100, 120, 144, 165, 170, 180, 240, 360] as const;
+const sortNumeric = (a: number, b: number) => a - b;
+
+function scratchPercentile(values: readonly number[], fraction: number, scratch: number[]) {
+  const len = values.length;
+  if (!len) return 0;
+  scratch.length = len;
+  for (let i = 0; i < len; i++) scratch[i] = values[i];
+  scratch.sort(sortNumeric);
+  return scratch[Math.min(len - 1, Math.floor((len - 1) * fraction))];
+}
+
 /** Median RAF clock, deliberately ignoring stalls rather than mistaking them for a slow display. */
 export class RefreshClock {
   period = 1000 / 60;
   private last = 0;
   private deltas: number[] = [];
+  private scratch: number[] = [];
   private phase = 0;
   private first = true;
-  reset(lastDraw = 0) { this.last = lastDraw; this.deltas = []; this.phase = 0; this.first = !lastDraw; }
+  reset(lastDraw = 0) { this.last = lastDraw; this.deltas.length = 0; this.phase = 0; this.first = !lastDraw; }
   tick(now: number, k: number) {
     const delta = this.last ? now - this.last : 0;
     this.last = now;
@@ -81,10 +94,10 @@ export class RefreshClock {
       this.deltas.push(delta);
       if (this.deltas.length > 45) this.deltas.shift();
       if (this.deltas.length >= 9) {
-        let median = percentile(this.deltas, .5);
+        let median = scratchPercentile(this.deltas, .5, this.scratch);
         // RAF timestamps have sub-millisecond quantization. Snap a near-nominal
         // display clock so a 60Hz panel is not classified as 60.2Hz (and k=2).
-        for (const hz of [60, 75, 90, 100, 120, 144, 165, 170, 180, 240, 360]) {
+        for (const hz of NOMINAL_RATES) {
           const nominal = 1000 / hz;
           if (Math.abs(median - nominal) / nominal < .007) { median = nominal; break; }
         }
@@ -166,6 +179,9 @@ export class QualityGovernor {
   private rollback: Profile | null = null;
   private observation = 0;
   private memoryChanged = false;
+  private cachedState: GovernorState | null = null;
+  private stateDirty = true;
+  private sortScratch: number[] = [];
 
   constructor(preference: "auto" | Tier = "auto", cap: Cap = "max",
     start: QualityResult = profile("medium"), transmission: Transmission = "auto",
@@ -190,15 +206,34 @@ export class QualityGovernor {
   setRefresh(period: number) {
     if (!Number.isFinite(period) || period <= 0) return;
     if (Math.abs(period - this.refresh) > this.refresh * .05) this.clearWindows();
-    this.refresh = period;
+    if (this.refresh !== period) {
+      this.refresh = period;
+      this.stateDirty = true;
+    }
   }
-  setCap(cap: Cap) { this.cap = cap; this.clearWindows(); }
+  setCap(cap: Cap) {
+    if (this.cap !== cap) {
+      this.cap = cap;
+      this.stateDirty = true;
+    }
+    this.clearWindows();
+  }
   /** Input is observed before the next RAF's phase decision, including coalesced hover. */
-  input() { this.settledSince = null; this.idle = false; }
+  input() {
+    this.settledSince = null;
+    if (this.idle) {
+      this.idle = false;
+      this.stateDirty = true;
+    }
+  }
   updateCadence(now: number, settled: boolean, idleWave: boolean) {
     if (!settled || !idleWave) { this.input(); return; }
     this.settledSince ??= now;
-    this.idle = now - this.settledSince >= 2000;
+    const idle = now - this.settledSince >= 2000;
+    if (idle !== this.idle) {
+      this.idle = idle;
+      this.stateDirty = true;
+    }
     if (this.idle) this.setSamplingEligible(false);
   }
   private resetPreference(decision: string, reason: string) {
@@ -209,6 +244,7 @@ export class QualityGovernor {
     this.samples.length = this.p75 = 0;
     this.decision = decision;
     this.reason = reason;
+    this.stateDirty = true;
   }
   setPreference(preference: "auto" | Tier) {
     this.manual = preference === "auto" ? null : profile(preference);
@@ -225,12 +261,14 @@ export class QualityGovernor {
   }
   private clearWindows() {
     this.windowStart = null;
+    if (this.overload !== 0 || this.headroom !== 0) this.stateDirty = true;
     this.windowSamples.length = this.waits = this.overload = this.headroom = 0;
   }
   setSamplingEligible(eligible: boolean) {
     const active = eligible && !this.manual && !this.idle;
     if (active === this.samplingEligible) return;
     this.samplingEligible = active;
+    this.stateDirty = true;
     this.clearWindows();
   }
   lockQuality(result: QualityResult) {
@@ -245,14 +283,24 @@ export class QualityGovernor {
     // GPU fit runs independently of auto policy for manual tiers and idle.
     this.samples.push(ms);
     if (this.samples.length > 60) this.samples.shift();
-    this.p75 = percentile(this.samples, .75);
+    const nextP75 = scratchPercentile(this.samples, .75, this.sortScratch);
+    if (nextP75 !== this.p75) {
+      this.p75 = nextP75;
+      this.stateDirty = true;
+    }
     if (this.samplingEligible && now >= this.cooldownUntil) {
       this.windowStart ??= now;
       this.windowSamples.push(ms);
     }
     return true;
   }
-  state() { return this.stateFor(this.manual ?? this.current); }
+  state() {
+    if (this.stateDirty || !this.cachedState) {
+      this.cachedState = this.stateFor(this.manual ?? this.current);
+      this.stateDirty = false;
+    }
+    return this.cachedState;
+  }
   private stateFor(p: Profile): GovernorState {
     const targetK = Math.max(cadenceDivisor(this.refresh, this.cap),
       this.idle ? idleCadenceDivisor(this.refresh) : 1);
@@ -286,9 +334,10 @@ export class QualityGovernor {
       return false;
     }
     const budget = this.state().budget;
-    this.windowP75 = percentile(samples, .75);
-    this.windowP95 = percentile(samples, .95);
+    this.windowP75 = scratchPercentile(samples, .75, this.sortScratch);
+    this.windowP95 = scratchPercentile(samples, .95, this.sortScratch);
     this.gpuWaitRatio = this.waits / (this.waits + samples.length);
+    this.stateDirty = true;
     const frozen = this.windowStart < this.freezeUntil;
     this.windowStart = now;
     samples.length = this.waits = 0;
@@ -356,6 +405,7 @@ export class QualityGovernor {
     if (!up) this.cooldownUntil = now + 2000;
     this.decision = up ? "calibrate up" : "calibrate down";
     this.reason = up ? "verified high GPU burst" : "hidden medium GPU burst";
+    this.stateDirty = true;
     return true;
   }
 }

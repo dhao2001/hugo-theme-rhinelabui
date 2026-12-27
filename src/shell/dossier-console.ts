@@ -122,10 +122,14 @@ export function switchConsole(stage: HTMLElement, roll: RackRoll, remaining: num
         steps[i] = step;
         if (step === rows) return restoreTrack(track, original[i]);
         track.classList.remove("rl-dossier-telemetry");
-        const code = document.createElement("code");
-        code.className = "rl-dossier-telemetry";
+        let code = track.querySelector<HTMLElement>("code.rl-dossier-telemetry");
+        if (!code) {
+          code = document.createElement("code");
+          code.className = "rl-dossier-telemetry";
+          track.replaceChildren(code, "");
+        }
         code.textContent = finalLines[i].slice(step).join("\n");
-        track.replaceChildren(code, "\n" + archive[i].slice(0, step).join("\n"));
+        (code.nextSibling as Text).data = "\n" + archive[i].slice(0, step).join("\n");
       });
     }
     frame = requestAnimationFrame(draw);

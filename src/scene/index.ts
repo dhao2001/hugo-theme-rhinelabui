@@ -30,7 +30,6 @@ import { IntroOverlay } from "./intro-overlay";
 import { InspectionOverlay } from "./inspection-overlay";
 import { DecryptionController } from "./decryption";
 import {
-  cellKey,
   sameCell,
   ArchiveData,
   poolCell,
@@ -64,6 +63,8 @@ import {
 import { filmField, filmLens, filmLift } from "./film-motion";
 
 const firstFrame = 673, hudFrame = 762, previewFrame = 792, filmFPS = 25;
+const packedCellKey = (lane: number, row: number) => (lane + 1024) * 65536 + (row + 32768);
+const fieldKey = (row: number, lane: number) => (lane + 1024) * 131072 + Math.round((row + 16384) * 2);
 function poseCard(card: THREE.Group, pitch: number, yaw: number) {
   card.rotation.set(pitch, yaw, 0);
 }
@@ -723,7 +724,7 @@ class ArchiveScene implements SceneController {
     const bounds = new THREE.Box3().setFromObject(this.model);
     const host = this.renderer.domElement.getBoundingClientRect();
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-    const point = new THREE.Vector3();
+    const point = this.scratchProj;
     for (let i = 0; i < 8; i++) {
       point.set(i & 1 ? bounds.max.x : bounds.min.x, i & 2 ? bounds.max.y : bounds.min.y, i & 4 ? bounds.max.z : bounds.min.z).project(this.camera);
       const x = host.left + (point.x + 1) * host.width / 2;
@@ -836,12 +837,29 @@ class ArchiveScene implements SceneController {
   private shadowCoverage?: ArchiveShadowCoverage;
   private instanceCapacity = LOOP_COLUMNS * LOOP_ROWS;
   private drawnCells: ArchiveCell[] = [];
+  private fieldCache = new Map<number, number>();
+  private renderQualityInfo: Record<string, unknown> = {};
+  private renderQualityJson = "";
+  private readonly worldUp = new THREE.Vector3(0, 1, 0);
+  private readonly scratchAim = new THREE.Vector3();
+  private readonly scratchDir = new THREE.Vector3();
+  private readonly scratchRight = new THREE.Vector3();
+  private readonly scratchUp = new THREE.Vector3();
+  private readonly scratchPreviewAim = new THREE.Vector3();
+  private readonly scratchDetailAim = new THREE.Vector3();
+  private readonly scratchFilmDir = new THREE.Vector3();
+  private readonly scratchFilmAim = new THREE.Vector3();
+  private readonly scratchCamPos = new THREE.Vector3();
+  private readonly scratchFocal = new THREE.Vector3();
+  private readonly scratchCell = new THREE.Vector3();
+  private readonly scratchOutCell = new THREE.Vector3();
+  private readonly scratchProj = new THREE.Vector3();
   private model = new THREE.Group();
   private visit?: Visit;
   private appearance = new CardAppearance();
   private inspection = new InspectionOverlay();
   private projectCard = (x: number, y: number): [number, number] => {
-    const p = this.model.localToWorld(new THREE.Vector3(x, y, .255)).project(this.camera);
+    const p = this.model.localToWorld(this.scratchProj.set(x, y, .255)).project(this.camera);
     return [(1 + p.x) * this.viewportWidth / 2, (1 - p.y) * this.viewportHeight / 2];
   };
   private decryption = new DecryptionController();
@@ -881,7 +899,7 @@ class ArchiveScene implements SceneController {
   private last = 0;
   private pointer = new THREE.Vector2();
   private hoverCell: ArchiveCell | null = null;
-  private hoverLifts = new Map<string, number>();
+  private hoverLifts = new Map<number, number>();
   private dragTrack: DragPosition | null = null;
   private navigatingDrag = false;
   private archiveMomentum: { motion: ArchivePlaneMomentum; time: number } | null = null;
@@ -1097,7 +1115,7 @@ class ArchiveScene implements SceneController {
       this.perf = new PerfProbe(this.renderer, this.composer,
         pass => pass === this.ao ? "ssao" : pass === this.bokeh ? "dof" : pass === this.smaa ? "smaa" : pass instanceof RenderPass ? "scene" : pass instanceof OutputPass ? "output" : "pass",
         () => ({ mode: this.mode, paused: this.paused, quality: this.activeLevel, level: this.activeLevel, scale: this.qualityScale,
-          antialias: this.antialias, capture: this.captureScale, renderQuality: this.container.dataset.renderQuality, fast: this.superPerformance, msaa: this.scenePass.samples, captureScale: this.renderer.transmissionResolutionScale, governor: this.governor.state() }),
+          antialias: this.antialias, capture: this.captureScale, renderQuality: this.renderQualityJson || this.container.dataset.renderQuality, fast: this.superPerformance, msaa: this.scenePass.samples, captureScale: this.renderer.transmissionResolutionScale, governor: this.governor.state() }),
         this.measureGPUFrame);
       window.__rlScene = {
         rotorsReady: () => !!this.visit?.rotors,
@@ -1143,7 +1161,7 @@ class ArchiveScene implements SceneController {
           return { programsBefore: programs, programsAfter: this.renderer.info.programs?.length ?? 0,
             frame: this.perf?.snapshot().frames.at(-1), camera: this.camera.matrixWorld.toArray(),
             captureScale: this.renderer.transmissionResolutionScale, hovered: this.hoverCell !== null,
-            antialias: this.antialias, msaa: this.scenePass.samples, renderQuality: JSON.parse(this.container.dataset.renderQuality!) };
+            antialias: this.antialias, msaa: this.scenePass.samples, renderQuality: { ...this.renderQualityInfo } };
         },
       };
     }
@@ -1189,13 +1207,21 @@ class ArchiveScene implements SceneController {
       if (o instanceof THREE.Mesh) meshes.push(o);
     });
     const count = LOOP_COLUMNS * LOOP_ROWS;
+    const keptGeometries = new Set<THREE.BufferGeometry>();
+    const keptMaterials = new Set<THREE.Material>();
+    const skippedMeshes: THREE.Mesh[] = [];
     for (const mesh of meshes) {
       await yieldPreparation();
       // The cassette has one independent primitive per surface. Transfer
       // ownership to the scene and skip superseded artwork before setup.
       const mat = mesh.material as THREE.MeshPhysicalMaterial;
       const name = mat.name.replace(/\.\d+$/, "");
-      if (name === "Carbon_Ink" || (visit && ["Printed_Label", "Case_Engraving", "Case_Engraving_Highlight", "Moulded_Lettering"].includes(name))) continue;
+      if (name === "Carbon_Ink" || (visit && ["Printed_Label", "Case_Engraving", "Case_Engraving_Highlight", "Moulded_Lettering"].includes(name))) {
+        skippedMeshes.push(mesh);
+        continue;
+      }
+      keptGeometries.add(mesh.geometry);
+      keptMaterials.add(mat);
       const geom = mesh.geometry.applyMatrix4(mesh.matrixWorld);
       mat.envMapIntensity = 0.85;
       if (name === "Frosted_Polymer") {
@@ -1303,6 +1329,35 @@ class ArchiveScene implements SceneController {
       inst.frustumCulled = false;
       this.instances.push(inst);
       this.scene.add(inst);
+    }
+    if (skippedMeshes.length) {
+      const keptTextures = new Set<THREE.Texture>();
+      for (const mat of keptMaterials) {
+        for (const value of Object.values(mat)) {
+          if (value instanceof THREE.Texture) keptTextures.add(value);
+        }
+      }
+      const disposedGeometries = new Set<THREE.BufferGeometry>();
+      const disposedMaterials = new Set<THREE.Material>();
+      const disposedTextures = new Set<THREE.Texture>();
+      for (const mesh of skippedMeshes) {
+        if (!keptGeometries.has(mesh.geometry) && !disposedGeometries.has(mesh.geometry)) {
+          disposedGeometries.add(mesh.geometry);
+          mesh.geometry.dispose();
+        }
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const mat of mats) {
+          if (keptMaterials.has(mat) || disposedMaterials.has(mat)) continue;
+          disposedMaterials.add(mat);
+          for (const value of Object.values(mat)) {
+            if (value instanceof THREE.Texture && !keptTextures.has(value) && !disposedTextures.has(value)) {
+              disposedTextures.add(value);
+              value.dispose();
+            }
+          }
+          mat.dispose();
+        }
+      }
     }
     if (visit) {
       visit.lighting.attach(visit.tray, count);
@@ -1626,8 +1681,8 @@ class ArchiveScene implements SceneController {
     else this.resize();
     this.renderState.invalidate();
   }
-  private cellPosition(cell: ArchiveCell) {
-    return new THREE.Vector3(
+  private cellPosition(cell: ArchiveCell, out = this.scratchCell) {
+    return out.set(
       (cell.lane - 2) * COLUMN_SPACING,
       -4.6,
       (cell.row - 15.5) * ROW_SPACING,
@@ -1754,8 +1809,15 @@ class ArchiveScene implements SceneController {
       Math.max(1, Math.floor(dimensions.height * this.quality.aoResolution)),
     );
     this.ao.setSharing(this.ao.enabled && this.quality.depthOfField > 0 && this.quality.aoResolution === 1 && !this.superPerformance);
-    this.container.dataset.renderQuality = JSON.stringify({
-      ...JSON.parse(this.container.dataset.renderQuality!),
+    const info = this.renderQualityInfo;
+    Object.assign(info, dimensions, {
+      transmission: this.quality.transmission,
+      anisotropy: Math.min(
+        this.quality.anisotropy,
+        this.renderer.capabilities.getMaxAnisotropy(),
+      ),
+      superPerformance: this.superPerformance,
+      resolutionScale: this.qualityScale,
       msaa: this.scenePass.samples,
       antialias: this.antialias,
       sceneSamples: this.scenePass.samples,
@@ -1768,6 +1830,11 @@ class ArchiveScene implements SceneController {
         : 0,
       depthOfField: this.bokeh.enabled ? this.quality.depthOfField : 0,
     });
+    const json = JSON.stringify(info);
+    if (json !== this.renderQualityJson) {
+      this.renderQualityJson = json;
+      this.container.dataset.renderQuality = json;
+    }
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -1818,15 +1885,23 @@ class ArchiveScene implements SceneController {
     const steps = Math.min(64, Math.max(Math.abs(goal.lane - from.lane), Math.abs(goal.row - from.row)));
     this.navigatingDrag = true;
     try {
-      // Select physical cells along the travelled segment in one update per cell.
-      // Column memory is updated by onSelect, but never pulls a held plane away.
-      for (let i = 1; i <= steps; i++) {
-        const cell = {
-          lane: Math.round(from.lane + (goal.lane - from.lane) * i / steps),
-          row: Math.round(from.row + (goal.row - from.row) * i / steps),
-        };
-        if (!sameCell(cell, this.selectedCell)) this.chooseCell(cell);
+      // Emit intermediate pulses along the travelled segment without cloning
+      // outgoing models, redrawing the label canvas, or firing select events
+      // for cells that will never be rendered.
+      if (this.motion.selectionWave && steps > 1) {
+        let prevLane = from.lane;
+        let prevRow = from.row;
+        for (let i = Math.max(1, steps - 5); i < steps; i++) {
+          const lane = Math.round(from.lane + (goal.lane - from.lane) * i / steps);
+          const row = Math.round(from.row + (goal.row - from.row) * i / steps);
+          if (lane !== prevLane || row !== prevRow) {
+            this.emitPulse({ lane, row });
+            prevLane = lane;
+            prevRow = row;
+          }
+        }
       }
+      this.chooseCell(goal);
     } finally {
       this.navigatingDrag = false;
     }
@@ -1953,8 +2028,8 @@ class ArchiveScene implements SceneController {
       this.navigatePlane(momentum.motion.value);
       this.lastInteraction = time;
     }
-    const hoverKey = !cinematic && this.hoverCell ? cellKey(this.hoverCell) : null;
-    if (hoverKey && !this.hoverLifts.has(hoverKey)) this.hoverLifts.set(hoverKey, 0);
+    const hoverKey = !cinematic && this.hoverCell ? packedCellKey(this.hoverCell.lane, this.hoverCell.row) : null;
+    if (hoverKey !== null && !this.hoverLifts.has(hoverKey)) this.hoverLifts.set(hoverKey, 0);
     this.hoverSettled = true;
     for (const [key, value] of this.hoverLifts) {
       const target = key === hoverKey ? 0.28 : 0;
@@ -1963,7 +2038,7 @@ class ArchiveScene implements SceneController {
       if (target === 0 && next < 0.0001) this.hoverLifts.delete(key);
       else this.hoverLifts.set(key, next);
     }
-    const hoverLift = (cell: ArchiveCell) => this.hoverLifts.size ? this.hoverLifts.get(cellKey(cell)) ?? 0 : 0;
+    const hoverLift = (cell: ArchiveCell) => this.hoverLifts.size ? this.hoverLifts.get(packedCellKey(cell.lane, cell.row)) ?? 0 : 0;
     const chosen = this.cellPosition(this.selectedCell);
     const selectedRow = this.selectedCell.row;
     const selectedLane = this.selectedCell.lane;
@@ -2006,7 +2081,7 @@ class ArchiveScene implements SceneController {
     // origins at intro completion moves every card before the camera can follow.
     const trackX = this.columnCamera.value;
     this.pulses = this.pulses.filter((p) => time - p.time < 3.2);
-    const aligningCopy = this.outgoing.some((o) => o.returnY !== null);
+    const aligningCopy = this.outgoing.length > 0 && this.outgoing.some((o) => o.returnY !== null);
     const idle =
       !cinematic &&
       this.motion.idleWave &&
@@ -2031,7 +2106,8 @@ class ArchiveScene implements SceneController {
     );
     if (cinematic) this.visit?.update(opening ? frame : null, 0, dark);
     const rack = this.visit?.lighting;
-    const fieldCache = new Map<number, Map<number, number>>();
+    const fieldCache = this.fieldCache;
+    fieldCache.clear();
     const calculateField = (row: number, lane: number) => {
       const distance = row - this.shoulder.value;
       const settled = settledHeight(distance) * columnStrength(lane, this.laneFocus.value);
@@ -2063,12 +2139,11 @@ class ArchiveScene implements SceneController {
       return settled + breathing + pulseHeight;
     };
     const field = (row: number, lane: number): number => {
-      let values = fieldCache.get(lane);
-      if (!values) { values = new Map(); fieldCache.set(lane, values); }
-      const previous = values.get(row);
+      const key = fieldKey(row, lane);
+      const previous = fieldCache.get(key);
       if (previous !== undefined) return previous;
       const value = calculateField(row, lane);
-      values.set(row, value);
+      fieldCache.set(key, value);
       return value;
     };
     const selectedBase = chosen.y + field(selectedRow, selectedLane);
@@ -2082,7 +2157,7 @@ class ArchiveScene implements SceneController {
           this.lift,
           this.targetDetail
             ? INSPECTION_LIFT
-            : this.outgoing.some(
+            : this.outgoing.length > 0 && this.outgoing.some(
                   (o) =>
                     o.returnY !== null &&
                     o.cell.lane === selectedLane &&
@@ -2116,7 +2191,7 @@ class ArchiveScene implements SceneController {
     const entryZ = -28 * (1 - this.reveal);
     for (let i = this.outgoing.length - 1; i >= 0; i--) {
       const o = this.outgoing[i];
-      const p = this.cellPosition(o.cell);
+      const p = this.cellPosition(o.cell, this.scratchOutCell);
       const baseY = p.y + field(o.cell.row, o.cell.lane);
       if (!frozen) o.yaw = returnStep(o.yaw, dt, !this.motion.detailTransition);
       if (o.returnY !== null) {
@@ -2172,8 +2247,8 @@ class ArchiveScene implements SceneController {
     const refit = this.showcase && !this.fit;
     const span = 7.33;
     let distance = THREE.MathUtils.lerp(140, detailDistance, detail);
-    const cameraAim = new THREE.Vector3(-1.091, -.045, .481);
-    const viewDirection = new THREE.Vector3(
+    const cameraAim = this.scratchAim.set(-1.091, -.045, .481);
+    const viewDirection = this.scratchDir.set(
       -Math.sin(yaw) * Math.cos(elevation),
       Math.sin(elevation),
       Math.cos(yaw) * Math.cos(elevation),
@@ -2182,10 +2257,10 @@ class ArchiveScene implements SceneController {
       this.viewportWidth < 1100);
     if (this.captureDistant) framing.span *= 1.6;
     {
-      const right = new THREE.Vector3()
-        .crossVectors(new THREE.Vector3(0, 1, 0), viewDirection)
+      const right = this.scratchRight
+        .crossVectors(this.worldUp, viewDirection)
         .normalize();
-      const up = new THREE.Vector3()
+      const up = this.scratchUp
         .crossVectors(viewDirection, right)
         .normalize();
       const width = this.viewportWidth, height = this.viewportHeight;
@@ -2193,13 +2268,13 @@ class ArchiveScene implements SceneController {
       if (framing.portrait) {
         // Keep the preview camera independent of the live lift, wave and rail.
         // Following model.position here would visually cancel those motions.
-        const previewAim = new THREE.Vector3(0, -4.6 + settledHeight(0) + 0.4 + 1.85, -2.17);
+        const previewAim = this.scratchPreviewAim.set(0, -4.6 + settledHeight(0) + 0.4 + 1.85, -2.17);
         previewAim.addScaledVector(up, (framing.previewY - 0.5) * height / pixelScale);
         cameraAim.copy(previewAim);
       }
       // The rack already moves with the tracks. Aim at the extraction slot
       // until arrival so a distant new model cannot drag the lens across it.
-      const detailAim = this.model.position.clone();
+      const detailAim = this.scratchDetailAim.copy(this.model.position);
       if (swap && !sealing) detailAim.set(0, chosen.y + settledHeight(0) + INSPECTION_LIFT, -2.17)
         .lerp(this.model.position, ease((swap.age - .75) / .65));
       if (this.showcase && detail > 0) {
@@ -2217,15 +2292,15 @@ class ArchiveScene implements SceneController {
     const gate = Math.min(1, Math.max(1 - .31 * ease((frame - 746) / 32), aspect));
     if (opening) {
       const lens = filmLens(frame);
-      const direction = new THREE.Vector3(
+      const direction = this.scratchFilmDir.set(
         -Math.sin(lens.yaw) * Math.cos(lens.elevation),
         Math.sin(lens.elevation),
         Math.cos(lens.yaw) * Math.cos(lens.elevation),
       );
-      const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
-      const up = new THREE.Vector3().crossVectors(direction, right);
+      const right = this.scratchRight.crossVectors(this.worldUp, direction).normalize();
+      const up = this.scratchUp.crossVectors(direction, right);
       const filmSpan = lens.span / gate;
-      const aim = this.model.position.clone();
+      const aim = this.scratchFilmAim.copy(this.model.position);
       aim.y = chosen.y + 1.85 + (aim.y - chosen.y) * ease((frame - 732) / 11);
       aim.z += .206;
       aim.addScaledVector(right, (960 - lens.x) * Math.min(1, aspect) * filmSpan / 1080);
@@ -2243,8 +2318,8 @@ class ArchiveScene implements SceneController {
       distance *= scale;
       framing.span *= scale;
     }
-    const cameraPosition = cameraAim
-      .clone()
+    const cameraPosition = this.scratchCamPos
+      .copy(cameraAim)
       .addScaledVector(viewDirection, distance);
     if (this.motion.pointerParallax) {
       cameraPosition.x += this.pointer.x * 0.12 * (1 - opening);
@@ -2324,7 +2399,7 @@ class ArchiveScene implements SceneController {
       this.model.updateMatrixWorld(true);
       this.inspection.update(this.decryption.frame, dark, this.projectCard);
     } else this.inspection.hide();
-    this.drawnCells = [];
+    this.drawnCells.length = 0;
     this.drawCoverage.update(this.camera);
     // The Film laminate is unlit. During the light-wall sweep only the
     // hidden floor and lifted cards could have received a shadow.
@@ -2336,7 +2411,7 @@ class ArchiveScene implements SceneController {
     for (const cell of cells) {
       const { row, lane } = cell;
       if (showSelected && sameCell(cell, this.selectedCell)) continue;
-      const returning = this.outgoing.find(o => sameCell(cell, o.cell));
+      const returning = this.outgoing.length ? this.outgoing.find(o => sameCell(cell, o.cell)) : undefined;
       if (returning?.group.visible) continue;
       const x = (lane - 2) * COLUMN_SPACING - trackX;
       const y = returning?.group.position.y ?? -4.6 + field(row, lane) + hoverLift(cell);
@@ -2370,9 +2445,9 @@ class ArchiveScene implements SceneController {
     // renderer culling and do not need an O(n) bound recomputation each frame.
     if (matricesChanged || countChanged || !this.instances[0].boundingSphere) this.instances[0].computeBoundingSphere();
     this.themeUpdates?.commit();
-    const focalPoint = this.model.position
-      .clone()
-      .add(new THREE.Vector3(0, 1.85, 0))
+    const focalPoint = this.scratchFocal
+      .copy(this.model.position)
+      .setY(this.model.position.y + 1.85)
       .applyMatrix4(this.camera.matrixWorldInverse);
     const bokehUniforms = this.bokeh.uniforms as Record<
       string,
@@ -2385,9 +2460,12 @@ class ArchiveScene implements SceneController {
     const lens = Math.max(this.quality.depthOfField / 100, inspection);
     if (this.bokeh.enabled !== (lens > 0)) {
       this.bokeh.enabled = lens > 0;
-      this.container.dataset.renderQuality = JSON.stringify({
-        ...JSON.parse(this.container.dataset.renderQuality!), depthOfField: this.bokeh.enabled ? 100 : 0,
-      });
+      const dof = this.bokeh.enabled ? 100 : 0;
+      if (this.renderQualityInfo.depthOfField !== dof) {
+        this.renderQualityInfo.depthOfField = dof;
+        this.renderQualityJson = JSON.stringify(this.renderQualityInfo);
+        this.container.dataset.renderQuality = this.renderQualityJson;
+      }
     }
     bokehUniforms.focus.value = -focalPoint.z;
     bokehUniforms.focusRange.value = 1.15 * detail;
@@ -2407,14 +2485,20 @@ class ArchiveScene implements SceneController {
     shadow.begin();
     shadow.add(this.light.shadow.mapSize.x, Number(this.renderer.shadowMap.enabled), Number(this.model.visible));
     const shadowCamera = this.light.shadow.camera;
-    shadow.floats(...this.light.matrixWorld.elements, ...this.light.target.matrixWorld.elements,
-      shadowCamera.left, shadowCamera.right, shadowCamera.top, shadowCamera.bottom,
-      shadowCamera.near, shadowCamera.far, shadowCamera.zoom);
+    shadow.addFloats(this.light.matrixWorld.elements);
+    shadow.addFloats(this.light.target.matrixWorld.elements);
+    shadow.addFloat(shadowCamera.left);
+    shadow.addFloat(shadowCamera.right);
+    shadow.addFloat(shadowCamera.top);
+    shadow.addFloat(shadowCamera.bottom);
+    shadow.addFloat(shadowCamera.near);
+    shadow.addFloat(shadowCamera.far);
+    shadow.addFloat(shadowCamera.zoom);
     // Child geometry/transforms are fixed; only these card roots animate.
-    shadow.floats(...this.model.matrixWorld.elements);
+    shadow.addFloats(this.model.matrixWorld.elements);
     for (const old of this.outgoing) {
       shadow.add(old.group.id);
-      shadow.floats(...old.group.matrixWorld.elements);
+      shadow.addFloats(old.group.matrixWorld.elements);
     }
     this.shadowDirty = shadow.end() || shadowMatricesChanged || this.light.shadow.needsUpdate || this.shadowDirty;
     // A changed instance buffer already proves the image changed. Avoid a
@@ -2425,28 +2509,53 @@ class ArchiveScene implements SceneController {
       state.begin();
       // Every animated Film frame invalidates above. Interactive Film uniforms
       // derive entirely from detail, theme and the tracked model matrices.
-      if (this.visit) state.floats(detail, Number(this.visit.lighting.finish.standard.value), this.visit.pitch.value);
-      state.floats(...this.camera.projectionMatrix.elements, ...this.camera.matrixWorldInverse.elements,
-        ...this.camera.position.toArray(),
-        fog.near, fog.far, dark, this.subduedIndex.value,
-        bokehUniforms.focus.value, bokehUniforms.focusRange.value, bokehUniforms.aperture.value);
+      if (this.visit) {
+        state.addFloat(detail);
+        state.addFloat(Number(this.visit.lighting.finish.standard.value));
+        state.addFloat(this.visit.pitch.value);
+      }
+      state.addFloats(this.camera.projectionMatrix.elements);
+      state.addFloats(this.camera.matrixWorldInverse.elements);
+      state.addFloat(this.camera.position.x);
+      state.addFloat(this.camera.position.y);
+      state.addFloat(this.camera.position.z);
+      state.addFloat(fog.near);
+      state.addFloat(fog.far);
+      state.addFloat(dark);
+      state.addFloat(this.subduedIndex.value);
+      state.addFloat(bokehUniforms.focus.value);
+      state.addFloat(bokehUniforms.focusRange.value);
+      state.addFloat(bokehUniforms.aperture.value);
       this.scene.traverse(object => {
         state.add(object.id, Number(object.visible));
         if (!(object instanceof THREE.Mesh)) return;
         object.modelViewMatrix.multiplyMatrices(this.camera.matrixWorldInverse, object.matrixWorld);
         object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
-        state.floats(...object.modelViewMatrix.elements, ...object.normalMatrix.elements, ...object.matrixWorld.elements);
+        state.addFloats(object.modelViewMatrix.elements);
+        state.addFloats(object.normalMatrix.elements);
+        state.addFloats(object.matrixWorld.elements);
         const mat = object.material as THREE.MeshPhysicalMaterial;
         // Three increments material.version for its own double-sided transmission
         // passes. Track application-controlled inputs, not that render-side counter.
         state.add(object.geometry.id, mat.uuid, mat.map?.uuid, mat.map?.version ?? 0);
-        state.floats(
-          mat.opacity, mat.roughness, mat.metalness, mat.transmission, mat.thickness,
-          mat.attenuationDistance, mat.clearcoat, mat.clearcoatRoughness,
-          mat.color?.r, mat.color?.g, mat.color?.b,
-          mat.attenuationColor?.r ?? 0, mat.attenuationColor?.g ?? 0, mat.attenuationColor?.b ?? 0);
-        for (const name of ['appearance', 'glassClarity', 'themeAmount', 'subduedIndex'])
-          state.floats(object.userData[name]?.value ?? 0);
+        state.addFloat(mat.opacity);
+        state.addFloat(mat.roughness);
+        state.addFloat(mat.metalness);
+        state.addFloat(mat.transmission);
+        state.addFloat(mat.thickness);
+        state.addFloat(mat.attenuationDistance);
+        state.addFloat(mat.clearcoat);
+        state.addFloat(mat.clearcoatRoughness);
+        state.addFloat(mat.color?.r);
+        state.addFloat(mat.color?.g);
+        state.addFloat(mat.color?.b);
+        state.addFloat(mat.attenuationColor?.r ?? 0);
+        state.addFloat(mat.attenuationColor?.g ?? 0);
+        state.addFloat(mat.attenuationColor?.b ?? 0);
+        state.addFloat(object.userData.appearance?.value ?? 0);
+        state.addFloat(object.userData.glassClarity?.value ?? 0);
+        state.addFloat(object.userData.themeAmount?.value ?? 0);
+        state.addFloat(object.userData.subduedIndex?.value ?? 0);
         if (object instanceof THREE.InstancedMesh)
           state.add(object.count, object.instanceMatrix.version, this.themeAttribute?.version ?? 0);
       });

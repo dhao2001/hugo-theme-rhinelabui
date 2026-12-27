@@ -20,6 +20,7 @@ export class Modals {
   private closing = false;
   private closeFinished?: Promise<void>;
   private openRevision = 0;
+  private searchTimer = 0;
   onReplay = () => {};
   constructor(private settings: Settings, private archive: Archive, private scene: SceneManager, router: Router) {
     try {
@@ -120,8 +121,7 @@ export class Modals {
       const request = ++pending;
       const current = () => revision === this.revision && request === pending;
       const query = input?.value.trim() ?? "";
-      results.replaceChildren();
-      status.textContent = strings.loading ?? "CONNECTING TO ARCHIVE…";
+      if (!results.childElementCount) status.textContent = strings.loading ?? "CONNECTING TO ARCHIVE…";
       try {
         let matches: SearchResult[];
         let total: number;
@@ -136,19 +136,27 @@ export class Modals {
           const response = await this.search.query(query, filters);
           if (!current()) return;
           if (response.status === "disabled") {
+            results.replaceChildren();
             status.textContent = strings.searchDisabled || "Search is disabled.";
             input.disabled = true; close.focus();
             return;
           }
           if (filterBar) {
             facets ??= this.populateFilters(filterBar, selects, revision);
-            await facets;
-            if (!current()) return;
+            if (restore) {
+              await facets;
+              if (!current()) return;
+            }
           }
-          if (!query && !Object.keys(filters).length) { status.textContent = input.placeholder; return; }
+          if (!query && !Object.keys(filters).length) {
+            results.replaceChildren();
+            status.textContent = input.placeholder;
+            return;
+          }
           matches = response.results;
           total = response.total;
         } else {
+          results.replaceChildren();
           const index = await this.archive.load();
           if (!current()) return;
           matches = this.archive.savedRecords.map(record => ({
@@ -168,8 +176,15 @@ export class Modals {
       }
     };
     if (input) {
-      const update = () => void render();
-      input.addEventListener("input", update);
+      const update = () => {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = 0;
+        void render();
+      };
+      input.addEventListener("input", () => {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = window.setTimeout(update, 100);
+      });
       filterBar?.addEventListener("change", update);
       clear.addEventListener("click", () => {
         input.value = "";
@@ -282,6 +297,8 @@ export class Modals {
   close(restoreFocus = true): Promise<void> {
     if (this.closing) return this.closeFinished!;
     if (!this.type) return Promise.resolve();
+    clearTimeout(this.searchTimer);
+    this.searchTimer = 0;
     this.rememberScroll();
     this.closing = true; ++this.revision;
     this.closeFinished = (async () => {

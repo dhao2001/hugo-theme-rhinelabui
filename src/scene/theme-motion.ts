@@ -2,7 +2,7 @@
 import { CARD_MS, MAX_DELAY_MS, WAVE_MS, interpolateTheme } from "../shared/theme-motion.ts";
 
 export type ThemeCell = { row: number; lane: number };
-const key = (cell: ThemeCell) => `${cell.lane}:${cell.row}`;
+const key = (cell: ThemeCell) => (cell.lane + 1024) * 65536 + (cell.row + 32768);
 
 /** A material wave with a frozen origin and an interruptible per-card starting colour. */
 export class ThemeWave {
@@ -10,17 +10,19 @@ export class ThemeWave {
   private start = -Infinity;
   isActive(time: number) { return time < this.start + WAVE_MS / 1000; }
   private origin: ThemeCell = { row: 12, lane: 2 };
-  private from = new Map<string, number>();
-  private latest = new Map<string, number>();
+  private from = new Map<number, number>();
+  private latest = new Map<number, number>();
   private backgroundFrom = 0;
   set(dark: boolean, time: number, origin: ThemeCell, immediate = false) {
     const target = dark ? 1 : 0;
     if (target === this.target && !immediate) return;
     this.backgroundFrom = immediate ? target : this.background(time);
-    this.from = immediate ? new Map() : new Map(this.latest);
-    this.target = target; this.start = immediate ? -Infinity : time;
+    this.from.clear();
     if (immediate) this.latest.clear();
-    this.origin = { ...origin };
+    else for (const [k, v] of this.latest) this.from.set(k, v);
+    this.target = target; this.start = immediate ? -Infinity : time;
+    this.origin.row = origin.row;
+    this.origin.lane = origin.lane;
   }
   background(time: number) { return interpolateTheme(this.backgroundFrom, this.target, (time - this.start) * 1000); }
   beginFrame() { this.latest.clear(); }

@@ -38,15 +38,15 @@ export const gallery: PageFeature = {
             resources.loadStyle(style, { integrity, crossOrigin: "anonymous" }),
           ]);
           if (signal.aborted || !link.isConnected) return;
-          const dataSource = links.map(anchor => {
-            const img = anchor.querySelector("img")!;
-            return {
-              src: anchor.href, alt: img.alt, element: anchor,
-              width: Number(anchor.dataset.pswpWidth) || img.naturalWidth || img.width,
-              height: Number(anchor.dataset.pswpHeight) || img.naturalHeight || img.height,
-            };
-          });
           if (!box) {
+            const dataSource = links.map(anchor => {
+              const img = anchor.querySelector("img")!;
+              return {
+                src: anchor.href, alt: img.alt, element: anchor,
+                width: Number(anchor.dataset.pswpWidth) || img.naturalWidth || img.width,
+                height: Number(anchor.dataset.pswpHeight) || img.naturalHeight || img.height,
+              };
+            });
             box = new module.default({ dataSource, pswpModule: pswp.default });
             box.on("destroy", unlock);
             box.init();

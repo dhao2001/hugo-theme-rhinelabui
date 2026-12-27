@@ -9,14 +9,40 @@ export class ArchiveVisibility {
   private frustum = new THREE.Frustum();
   private matrix = new THREE.Matrix4();
   private box = new THREE.Box3();
+  private inverse = new THREE.Matrix4();
+  private vertices = Array.from({ length: 8 }, () => new THREE.Vector3());
+  private slab = new THREE.Box3();
+  private edgePoint = new THREE.Vector3();
   candidates = 0;
-  private previous: number[] = [];
+  private previous = new Float64Array(38);
+  private hasPrevious = false;
   private cachedCells: ArchiveCell[] = [];
+  private cellPool: ArchiveCell[] = [];
   update(source: THREE.PerspectiveCamera, far: number, trackX: number, trackZ: number, extra: boolean): ArchiveCell[] {
-    const inputs = [...source.projectionMatrix.elements, ...source.matrixWorldInverse.elements,
-      source.near, source.far, far, trackX, trackZ, Number(extra)];
-    if (inputs.every((value, i) => value === this.previous[i])) return this.cachedCells;
-    this.previous = inputs;
+    const proj = source.projectionMatrix.elements;
+    const view = source.matrixWorldInverse.elements;
+    const extraNum = extra ? 1 : 0;
+    const prev = this.previous;
+    if (this.hasPrevious &&
+        prev[32] === source.near && prev[33] === source.far && prev[34] === far &&
+        prev[35] === trackX && prev[36] === trackZ && prev[37] === extraNum) {
+      let same = true;
+      for (let i = 0; i < 16; i++) {
+        if (prev[i] !== proj[i] || prev[16 + i] !== view[i]) { same = false; break; }
+      }
+      if (same) return this.cachedCells;
+    }
+    for (let i = 0; i < 16; i++) {
+      prev[i] = proj[i];
+      prev[16 + i] = view[i];
+    }
+    prev[32] = source.near;
+    prev[33] = source.far;
+    prev[34] = far;
+    prev[35] = trackX;
+    prev[36] = trackZ;
+    prev[37] = extraNum;
+    this.hasPrevious = true;
     this.camera.copy(source, false);
     this.camera.far = Math.min(source.far, Math.max(source.near + 1, far + 8));
     this.camera.updateProjectionMatrix();
@@ -28,33 +54,52 @@ export class ArchiveVisibility {
     this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert();
     this.matrix.multiplyMatrices(this.camera.projectionMatrix, source.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.matrix);
-    const inverse = this.matrix.clone().invert();
-    const vertices = Array.from({length:8},(_,i)=>new THREE.Vector3(i&1?1:-1,i&2?1:-1,i&4?1:-1).applyMatrix4(inverse));
-    const slab = new THREE.Box3();
-    const bottom = -6.5, top = 6.5;
-    for (const point of vertices) if(point.y >= bottom && point.y <= top) slab.expandByPoint(point);
-    for (const [a,b] of edges) for (const y of [bottom,top]) {
-      const start=vertices[a],end=vertices[b],dy=end.y-start.y;
-      if(Math.abs(dy)<1e-9)continue;
-      const t=(y-start.y)/dy;
-      if(t>=0&&t<=1)slab.expandByPoint(start.clone().lerp(end,t));
+    this.inverse.copy(this.matrix).invert();
+    const vertices = this.vertices;
+    for (let i = 0; i < 8; i++) {
+      vertices[i].set(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).applyMatrix4(this.inverse);
     }
-    if(slab.isEmpty()) { this.candidates=0; return this.cachedCells = []; }
-    const minLane=Math.floor((slab.min.x-2.8+trackX)/COLUMN_SPACING+2)-1;
-    const maxLane=Math.ceil((slab.max.x+2.8+trackX)/COLUMN_SPACING+2)+1;
-    const minRow=Math.floor((slab.min.z-.6-trackZ)/ROW_SPACING+15.5)-2;
-    const maxRow=Math.ceil((slab.max.z+.6-trackZ)/ROW_SPACING+15.5)+2;
-    const cells: ArchiveCell[]=[];
+    const slab = this.slab.makeEmpty();
+    const bottom = -6.5, top = 6.5;
+    for (let i = 0; i < 8; i++) {
+      const point = vertices[i];
+      if (point.y >= bottom && point.y <= top) slab.expandByPoint(point);
+    }
+    for (let e = 0; e < edges.length; e++) {
+      const [a, b] = edges[e];
+      const start = vertices[a], end = vertices[b], dy = end.y - start.y;
+      if (Math.abs(dy) < 1e-9) continue;
+      const t0 = (bottom - start.y) / dy;
+      if (t0 >= 0 && t0 <= 1) slab.expandByPoint(this.edgePoint.lerpVectors(start, end, t0));
+      const t1 = (top - start.y) / dy;
+      if (t1 >= 0 && t1 <= 1) slab.expandByPoint(this.edgePoint.lerpVectors(start, end, t1));
+    }
+    const cells = this.cachedCells;
+    cells.length = 0;
+    if (slab.isEmpty()) { this.candidates = 0; return cells; }
+    const minLane = Math.floor((slab.min.x - 2.8 + trackX) / COLUMN_SPACING + 2) - 1;
+    const maxLane = Math.ceil((slab.max.x + 2.8 + trackX) / COLUMN_SPACING + 2) + 1;
+    const minRow = Math.floor((slab.min.z - .6 - trackZ) / ROW_SPACING + 15.5) - 2;
+    const maxRow = Math.ceil((slab.max.z + .6 - trackZ) / ROW_SPACING + 15.5) + 2;
+    let count = 0;
+    const pool = this.cellPool;
     // The camera looks from -X, +Z. Emit the nearest rows first so the
     // depth test can reject covered laminate before shading it.
-    for(let lane=minLane;lane<=maxLane;lane++)for(let row=maxRow;row>=minRow;row--) {
-      const x=(lane-2)*COLUMN_SPACING-trackX, z=(row-15.5)*ROW_SPACING+trackZ;
-      this.box.min.set(x-2.8,bottom,z-1.2);
-      this.box.max.set(x+2.8,top,z+1.2);
-      if(this.frustum.intersectsBox(this.box))cells.push({lane,row});
+    for (let lane = minLane; lane <= maxLane; lane++) {
+      for (let row = maxRow; row >= minRow; row--) {
+        const x = (lane - 2) * COLUMN_SPACING - trackX, z = (row - 15.5) * ROW_SPACING + trackZ;
+        this.box.min.set(x - 2.8, bottom, z - 1.2);
+        this.box.max.set(x + 2.8, top, z + 1.2);
+        if (this.frustum.intersectsBox(this.box)) {
+          let cell = pool[count];
+          if (cell) { cell.lane = lane; cell.row = row; }
+          else { cell = { lane, row }; pool[count] = cell; }
+          cells[count++] = cell;
+        }
+      }
     }
-    this.candidates=cells.length;
-    return this.cachedCells = cells;
+    this.candidates = count;
+    return cells;
   }
   intersects(x: number, y: number, z: number) {
     // Conservative over the subtle x-axis lean and normal wave amplitude.
