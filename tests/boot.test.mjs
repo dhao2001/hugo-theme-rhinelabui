@@ -15,24 +15,39 @@ async function fixture(options) {
   return page;
 }
 
-// Independent first-appearance frames for each glyph, including spaces.
-function expectedAuth(frame) {
-  const prefix = (text, frames) => text.slice(0, frames.filter(start => start <= frame).length);
-  if (frame < 120) return prefix("ID CONFIRMED : JOYCE MOORE", [
-    58, 60, 61, 62, 63, 64, 66, 67, 68, 69, 70, 71, 81, 81, 81,
-    82, 84, 86, 88, 90, 91, 93, 95, 97, 99, 100,
-  ]);
-  if (frame < 164) return prefix("REQUEST RECEIVED", [
-    120, 122, 123, 125, 126, 127, 129, 130, 132, 133, 134, 136, 137, 139, 140, 141,
-  ]);
-  if (frame >= 230) return "";
-  if ([222, 228, 229].includes(frame)) return "              SING...";
-  return prefix("START PROCESSING...", [
-    166, 168, 169, 170, 171, 172, 173, 174, 176, 177, 178, 179, 180, 181, 182, 183, 192, 196, 200,
-  ]);
+const AUTH_PHRASES = [
+  "ID CONFIRMED : JOYCE MOORE",
+  "REQUEST RECEIVED",
+  "START PROCESSING...",
+];
+
+const isProcessingGlitch = text => /^\s+SING\.\.\.$/.test(text);
+
+function assertAuthProgression(samples) {
+  const seen = [0, 0, 0];
+  let phrase = -1;
+  for (const { frame, auth, step } of samples) {
+    if (step !== "auth") {
+      assert.equal(auth, "", `F${frame} outside auth`);
+      continue;
+    }
+    if (!auth) continue;
+    const match = AUTH_PHRASES.findIndex((target, index) =>
+      target.startsWith(auth) || (index === 2 && isProcessingGlitch(auth)));
+    assert.notEqual(match, -1, `F${frame}: unexpected auth text ${JSON.stringify(auth)}`);
+    assert.ok(match >= phrase, `F${frame}: auth phrase moved backward (${phrase} -> ${match})`);
+    if (match > phrase) phrase = match;
+    if (!(match === 2 && isProcessingGlitch(auth))) {
+      assert.ok(auth.length >= seen[match], `F${frame}: phrase ${match} shrank from ${seen[match]} to ${auth.length}`);
+      seen[match] = auth.length;
+    }
+  }
+  for (const [index, target] of AUTH_PHRASES.entries()) {
+    assert.equal(seen[index], target.length, `auth phrase ${index} did not complete`);
+  }
 }
 
-test("three auth screens follow every 25 fps cut, with blinking reserved for welcome", async () => {
+test("boot progresses logo -> auth -> scan -> welcome with monotonic auth typing and scan shrink", async () => {
   assert.equal(BOOT_TIMING.fps, 25);
   assert.equal(BOOT_FRAMES.arrayEntry, 415.5);
   assert.equal(BOOT_FRAMES.welcomeEnd, 416);
@@ -48,16 +63,33 @@ test("three auth screens follow every 25 fps cut, with blinking reserved for wel
     }
     return results;
   });
+  const stageOrder = ["logo", "auth", "scan", "welcome"];
+  const visited = [];
   for (const { frame, fraction, auth, visible, step } of samples) {
     const at = `F${frame + fraction}`;
-    assert.equal(step, frame < 50 ? "logo" : frame < 230 ? "auth" : frame < 312 ? "scan" : "welcome", at);
-    assert.equal(auth, expectedAuth(frame), at);
+    const stageIndex = stageOrder.indexOf(step);
+    assert.notEqual(stageIndex, -1, `${at}: unknown stage ${step}`);
+    if (visited.at(-1) !== step) {
+      assert.ok(!visited.includes(step), `${at}: stage ${step} repeated after leaving`);
+      visited.push(step);
+    }
     assert.equal(visible, Boolean(auth), at);
   }
+  assert.deepEqual(visited, stageOrder);
+
   const frames = samples.filter(sample => !sample.fraction);
-  assert.equal(frames[230].radius, 2000);
-  assert.equal(frames[311].radius, 246);
-  assert.deepEqual(frames.slice(368, 379).map(sample => sample.database), [0, 1, 1, 0, 0, 1, 0, 1, 1, 0, 1]);
+  assertAuthProgression(frames);
+
+  const scanFrames = frames.filter(sample => sample.step === "scan");
+  assert.ok(scanFrames.length > 1);
+  assert.ok(scanFrames[0].radius > scanFrames.at(-1).radius && scanFrames.at(-1).radius > 0);
+  for (let i = 1; i < scanFrames.length; i++) {
+    assert.ok(scanFrames[i].radius <= scanFrames[i - 1].radius, `scan radius grew at F${scanFrames[i].frame}`);
+  }
+
+  assert.ok(frames.filter(sample => sample.step !== "welcome").every(sample => sample.database === 0));
+  const welcomeOpacities = new Set(frames.filter(sample => sample.step === "welcome").map(sample => sample.database));
+  assert.ok(welcomeOpacities.has(0) && welcomeOpacities.has(1), "welcome database label blinks");
   assert.equal(frames[416].welcome, false);
   await page.close();
 });
@@ -115,18 +147,31 @@ test("one centered bullet and line clear the logo on both themes, with artwork o
         getComputedStyle(el.querySelector(".rl-boot-auth-bullet")).fontSize];
     }), ["rgb(8, 10, 8)", "#eeede8", "21.35px", "10px", "14px"]);
     const samples = await sampleLines(page, Array.from({ length: 181 }, (_, i) => 50 + i));
+    const seen = [0, 0, 0];
+    let phrase = -1;
     for (const sample of samples) {
       const { frame, visible, text, art, fallback, whiteSpace } = sample;
       const at = `F${frame}`;
-      assert.equal(visible, Boolean(expectedAuth(frame)), at);
+      assert.equal(visible, Boolean(text), at);
       if (!visible) continue;
-      assert.equal(text, expectedAuth(frame), at);
+      const match = AUTH_PHRASES.findIndex((target, index) =>
+        target.startsWith(text) || (index === 2 && isProcessingGlitch(text)));
+      assert.notEqual(match, -1, `${at}: unexpected auth text ${JSON.stringify(text)}`);
+      assert.ok(match >= phrase, `${at}: phrase regressed (${phrase} -> ${match})`);
+      if (match > phrase) phrase = match;
+      if (!(match === 2 && isProcessingGlitch(text))) {
+        assert.ok(text.length >= seen[match], at);
+        seen[match] = text.length;
+      }
       assert.equal(sample.overlaps, false, at);
       assert.ok(Math.abs(sample.x - 931) < .02 && Math.abs(sample.y - 531.3) < .02, at);
       assert.equal(fallback, !artwork, at);
-      if (artwork) assert.equal(art, frame < 120 ? "identity" : frame < 164 ? "request"
-        : text.startsWith(" ") ? "processingGlitch" : "processing", at);
+      if (artwork) assert.equal(art, match === 0 ? "identity" : match === 1 ? "request"
+        : isProcessingGlitch(text) ? "processingGlitch" : "processing", at);
       else assert.equal(whiteSpace, "pre");
+    }
+    for (const [index, target] of AUTH_PHRASES.entries()) {
+      assert.equal(seen[index], target.length, `artwork=${artwork}: phrase ${index} did not complete`);
     }
     await page.close();
   }

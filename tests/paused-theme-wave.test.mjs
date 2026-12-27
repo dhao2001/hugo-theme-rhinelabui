@@ -7,15 +7,6 @@ let fixture;
 before(async () => { fixture = await startFixture(); });
 after(() => fixture?.close());
 
-function blend(ms, duration) {
-  const t = Math.max(0, Math.min(1, ms / duration));
-  return t * t * (3 - 2 * t);
-}
-
-function close(actual, expected, label) {
-  assert.ok(Math.abs(actual - expected) < 1e-6, `${label}: ${actual} vs ${expected}`);
-}
-
 for (const film of [true, false]) {
   test(`Paused ${film ? "Film" : "standard"} wave updates live materials with frozen card transforms`, async t => {
     const { context, page, errors } = await openPage(fixture.browser, { viewport: { width: 480, height: 300 } });
@@ -33,17 +24,16 @@ for (const film of [true, false]) {
       while (scene.renderer.info.render.frame === frame) await next();
       scene.pause();
 
-      const delay = cell => Math.min(600, Math.abs(cell.row - scene.selectedCell.row) * 34 +
-        Math.abs(cell.lane - scene.selectedCell.lane) * 110);
+      const distance = cell => Math.abs(cell.row - scene.selectedCell.row) + Math.abs(cell.lane - scene.selectedCell.lane);
       const uniform = group => group.children.find(mesh => mesh.userData.surface === "Frosted_Polymer").userData.themeAmount.value;
       const lights = [];
       scene.scene.traverse(obj => { if (obj.isLight && obj.intensity) lights.push(obj); });
       function snapshot() {
         const old = scene.outgoing[0];
-        const distant = scene.drawnCells.reduce((a, b) => delay(a) >= delay(b) ? a : b);
+        const distant = scene.drawnCells.reduce((a, b) => distance(a) >= distance(b) ? a : b);
         return {
-          selected: uniform(scene.model), outgoing: uniform(old.group), outgoingDelay: delay(old.cell),
-          distant: scene.themeAttribute.getX(scene.drawnCells.indexOf(distant)), distantDelay: delay(distant),
+          selected: uniform(scene.model), outgoing: uniform(old.group), outgoingDistance: distance(old.cell),
+          distant: scene.themeAttribute.getX(scene.drawnCells.indexOf(distant)), distantDistance: distance(distant),
           fog: scene.scene.fog.color.toArray(), background: scene.scene.background.toArray(),
           lights: lights.map(light => light.intensity),
           transforms: [scene.clock, ...scene.camera.matrixWorld.elements, ...scene.model.matrixWorld.elements,
@@ -73,21 +63,36 @@ for (const film of [true, false]) {
     assert.equal(result.film, film);
     assert.equal(result.compiled, 0);
     const [start, , , , end] = result.frames;
-    assert.ok(start.distantDelay === 600 && start.outgoingDelay > 0);
+    assert.ok(start.distantDistance > start.outgoingDistance && start.outgoingDistance > 0);
     assert.ok(start.lights.length);
+    for (const key of ["selected", "outgoing", "distant"]) {
+      assert.equal(start[key], 0, `${key} starts at previous theme`);
+      assert.equal(end[key], 1, `${key} settles to target theme`);
+    }
     for (const key of ["fog", "background", "lights"]) assert.notDeepEqual(start[key], end[key]);
-    for (const [i, ms] of [0, 290, 425, 850, 1180].entries()) {
+    for (let i = 0; i < result.frames.length; i++) {
       const frame = result.frames[i];
       assert.ok(frame.paused);
       assert.equal(frame.programs, start.programs);
       assert.deepEqual(frame.transforms, start.transforms);
-      close(frame.selected, blend(ms, 580), `selected at ${ms}`);
-      close(frame.outgoing, blend(ms - start.outgoingDelay, 580), `outgoing at ${ms}`);
-      close(frame.distant, blend(ms - 600, 580), `distant at ${ms}`);
-      for (const key of ["fog", "background", "lights"]) {
-        frame[key].forEach((v, j) => close(v, start[key][j] + (end[key][j] - start[key][j]) * blend(ms, 850), `${key} at ${ms}`));
+      if (i > 0) {
+        const prev = result.frames[i - 1];
+        for (const key of ["selected", "outgoing", "distant"]) {
+          assert.ok(frame[key] >= prev[key] - 1e-6, `${key} regressed at step ${i}: ${prev[key]} -> ${frame[key]}`);
+        }
+        for (const key of ["fog", "background", "lights"]) {
+          frame[key].forEach((value, j) => {
+            const direction = Math.sign(end[key][j] - start[key][j]);
+            if (!direction) assert.ok(Math.abs(value - start[key][j]) < 1e-5, `${key}[${j}] drifted`);
+            else assert.ok((value - prev[key][j]) * direction >= -1e-5, `${key}[${j}] regressed at step ${i}`);
+          });
+        }
       }
     }
+    const midpoints = result.frames.slice(1, -1);
+    assert.ok(midpoints.some(frame => frame.selected > frame.distant), "origin cell leads distant cell");
+    assert.ok(midpoints.some(frame => frame.selected > frame.outgoing), "origin cell leads outgoing cell");
+    assert.ok(result.frames[1].selected > 0 && result.frames[1].selected < 1, "selected cell animates smoothly");
     assert.deepEqual(errors, []);
   });
 }

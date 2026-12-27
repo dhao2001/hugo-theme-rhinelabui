@@ -38,11 +38,14 @@ export async function openBrowser(config, requested = config.renderer) {
   }
 }
 
-// Test workers use the backend selected in preflight and verify each new browser.
+// Test workers reuse the verified backend selected in preflight without re-probing.
 export async function launch() {
   const { config, capabilities } = runSnapshot();
-  const mode = capabilities?.fallback ? "software" : capabilities?.requested ?? config.renderer;
-  const result = await openBrowser(config, mode === "auto" && capabilities ? "hardware" : mode);
+  if (capabilities) {
+    const mode = capabilities.actual === "hardware" ? "hardware" : "software";
+    return launchBrowser(config, mode);
+  }
+  const result = await openBrowser(config, config.renderer);
   if (result.capabilities.fallback) console.warn("Fallback to software:", result.capabilities.fallbackReason);
   return result.browser;
 }

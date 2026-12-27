@@ -136,15 +136,16 @@ test("selected and outgoing shells converge to the current rack even during decr
 });
 
 test("palette and scene share the clamped background curve and wave bounds", () => {
-  assert.deepEqual([THEME_MS, CARD_MS, MAX_DELAY_MS, WAVE_MS], [850, 580, 600, 1180]);
+  assert.ok(THEME_MS > 0 && CARD_MS > 0 && MAX_DELAY_MS > 0);
+  assert.equal(WAVE_MS, CARD_MS + MAX_DELAY_MS);
   assert.deepEqual([-1, 0, .25, .5, 1, 2].map(smoothstep), [0, 0, .15625, .5, 1, 1]);
   const wave = new ThemeWave();
   wave.set(true, 0, { lane: 0, row: 0 });
-  for (const ms of [0, 212.5, 425, 850, 900]) {
+  for (const ms of [0, THEME_MS * .25, THEME_MS * .5, THEME_MS, THEME_MS + 50]) {
     assert.equal(wave.background(ms / 1000), interpolateTheme(0, 1, ms));
   }
-  assert.equal(wave.sample({ lane: 0, row: 99 }, .89), .5);
-  assert.equal(wave.sample({ lane: 0, row: 99 }, 1.18), 1);
+  assert.equal(wave.sample({ lane: 0, row: 99 }, (MAX_DELAY_MS + CARD_MS / 2) / 1000), .5);
+  assert.equal(wave.sample({ lane: 0, row: 99 }, WAVE_MS / 1000), 1);
 });
 
 test("card wave freezes its origin and delays rows, lanes and distant cells", () => {

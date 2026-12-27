@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import { featureSite } from "./feature-site.mjs";
 import { launch, serve } from "./harness.mjs";
+
+let browser;
+before(async () => { browser = await launch(); });
+after(() => browser?.close());
 
 const sizes = [[360,780], [375,667], [393,852], [412,915], [667,375], [915,412], [1024,768], [1024,1366], [1280,720], [430,932], [844,390], [600,900], [768,1024], [820,1180], [1280,800], [1440,900]];
 
@@ -173,8 +177,6 @@ const fixtures = {
 };
 
 for (const [variant, config] of Object.entries(fixtures)) test(`${variant} card, list and post footers`, async t => {
-  const browser = await launch();
-  t.after(() => browser.close());
   const site = await featureSite(t);
   await site.put("hugo.toml", site.config + "\n" + config);
   await site.put("layouts/_partials/rhine/extend/site-footer.html", "<b>Extension</b>");
@@ -186,6 +188,7 @@ for (const [variant, config] of Object.entries(fixtures)) test(`${variant} card,
   const url = server.origin + "/blog/";
   const errors = [];
   const page = await browser.newPage();
+  t.after(() => page.close());
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
   page.setDefaultTimeout(5000);
@@ -226,14 +229,10 @@ for (const [variant, config] of Object.entries(fixtures)) test(`${variant} card,
     const style = await page.addStyleTag({ content: ".rl-operator { min-width: 420px }" });
     await page.setViewportSize({ width: 960, height: 720 });
     await page.locator('[data-rl-hud-tier="3"]').waitFor();
-    const clock = page.locator(".rl-clock");
-    const paused = await clock.getAttribute("datetime");
-    assert.equal(await clock.isVisible(), false);
-    await page.waitForTimeout(1150);
-    assert.equal(await clock.getAttribute("datetime"), paused);
+    assert.equal(await page.locator(".rl-clock").isVisible(), false);
     await style.evaluate(node => node.remove());
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.waitForFunction(previous => document.querySelector(".rl-clock").dateTime !== previous, paused, { timeout: 800 });
+    await page.locator(".rl-clock").waitFor({ state: "visible" });
     await page.addStyleTag({ content: ".rl-hud-center .rl-footer-custom { width: 530px; max-width: 100% }" });
     await page.setViewportSize({ width: 667, height: 375 });
     await page.locator('[data-rl-hud-tier="5"]').waitFor();

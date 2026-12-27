@@ -156,7 +156,8 @@ describe("home", () => {
     assert.equal(await page.locator("article.rl-reader").getAttribute("data-rl-id"), target.id);
     assert.ok(await canvas.evaluate(c => c.isConnected), "canvas survived navigation");
     assert.match(await page.title(), new RegExp(target.title.slice(0, 8).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-    await page.waitForTimeout(2000);
+    await page.locator("html:not(.rl-swapping)").waitFor();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     // Include an explicit post-swap compositor image even if the scene is
     // already frozen and screencast stops emitting damage-driven frames.
     frames.push(await cdp.send("Page.captureScreenshot", { format: "png" }));
@@ -253,7 +254,8 @@ describe("reader", () => {
   });
 
   test("direct landing on a post renders article, TOC and copy buttons before WebGL is ready", async () => {
-    const post = (await archive(rootSite)).records.find(r => r.url.startsWith("/posts/"));
+    const post = (await archive(rootSite)).records.find(r => r.url === "/posts/docker-rootless/");
+    assert.ok(post, "docker-rootless post exists in archive");
     const { context, page, errors } = await openPage(browser);
     // Keep the embedded third-party player out of the reader readiness check.
     await page.route("https://player.bilibili.com/**", route => route.fulfill({ contentType: "text/html", body: "" }));
@@ -268,9 +270,8 @@ describe("reader", () => {
     assert.ok(await page.locator(".rl-toc").isVisible());
     assert.ok(await page.locator("#rl-poster").isVisible());
     const code = page.locator("figure.rl-code").first();
-    if (await code.count()) {
-      await code.locator("button").first().waitFor();
-    }
+    assert.ok(await code.count() > 0, "selected post contains a code block");
+    await code.locator("button").first().waitFor();
     release();
     await page.locator("html.rl-live #rl-scene canvas").waitFor({ timeout: 90000 });
     assert.equal(sceneRequests.filter(url => url.endsWith(".js")).length, 1);
@@ -471,9 +472,9 @@ describe("boot", () => {
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.getElementById("rl-boot").childElementCount === 0, null, { timeout: 180000 });
     await waitLive(page);
-    const programsAtReveal = await page.evaluate(() => window.__rlPerf().programs);
-    await page.waitForTimeout(3000);
-    assert.equal(await page.evaluate(() => window.__rlPerf().programs), programsAtReveal, "prepared low intro does not compile new programs after reveal");
+    const start = await page.evaluate(() => ({ programs: window.__rlPerf().programs, frames: window.__rlPerf().frames.length }));
+    await page.waitForFunction(frames => window.__rlPerf().frames.length >= frames + 12, start.frames);
+    assert.equal(await page.evaluate(() => window.__rlPerf().programs), start.programs, "prepared low intro does not compile new programs after reveal");
     const cancelled = await page.evaluate(async () => {
       const config = JSON.parse(document.getElementById("rl-config").textContent);
       const { default: runBoot } = await import(config.bootURL);
@@ -494,7 +495,7 @@ describe("boot", () => {
     assert.deepEqual(cancelled, { entered: true, held: true, children: 0 }, "cancel cleans up while an entry preparation gate remains pending");
     await page.reload();
     await page.locator(".rl-home").waitFor();
-    await page.waitForTimeout(500);
+    await waitLive(page);
     assert.equal(await page.locator("#rl-boot > *").count(), 0, "not replayed in the same session");
     assert.deepEqual(errors, []);
     await context.close();

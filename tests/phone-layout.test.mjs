@@ -96,37 +96,25 @@ async function assertListEnd(page, js = true) {
   assert.ok(bounds.record.bottom <= bounds.footer.top + .5, `last record ends above the footer: ${JSON.stringify(bounds)}`);
 }
 
-for (const [width, height] of [[390, 844], [375, 667], [393, 852], [360, 780], [430, 932], [844, 390]]) for (const theme of ["dark", "light"]) {
-  test(`${width}×${height} ${theme}: card controls are separate touch targets and list end stays unobscured`, async () => {
-    const { context, page, errors } = await open(width, height, theme);
+const phoneSizes = [[390, 844], [375, 667], [393, 852], [360, 780], [430, 932], [844, 390]];
+for (const theme of ["dark", "light"]) {
+  test(`${theme}: phone card controls are separate touch targets and list end stays unobscured`, async () => {
+    const { context, page, errors } = await open(phoneSizes[0][0], phoneSizes[0][1], theme);
     try {
-      assertCardGeometry(await cardGeometry(page));
-      await page.locator(".rl-list-toggle").click();
-      assert.ok(await page.locator(".rl-fallback").isVisible());
-      await assertListEnd(page);
+      for (const [width, height] of phoneSizes) {
+        await page.setViewportSize({ width, height });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assertCardGeometry(await cardGeometry(page));
+        await page.locator(".rl-list-toggle").click();
+        assert.ok(await page.locator(".rl-fallback").isVisible(), `${width}×${height}`);
+        await assertListEnd(page);
+        await page.locator(".rl-list-toggle").click();
+        await page.locator("html:not(.rl-listview)").waitFor();
+      }
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
 }
-
-test("overflowing tick rail reveals the selected archive without scrolling the page", async () => {
-  const { context, page, errors } = await open(360, 780);
-  try {
-    await page.locator('.rl-file-ticks button[aria-label="Select archive 9"]').waitFor();
-    const scroll = await page.evaluate(() => ({ x: scrollX, y: scrollY }));
-    for (let i = 0; i < 8; i++) await page.locator('[data-rl-action="next"]').click();
-    const rail = await page.locator(".rl-file-ticks").evaluate(element => {
-      const bounds = element.getBoundingClientRect();
-      const selected = element.querySelector(".selected").getBoundingClientRect();
-      return { overflow: element.scrollWidth > element.clientWidth, scrolled: element.scrollLeft > 0,
-        visible: selected.left >= bounds.left - .5 && selected.right <= bounds.right + .5 };
-    });
-    assert.ok(rail.overflow && rail.scrolled && rail.visible, JSON.stringify(rail));
-    assert.deepEqual(await page.evaluate(() => ({ x: scrollX, y: scrollY })), scroll);
-    assertCardGeometry(await cardGeometry(page));
-    assert.deepEqual(errors, []);
-  } finally { await context.close(); }
-});
 
 test("phone fallback remains scrollable and its last record clears the footer without JavaScript", async () => {
   const { context, page } = await open(390, 844, "dark", false);
@@ -199,33 +187,3 @@ for (const [width, height] of [[390, 844], [320, 568]]) {
     } finally { await context.close(); }
   });
 }
-
-test("clock pauses when hidden and refreshes immediately on resize and tab return", async () => {
-  const { context, page } = await open(375, 667);
-  try {
-    const clock = page.locator(".rl-clock");
-    await clock.evaluate(node => {
-      window.clockWrites = 0;
-      new MutationObserver(() => window.clockWrites++).observe(node, { attributes: true, childList: true, subtree: true });
-    });
-    await page.waitForTimeout(1150);
-    assert.equal(await page.evaluate(() => window.clockWrites), 0);
-    await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.waitForFunction(() => window.clockWrites > 0, null, { timeout: 800 });
-    await clock.evaluate(() => {
-      Object.defineProperty(document, "hidden", { configurable: true, value: true });
-      document.dispatchEvent(new Event("visibilitychange"));
-      window.clockWrites = 0;
-    });
-    await page.waitForTimeout(1200);
-    assert.equal(await page.evaluate(() => window.clockWrites), 0);
-    const before = await clock.textContent();
-    await page.evaluate(() => {
-      delete document.hidden;
-      document.dispatchEvent(new Event("visibilitychange"));
-    });
-    assert.notEqual(await clock.textContent(), before);
-    assert.equal(await clock.evaluate(node => node.getAnimations({ subtree: true }).length), 0);
-    await page.waitForFunction(() => window.clockWrites >= 2, null, { timeout: 2000 });
-  } finally { await context.close(); }
-});

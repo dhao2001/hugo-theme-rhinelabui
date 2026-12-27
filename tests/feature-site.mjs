@@ -1,7 +1,24 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { after } from "node:test";
 import { temporaryDirectory } from "../scripts/runtime/artifacts.mjs";
 import { buildSite, launch, openPage, serve } from "./harness.mjs";
+
+let sharedBrowser;
+function getSharedBrowser() {
+  if (!sharedBrowser) {
+    sharedBrowser = launch().catch(error => {
+      sharedBrowser = undefined;
+      throw error;
+    });
+  }
+  return sharedBrowser;
+}
+after(async () => {
+  const browser = await sharedBrowser?.catch(() => undefined);
+  sharedBrowser = undefined;
+  await browser?.close();
+});
 
 const baseConfig = String.raw`locale = "zh-CN"
 defaultContentLanguage = "zh"
@@ -70,15 +87,18 @@ export async function featureSite(t, config = baseConfig) {
 }
 
 export async function featurePage(t, site, mocks = {}, options = {}) {
-  await mkdir(site.dest, { recursive: true });
-  const server = await serve(site.dest, "/blog/");
-  const { origin } = server;
-  t.after(() => server.close());
+  let origin = site.origin;
+  if (!origin) {
+    await mkdir(site.dest, { recursive: true });
+    const server = await serve(site.dest, "/blog/");
+    origin = server.origin;
+    t.after(() => server.close());
+    site.build(origin + "/blog/");
+  }
   const base = origin + "/blog/";
-  site.build(base);
-  const browser = await launch();
-  t.after(() => browser.close());
-  const { page, errors } = await openPage(browser, options);
+  const browser = await getSharedBrowser();
+  const { context, page, errors } = await openPage(browser, options);
+  t.after(() => context.close());
   page.setDefaultTimeout(5000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const requests = [];

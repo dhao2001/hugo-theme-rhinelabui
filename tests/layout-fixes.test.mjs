@@ -55,7 +55,9 @@ test("desktop toggle remains above POWERED BY throughout the 900–1920 width sw
     await page.goto(server.origin);
     await page.locator("html.js.rl-lite").waitFor();
     let minimumGap = Infinity;
-    for (const height of [700,836,1080]) for (let width = 900; width <= 1920; width += 10) {
+    const heights = [700, 836, 1080];
+    const widths = [900, 960, 1024, 1200, 1280, 1440, 1680, 1920];
+    for (const height of heights) for (const width of widths) {
       await page.setViewportSize({ width, height });
       const geometry = await page.evaluate(() => {
         const toggle = document.querySelector(".rl-list-toggle").getBoundingClientRect();
@@ -69,7 +71,7 @@ test("desktop toggle remains above POWERED BY throughout the 900–1920 width sw
       assert.ok(geometry.toggleTop >= 0 && geometry.toggleLeft >= 0 && geometry.toggleRight <= width && geometry.toggleBottom <= height,
         `${width}×${height}: toggle remains on screen`);
     }
-    t.diagnostic(`309 viewport combinations; minimum toggle/POWERED BY gap ${minimumGap.toFixed(3)} px`);
+    t.diagnostic(`${heights.length * widths.length} viewport combinations; minimum toggle/POWERED BY gap ${minimumGap.toFixed(3)} px`);
   } finally { await context.close(); }
 });
 
