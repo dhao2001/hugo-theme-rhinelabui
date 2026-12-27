@@ -32,9 +32,18 @@ const runBoot: RunBoot = (options) => {
   host.setAttribute("role", "region");
   host.setAttribute("aria-label", "Archive terminal opening");
   const sequence = new BootSequence(host, options);
+  let fitRaf = 0;
+  let finished = false;
+  const scheduleFitAuth = () => {
+    if (fitRaf || finished) return;
+    fitRaf = requestAnimationFrame(() => {
+      fitRaf = 0;
+      if (!finished) sequence.fitAuth();
+    });
+  };
   if (!options.logoOnly && !options.reducedMotion) {
     sequence.fitAuth();
-    window.addEventListener("resize", sequence.fitAuth);
+    window.addEventListener("resize", scheduleFitAuth);
   }
   const button = host.querySelector<HTMLButtonElement>(".rl-boot-skip")!;
   const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -44,7 +53,6 @@ const runBoot: RunBoot = (options) => {
   let raf = 0;
   let arrayEntered = false;
   const prepared: Record<BootPreparePhase, boolean> = { context: false, warm: false, settle: false };
-  let finished = false;
   let entryReadyAt: number | undefined;
   let skipRequestedAt: number | undefined;
   let fadeStarted: number | undefined;
@@ -73,7 +81,9 @@ const runBoot: RunBoot = (options) => {
     if (finished) return;
     finished = true;
     cancelAnimationFrame(raf);
-    window.removeEventListener("resize", sequence.fitAuth);
+    cancelAnimationFrame(fitRaf);
+    fitRaf = 0;
+    window.removeEventListener("resize", scheduleFitAuth);
     window.removeEventListener("keydown", onKey, true);
     button.removeEventListener("click", skip);
     const restoreFocus = host.contains(document.activeElement);

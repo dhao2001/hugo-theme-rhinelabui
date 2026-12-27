@@ -28,6 +28,7 @@ export class BootSequence {
   private authIdentity: string;
   private authScale = { identity: 1, request: 1, processing: 1 };
   private authScreen: keyof typeof this.authScale = "identity";
+  private lastBootFrame = -1;
   constructor(private stage: HTMLElement, private options: BootOptions) {
     [
       ".rl-boot-boot-logo",
@@ -105,6 +106,9 @@ export class BootSequence {
       el.replaceChildren(ink);
     });
     new BootLettering(this.brandLines[0], ["brand"], options.useLetteringArt).setText(options.brand.name);
+    const brand = this.el(".rl-boot-brand");
+    brand.style.opacity = "1";
+    brand.style.transform = "none";
     // Bind after collecting the original ring paths. Phrase artwork also has
     // SVG paths, and must never be included in the scan's animated geometry.
     this.authIdentity = `ID CONFIRMED : ${options.operator}`;
@@ -145,7 +149,10 @@ export class BootSequence {
   update(time: number) {
     const s = bootMotion(time, this.options.operator, this.options.brand.name === "RHINE LAB" ? "RHINE·LAB" : this.options.brand.name),
       t = s.t;
-    this.stage.dataset.bootFrame = String(s.f);
+    if (s.f !== this.lastBootFrame) {
+      this.lastBootFrame = s.f;
+      this.stage.dataset.bootFrame = String(s.f);
+    }
     this.opacity(".rl-boot-boot-logo", s.logoOpacity);
     this.el(".rl-boot-boot-logo").style.transform =
       `translate(${s.logo.offsetX}px, 1px)`;
@@ -178,8 +185,6 @@ export class BootSequence {
       this.applyAuthScale();
     }
     this.authLettering.setText(s.auth);
-    this.opacity(".rl-boot-brand", 1);
-    this.el(".rl-boot-brand").style.transform = "none";
     this.brandLines.forEach((node, i) => {
       node.style.opacity = String(s.brand[i].opacity);
       node.style.transform = `translateX(${s.brand[i].x}px)`;
@@ -191,8 +196,9 @@ export class BootSequence {
     if (s.scanVisible) this.renderScan(s);
     this.opacity(".rl-boot-welcome", s.welcomeVisible ? s.welcomeOpacity : 0);
     this.el(".rl-boot-welcome").style.transform = `scale(${s.welcomeScale})`;
-    this.el(".rl-boot-welcome").style.filter =
-      `blur(${s.exitBlur}px) invert(${s.exit * 0.22}) sepia(${s.exit}) saturate(${1 + s.exit * 5}) hue-rotate(${s.exit * 115}deg)`;
+    this.el(".rl-boot-welcome").style.filter = s.exit === 0
+      ? ""
+      : `blur(${s.exitBlur}px) invert(${s.exit * 0.22}) sepia(${s.exit}) saturate(${1 + s.exit * 5}) hue-rotate(${s.exit * 115}deg)`;
     this.opacity(".rl-boot-welcome-panel", s.welcomePanel);
     this.opacity(".rl-boot-welcome-heading", 1);
     this.el(".rl-boot-welcome-heading").style.color =
@@ -223,7 +229,7 @@ export class BootSequence {
       `translate(960 540) scale(${s.ringScale}) translate(-960 -540)`,
     );
     group.style.opacity = String(s.ringOpacity);
-    group.style.filter = `blur(${s.ringBlur}px)`;
+    group.style.filter = s.ringBlur === 0 ? "" : `blur(${s.ringBlur}px)`;
     this.scanPaths[0].setAttribute(
       "d",
       arc(r, scan.outerStart, scan.outerSweep),

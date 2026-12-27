@@ -58,6 +58,30 @@ const movingCut = [
   [486, 0.9365],
 ] as const;
 
+const strokeWidthKeys = [
+  [229, 0.25], [230, 2.8], [231, 8], [232, 16], [233, 23.5], [234, 26],
+] as const;
+const symbolScaleKeys = [
+  [246, 0], [247, 0.4], [248, 0.63], [249, 0.75], [250, 0.83],
+  [251, 0.89], [252, 0.94], [254, 0.985], [256, 1],
+] as const;
+const plusXKeys = [
+  [246, 155], [247, 123.3], [248, 104], [249, 93.53], [250, 86.52],
+  [251, 81.78], [252, 78.48], [254, 74.26], [256, 72.96], [260, 72.6],
+] as const;
+const minusXKeys = [
+  [246, 155], [247, 186.82], [248, 206.14], [249, 216.66], [250, 223.47],
+  [251, 228.21], [252, 231.77], [254, 236.06], [256, 237.57], [260, 237.1],
+] as const;
+const minusWidthKeys = [
+  [246, 15], [256, 15], [257, 23], [258, 31], [259, 35.5],
+  [260, 38], [262, 42], [264, 44], [268, 46],
+] as const;
+const plusAngleKeys = [
+  [255, 0], [256, -3], [257, -22], [258, -45], [259, -62],
+  [260, -70], [262, -80], [265, -87], [270, -90],
+] as const;
+
 export function bootLogoTrack(frame: number, contourFrame: number) {
   const cut = track(movingCut, contourFrame);
   const start = contourFrame < movingCut[0][0] ? track(drawStart, frame) : cut + 0.0275;
@@ -68,88 +92,11 @@ export function bootLogoTrack(frame: number, contourFrame: number) {
     ) - 2,
     start,
     length: Math.max(0, Math.min(1, end - start)),
-    strokeWidth: track(
-      [
-        [229, 0.25],
-        [230, 2.8],
-        [231, 8],
-        [232, 16],
-        [233, 23.5],
-        [234, 26],
-      ],
-      frame,
-    ),
-    symbolScale: track(
-      [
-        [246, 0],
-        [247, 0.4],
-        [248, 0.63],
-        [249, 0.75],
-        [250, 0.83],
-        [251, 0.89],
-        [252, 0.94],
-        [254, 0.985],
-        [256, 1],
-      ],
-      frame,
-    ),
-    plusX: track(
-      [
-        [246, 155],
-        [247, 123.3],
-        [248, 104],
-        [249, 93.53],
-        [250, 86.52],
-        [251, 81.78],
-        [252, 78.48],
-        [254, 74.26],
-        [256, 72.96],
-        [260, 72.6],
-      ],
-      frame,
-    ),
-    minusX: track(
-      [
-        [246, 155],
-        [247, 186.82],
-        [248, 206.14],
-        [249, 216.66],
-        [250, 223.47],
-        [251, 228.21],
-        [252, 231.77],
-        [254, 236.06],
-        [256, 237.57],
-        [260, 237.1],
-      ],
-      frame,
-    ),
-    minusWidth: track(
-      [
-        [246, 15],
-        [256, 15],
-        [257, 23],
-        [258, 31],
-        [259, 35.5],
-        [260, 38],
-        [262, 42],
-        [264, 44],
-        [268, 46],
-      ],
-      frame,
-    ),
-    plusAngle: track(
-      [
-        [255, 0],
-        [256, -3],
-        [257, -22],
-        [258, -45],
-        [259, -62],
-        [260, -70],
-        [262, -80],
-        [265, -87],
-        [270, -90],
-      ],
-      frame,
-    ),
+    strokeWidth: track(strokeWidthKeys, frame),
+    symbolScale: track(symbolScaleKeys, frame),
+    plusX: track(plusXKeys, frame),
+    minusX: track(minusXKeys, frame),
+    minusWidth: track(minusWidthKeys, frame),
+    plusAngle: track(plusAngleKeys, frame),
   };
 }

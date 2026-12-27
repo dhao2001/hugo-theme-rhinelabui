@@ -26,6 +26,8 @@ export class VisitLighting {
   private readonly eye: Float32Array;
   private readonly transforms: DataView;
   private indices?: InstanceUpdates;
+  private readonly eyeOrigin = new THREE.Vector3();
+  private readonly eyeForward = new THREE.Vector3();
   private t = 0;
   blend = 0;
   constructor(data: ArrayBuffer, offset: number) {
@@ -57,19 +59,26 @@ export class VisitLighting {
     this.blend = 1 - smoothstep(this.t, 71, 83);
   }
   camera(position: THREE.Vector3, aim: THREE.Vector3, fov: number, aspect: number, z: number) {
-    const sample = (i: number) => lerp(this.eye[8 * Math.floor(this.t) + i],
-      this.eye[8 * Math.ceil(this.t) + i], this.t % 1);
-    const origin = new THREE.Vector3(sample(0), sample(2) - 4.6, z - sample(1));
-    const a = sample(3), b = sample(4);
-    const forward = new THREE.Vector3(-Math.sin(a) * Math.sin(b), -Math.cos(a), -Math.sin(a) * Math.cos(b));
-    position.lerp(origin, this.blend);
-    aim.lerp(origin.addScaledVector(forward, sample(6)), this.blend);
+    const i0 = 8 * Math.floor(this.t), i1 = 8 * Math.ceil(this.t), f = this.t % 1;
+    const eye = this.eye;
+    const s0 = lerp(eye[i0], eye[i1], f);
+    const s1 = lerp(eye[i0 + 1], eye[i1 + 1], f);
+    const s2 = lerp(eye[i0 + 2], eye[i1 + 2], f);
+    const a = lerp(eye[i0 + 3], eye[i1 + 3], f);
+    const b = lerp(eye[i0 + 4], eye[i1 + 4], f);
+    const s5 = lerp(eye[i0 + 5], eye[i1 + 5], f);
+    const s6 = lerp(eye[i0 + 6], eye[i1 + 6], f);
+    const s7 = lerp(eye[i0 + 7], eye[i1 + 7], f);
+    this.eyeOrigin.set(s0, s2 - 4.6, z - s1);
+    this.eyeForward.set(-Math.sin(a) * Math.sin(b), -Math.cos(a), -Math.sin(a) * Math.cos(b));
+    position.lerp(this.eyeOrigin, this.blend);
+    aim.lerp(this.eyeOrigin.addScaledVector(this.eyeForward, s6), this.blend);
     const gate = 36 / (16 / 9) / Math.min(1, aspect);
-    const focal = sample(5) / 1000;
-    this.focus = sample(6);
+    const focal = s5 / 1000;
+    this.focus = s6;
     // Thin lens circle of confusion. The outermost Bokeh ring is at 0.4 UV.
-    this.aperture = focal ** 2 / (sample(7) * (this.focus - focal) * this.focus * .036 * .8);
-    return lerp(fov, THREE.MathUtils.radToDeg(2 * Math.atan(gate / (2 * sample(5)))), this.blend);
+    this.aperture = focal ** 2 / (s7 * (this.focus - focal) * this.focus * .036 * .8);
+    return lerp(fov, THREE.MathUtils.radToDeg(2 * Math.atan(gate / (2 * s5))), this.blend);
   }
   pose(obj: THREE.Object3D, lane: number, row: number, z: number) {
     const data = this.transforms;

@@ -40,7 +40,43 @@ function authText(f: number, operator: string) {
   return "START PROCESSING" + ".".repeat(dots);
 }
 
-const at = (f: number, frames: number[]) => frames.includes(f);
+const welcomeIntro = [1, 0, 0.28, 0, 1, 0, 0] as const;
+const welcomeInkFrames = [0, 0, 0.2, 1, 0, 0, 0.25] as const;
+const ringOpacityKeys = [
+  [487, 0], [488, 0.18], [490, 0.6], [493, 1],
+] as const;
+const scanTrackingKeys = [
+  [487, 40], [492, 28], [497, 18], [500, 14], [505, 8],
+  [510, 4], [515, 1.7], [520, 0.5], [527, 0], [568, 0],
+] as const;
+const permissionOpacityKeys = [
+  [545, 1], [546, 0.4], [547, 0.3], [548, 0.25], [549, 0.1], [550, 0.04], [551, 0],
+] as const;
+const IDLE_LOGO = {
+  offsetX: -2, start: 0, length: 0, strokeWidth: 0,
+  symbolScale: 0, plusX: 0, minusX: 0, minusWidth: 0, plusAngle: 0,
+};
+const IDLE_SCAN = {
+  radius: 0, whiteRadius: 0, outerStart: 0, outerSweep: 0,
+  whiteStart: 0, whiteSweep: 0, innerRadius: 0, innerStart: 0, innerSweep: 0,
+  orbit: 0, orbitRadius: 0, dotRadius: 0, blackCap: 0, whiteCap: 0,
+};
+const IDLE_SCAN_ORBIT = {
+  sides: [
+    { x: 0, y: 0, radius: 0, start: 0, sweep: 0 },
+    { x: 0, y: 0, radius: 0, start: 0, sweep: 0 },
+  ],
+  sideVisible: false,
+  coreRadius: 0,
+  satellites: [
+    { x: 0, y: 0, radius: 0 },
+    { x: 0, y: 0, radius: 0 },
+    { x: 0, y: 0, radius: 0 },
+    { x: 0, y: 0, radius: 0 },
+    { x: 0, y: 0, radius: 0 },
+    { x: 0, y: 0, radius: 0 },
+  ],
+};
 
 export function bootMotion(appTime: number, operator: string, brandName: string) {
   const appFrame = appTime * BOOT_TIMING.fps;
@@ -56,10 +92,11 @@ export function bootMotion(appTime: number, operator: string, brandName: string)
   const t = frame / BOOT_TIMING.fps;
   const f = Math.floor(frame + 0.00001);
   const auth = step === "auth" ? authText(fApp, operator) : "";
-  const scan = scanTrack(frame);
-  const scanOrbit = scanOrbitTrack(frame);
-  const scanGlitch = at(f, [525, 526, 528, 529]);
-  const welcomeIntro = [1, 0, 0.28, 0, 1, 0, 0];
+  const inScan = step === "scan";
+  const inLogo = step === "logo" || step === "auth";
+  const scan = inScan ? scanTrack(frame) : IDLE_SCAN;
+  const scanOrbit = inScan ? scanOrbitTrack(frame) : IDLE_SCAN_ORBIT;
+  const scanGlitch = inScan && (f === 525 || f === 526 || f === 528 || f === 529);
   const flashIndex = f - 569;
   const exit = smooth(progress(t, 26.56, 26.92));
   return {
@@ -68,70 +105,32 @@ export function bootMotion(appTime: number, operator: string, brandName: string)
     step,
     auth,
     authVisible: auth !== "",
-    logoOpacity: frame >= 229 && step !== "scan" && step !== "welcome" ? 1 : 0,
-    logo: bootLogoTrack(frame, scanFrame),
-    logoLetters: typed(brandName, f, 232, 255),
-    brand: [0, 1, 2].map((line) => brandTrack(frame, line)),
+    logoOpacity: frame >= 229 && inLogo ? 1 : 0,
+    logo: inLogo ? bootLogoTrack(frame, scanFrame) : IDLE_LOGO,
+    logoLetters: inLogo ? typed(brandName, f, 232, 255) : "",
+    brand: [brandTrack(frame, 0), brandTrack(frame, 1), brandTrack(frame, 2)],
     poweredLetters: typed("POWERED BY RHINE LAB", f, 279, 295).length,
-    scanVisible: step === "scan",
+    scanVisible: inScan,
     scan,
     scanOrbit,
     scanRadius: scan.radius,
     ringScale: scanGlitch ? 1.94 : 1,
-    ringOpacity: scanGlitch
-      ? 0.32
-      : track(
-          [
-            [487, 0],
-            [488, 0.18],
-            [490, 0.6],
-            [493, 1],
-          ],
-          frame,
-        ),
+    ringOpacity: inScan ? (scanGlitch ? 0.32 : track(ringOpacityKeys, frame)) : 0,
     ringBlur: scanGlitch ? 2.2 : 0,
-    scanTracking: track(
-      [
-        [487, 40],
-        [492, 28],
-        [497, 18],
-        [500, 14],
-        [505, 8],
-        [510, 4],
-        [515, 1.7],
-        [520, 0.5],
-        [527, 0],
-        [568, 0],
-      ],
-      frame,
-    ),
+    scanTracking: inScan ? track(scanTrackingKeys, frame) : 0,
     scanFont: 26.5,
-    permissionOpacity:
-      t < 21.8
-        ? progress(t, 19.48, 19.88)
-        : track(
-            [
-              [545, 1],
-              [546, 0.4],
-              [547, 0.3],
-              [548, 0.25],
-              [549, 0.1],
-              [550, 0.04],
-              [551, 0],
-            ],
-            frame,
-          ),
+    permissionOpacity: inScan
+      ? (t < 21.8 ? progress(t, 19.48, 19.88) : track(permissionOpacityKeys, frame))
+      : 0,
     ornament: t >= 21.84,
     coreRadius: scanOrbit.coreRadius,
     welcomeVisible: step === "welcome" && fApp < BOOT_FRAMES.welcomeEnd,
     welcomePanel:
       flashIndex >= 0 && flashIndex < 7 ? welcomeIntro[flashIndex] : 0,
     welcomeInk:
-      flashIndex >= 0 && flashIndex < 7
-        ? [0, 0, 0.2, 1, 0, 0, 0.25][flashIndex]
-        : 1,
-    companyVisible: f >= 588 && !at(f, [590, 591]),
-    companyMask: at(f, [594, 595]),
+      flashIndex >= 0 && flashIndex < 7 ? welcomeInkFrames[flashIndex] : 1,
+    companyVisible: f >= 588 && f !== 590 && f !== 591,
+    companyMask: f === 594 || f === 595,
     highlight: companyTrack(frame),
     databaseOpacity: databaseBlinkOpacity(frame - 626),
     welcomeLogo: f >= 588,

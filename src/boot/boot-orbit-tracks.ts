@@ -87,63 +87,50 @@ const dotGrowth = [
   [20, 4.25],
 ] as const;
 
+const flashCoreRadiusKeys = [
+  [546, 42.93],
+  [550, 42.43],
+] as const;
+const coreRadiusKeys = [
+  [545, 0], [548, 7.96], [551, 9.89], [553, 10.63],
+  [555, 11.08], [559, 11.45], [564, 11.45], [568, 11.27],
+] as const;
+const DEG_TO_RAD = Math.PI / 180;
+const SAT_STEP = Math.PI / 3;
+
 export function scanOrbitTrack(frame: number) {
-  const values = columns.map((keys) => track(keys, frame));
-  const [lx, ly, rx, ry, radius, leftStart, rightStart, leftSweep, rightSweep] =
-    values;
+  const lx = track(columns[0], frame);
+  const ly = track(columns[1], frame);
+  const rx = track(columns[2], frame);
+  const ry = track(columns[3], frame);
+  const radius = track(columns[4], frame);
+  const leftStart = track(columns[5], frame);
+  const rightStart = track(columns[6], frame);
+  const leftSweep = track(columns[7], frame);
+  const rightSweep = track(columns[8], frame);
   const angle = track(orbitAngle, frame),
     distance = track(orbitRadius, frame);
   const sourceFrame = Math.floor(frame + 0.00001);
   // Large core flashes are editorial cuts. The small core then grows gently
   // as six satellites appear in three-frame steps, with continuing orbit phase.
-  const flash = [546, 547, 549, 550].includes(sourceFrame);
-  const coreRadius = flash
-    ? track(
-        [
-          [546, 42.93],
-          [550, 42.43],
-        ],
-        frame,
-      )
-    : track(
-        [
-          [545, 0],
-          [548, 7.96],
-          [551, 9.89],
-          [553, 10.63],
-          [555, 11.08],
-          [559, 11.45],
-          [564, 11.45],
-          [568, 11.27],
-        ],
-        frame,
-      );
+  const flash = sourceFrame === 546 || sourceFrame === 547 || sourceFrame === 549 || sourceFrame === 550;
+  const coreRadius = track(flash ? flashCoreRadiusKeys : coreRadiusKeys, frame);
+  const satellites = new Array(6);
+  for (let i = 0; i < 6; i++) {
+    const phase = angle + i * SAT_STEP;
+    satellites[i] = {
+      x: 959.5 + Math.cos(phase) * distance,
+      y: 539.5 + Math.sin(phase) * distance,
+      radius: track(dotGrowth, frame - 548 - i * 3),
+    };
+  }
   return {
     sides: [
-      {
-        x: lx,
-        y: ly,
-        radius,
-        start: (leftStart * Math.PI) / 180,
-        sweep: (leftSweep * Math.PI) / 180,
-      },
-      {
-        x: rx,
-        y: ry,
-        radius,
-        start: (rightStart * Math.PI) / 180,
-        sweep: (rightSweep * Math.PI) / 180,
-      },
+      { x: lx, y: ly, radius, start: leftStart * DEG_TO_RAD, sweep: leftSweep * DEG_TO_RAD },
+      { x: rx, y: ry, radius, start: rightStart * DEG_TO_RAD, sweep: rightSweep * DEG_TO_RAD },
     ],
     sideVisible: frame >= 544,
     coreRadius,
-    satellites: Array.from({ length: 6 }, (_, i) => {
-      const phase = angle + (i * Math.PI) / 3;
-      return {
-        x: 959.5 + Math.cos(phase) * distance,
-        y: 539.5 + Math.sin(phase) * distance,
-        radius: track(dotGrowth, frame - 548 - i * 3),
-      };
-    }),
+    satellites,
   };
 }

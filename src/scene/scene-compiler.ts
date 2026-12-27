@@ -195,7 +195,16 @@ export async function compileTierVariant(
       await compiling;
     }
   }
-  finally { linear.dispose(); display.dispose(); geometry.dispose(); variants.clear(); post.clear(); }
+  finally {
+    linear.dispose();
+    display.dispose();
+    geometry.dispose();
+    variants.traverse(object => {
+      if (object instanceof THREE.InstancedMesh) object.dispose();
+    });
+    variants.clear();
+    post.clear();
+  }
   performance.mark("rl:prepare compile end", { detail: {
     level, ms: performance.now() - started, programs: host.renderer.info.programs?.length ?? 0 } });
   return true;

@@ -11,10 +11,22 @@ export class RenderState {
       this.values[this.cursor++] = value;
     }
   }
-  floats(...values: (number | undefined)[]) {
+  addFloat(value: number | undefined) {
     // Match GPU float uniforms. IDs and monotonically increasing versions use
     // add() so long-running sessions never lose counter precision.
-    this.add(...values.map(value => value === undefined ? undefined : Math.fround(value)));
+    const rounded = value === undefined ? undefined : Math.fround(value);
+    if (this.values[this.cursor] !== rounded) this.changed = true;
+    this.values[this.cursor++] = rounded;
+  }
+  addFloats(values: ArrayLike<number>) {
+    for (let i = 0; i < values.length; i++) {
+      const rounded = Math.fround(values[i]);
+      if (this.values[this.cursor] !== rounded) this.changed = true;
+      this.values[this.cursor++] = rounded;
+    }
+  }
+  floats(...values: (number | undefined)[]) {
+    for (let i = 0; i < values.length; i++) this.addFloat(values[i]);
   }
   end() {
     const changed = this.changed || this.values.length !== this.cursor;
