@@ -53,11 +53,15 @@
   </header>
   {{ if $toc.visible }}
     <aside class="rl-toc">
-      {{ if not $isPost }}<details><summary>{{ i18n "contents" }}</summary>{{ end }}
-      <nav id="TableOfContents" aria-label="{{ i18n "contents" }}"{{ if $isPost }} data-rl-toc{{ end }}>
-        {{ printf "<%s>%s</%s>" $toc.list $toc.items $toc.list | safeHTML }}
-      </nav>
-      {{ if not $isPost }}</details>{{ end }}
+      <details class="rl-toc-fold" open>
+        <summary class="rl-toc-head">
+          <span class="rl-toc-title">{{ i18n "contents" }}</span>
+          <span class="rl-toc-count">{{ printf "%02d" $toc.count }}</span>
+        </summary>
+        <nav id="TableOfContents" aria-label="{{ i18n "contents" }}" data-rl-toc>
+          {{ printf "<%s>%s</%s>" $toc.list $toc.items $toc.list | safeHTML }}
+        </nav>
+      </details>
     </aside>
   {{ end }}
   {{ partial "rhine/extend/article-before.html" . }}

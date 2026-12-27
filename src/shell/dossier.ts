@@ -332,8 +332,8 @@ export function dossierReadout(post: HTMLElement, settings: Settings, signal: Ab
     animation?.cancel();
     motion?.abort();
   }, { once: true });
-  post.querySelector(".rl-toc")?.addEventListener("click", event => {
-    if (!event.defaultPrevented && (event.target as Element).closest("a[href*='#']")) wave?.();
+  post.closest("#rl-main")?.addEventListener("click", event => {
+    if (!event.defaultPrevented && (event.target as Element).closest(":is(.rl-toc,.rl-toc-dock) a[href*='#']")) wave?.();
   }, { capture: true, signal });
 
   let last = -1, chapter = -1, settled = false;

@@ -22,6 +22,7 @@
     {{- $counts = (first $depth $counts) | append (add 1 (index $counts $depth)) -}}
     {{- $state.Set "counters" $counts -}}
     {{- $number = printf "%s." (delimit $counts ".") -}}
+    {{- $state.Add "count" 1 -}}
     {{- $state.SetInMap "numbers" $id $number -}}
   {{- end -}}
   {{- $children := "" -}}

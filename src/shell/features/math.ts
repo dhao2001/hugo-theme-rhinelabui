@@ -18,8 +18,8 @@ export const math: PageFeature = {
       if (signal.aborted) return;
       await resources.loadScript(autoRender);
       if (signal.aborted || !root.isConnected) return;
-      const targets = article.dataset.rlMathToc === "true" ? ".rl-prose, .rl-toc" : ".rl-prose";
-      for (const target of article.querySelectorAll(targets)) {
+      const targets = article.dataset.rlMathToc === "true" ? ".rl-prose, .rl-toc, .rl-toc-dock" : ".rl-prose";
+      for (const target of article.closest("#rl-main")!.querySelectorAll(targets)) {
         window.renderMathInElement?.(target, {
           delimiters: [
             { left: "$$", right: "$$", display: true },

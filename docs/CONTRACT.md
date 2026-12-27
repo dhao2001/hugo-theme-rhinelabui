@@ -119,7 +119,7 @@
 ### `#rl-swap` 关键语义约定
 
 - **主页（`layouts/home.html`）**：包含卡片 HUD 与服务端渲染的 `.rl-fallback` 列表；`button.rl-list-toggle` 切换视图；`.rl-hover-label` 在宽屏精确指针 3D 卡片态显示悬停卡预览。
-- **文章页与普通文档页**：`cassette` 文章页结构为 `.rl-post > (.rl-stage > .rl-stage-slot + .rl-caption) + .rl-flow > article.rl-reader[data-rl-layout="cassette"]`；`dossier` 文章页结构为 `.rl-post.rl-post--dossier > .rl-dossier-stage + (.rl-flow > .rl-dossier-plate + article.rl-reader[data-rl-layout="dossier"])`；普通文档页直接渲染 `article.rl-reader.rl-reader--page`。
+- **文章页与普通文档页**：`cassette` 文章页结构为 `.rl-post > (.rl-stage > .rl-stage-slot + .rl-caption) + .rl-flow > article.rl-reader[data-rl-layout="cassette"]`；`dossier` 文章页结构为 `.rl-post.rl-post--dossier > .rl-dossier-stage + (.rl-flow > .rl-dossier-plate + article.rl-reader[data-rl-layout="dossier"])`；普通文档页直接渲染 `article.rl-reader.rl-reader--page`。存在 `[data-rl-toc]` 时，`reader` 在 `#rl-main` 下按页面生命周期挂载随滚动/折叠接力的侧边目录锚点 `.rl-toc-dock`。
 - **动作与插槽**：`[data-rl-action]` 约定取值包括 `open`、`search`、`saved`、`settings`、`save`、`top`、`share`、`reinit`、`prev`、`next`、`column-prev`、`column-next`、`listview`。
 - **代码块与媒体**：代码块外包 `figure.rl-code[data-lang]`（折叠态使用 `<details class="rl-code-fold">`）；Mermaid 输出 `figure.rl-diagram[data-rl-diagram="mermaid"]`；图片灯箱链接带 `a[data-rl-lightbox][data-rl-no-pjax]`；站内链接若需跳过 PJAX 可加 `data-rl-no-pjax`。
 - **站脚**：所有可滚动页面末尾渲染 `footer.rl-site-footer`（复用 `_partials/rhine/footer-info.html`），包含社交链接、版权、方点分隔链接组（支持 `icon` 字段）、行内 Markdown `customText` 与 `extend/site-footer.html`。
@@ -161,7 +161,7 @@
 - **sessionStorage**：
   - `rl-booted`：标记当前会话已播放开场
   - `rl-search`：保留检索浮窗的查询词、筛选器与滚动位置
-- **全局快捷键**：主页 `←/→` 切列、`↑/↓` 切档、`Enter` 打开、`L` 切视图；全局 `/` 搜索、`Esc` 关闭顶层浮层或返回（输入框聚焦或带修饰键时忽略）。
+- **全局快捷键**：主页 `←/→` 切列、`↑/↓` 切档、`Enter` 打开、`L` 切视图；全局 `/` 搜索、`Esc` 依次关闭已展开的侧边目录抽屉、顶层浮层或返回上一级（输入框聚焦或带修饰键时忽略）。
 
 ## 6. CSS 设计令牌（`assets/rhine/css/tokens.css`）
 

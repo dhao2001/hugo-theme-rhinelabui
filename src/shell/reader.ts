@@ -127,118 +127,131 @@ export class Reader implements PageFeature {
   }
 }
 
-// Keep the original anchors, including any inline math. Set up the strip
-// before PJAX restores a fragment, and bind input in the reader lifecycle.
-export function prepareToc(root: Element) {
-  const nav = root.querySelector<HTMLElement>("[data-rl-toc]");
-  const strip = nav?.firstElementChild;
-  if (!nav || !strip || strip.classList.contains("rl-toc-strip")) return;
-  strip.classList.add("rl-toc-strip");
-  [...strip.children].forEach((item, i) => {
-    const link = item.querySelector("a")!;
-    const panel = item.querySelector<HTMLElement>(":scope > :is(ul,ol)");
-    if (!panel) return;
-    panel.id = "rl-toc-panel-" + i;
-    panel.hidden = i !== 0;
-    panel.className = "rl-toc-panel";
-    link.setAttribute("aria-controls", panel.id);
-    link.setAttribute("aria-expanded", String(!panel.hidden));
-    nav.append(panel);
+function mountDock(nav: HTMLElement, links: HTMLAnchorElement[], signal: AbortSignal, settings: Settings, schedule: () => void) {
+  const desktop = matchMedia("(min-width: 900px) and (hover: hover) and (pointer: fine)");
+  const inline = nav.closest(".rl-toc")!;
+  const fold = nav.closest("details")!;
+  const actions = nav.closest(".rl-reader")!.querySelector(".rl-reader-actions");
+  const title = nav.getAttribute("aria-label")!;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const dock = document.createElement("aside");
+  dock.className = "rl-toc-dock";
+  dock.innerHTML = `
+    <button type="button" class="rl-toc-rail"></button>
+    <button type="button" class="rl-toc-trigger"><span><b></b> / ${pad(links.length)}</span></button>
+    <div class="rl-toc-drawer" id="rl-toc-drawer">
+      <header><span class="rl-toc-title"></span><span class="rl-toc-progress"></span>
+        <button type="button" class="rl-toc-close">×</button>
+      </header>
+    </div>`;
+  const rail = dock.querySelector<HTMLButtonElement>(".rl-toc-rail")!;
+  rail.style.setProperty("--ticks", String(links.length));
+  const trigger = dock.querySelector<HTMLButtonElement>(".rl-toc-trigger")!;
+  const close = dock.querySelector<HTMLButtonElement>(".rl-toc-close")!;
+  const progress = dock.querySelector(".rl-toc-progress")!;
+  dock.querySelector(".rl-toc-title")!.textContent = title;
+  close.setAttribute("aria-label", settings.config.i18n.close);
+  for (const button of [rail, trigger]) {
+    button.setAttribute("aria-label", title);
+    button.setAttribute("aria-controls", "rl-toc-drawer");
+    button.setAttribute("aria-expanded", "false");
+  }
+  const list = document.createElement("nav");
+  list.setAttribute("aria-label", title);
+  list.append(nav.firstElementChild!.cloneNode(true));
+  dock.querySelector(".rl-toc-drawer")!.append(list);
+  const sourceLinks = [...nav.querySelectorAll<HTMLAnchorElement>("a[href*='#']")];
+  const copyLinks = [...list.querySelectorAll<HTMLAnchorElement>("a[href*='#']")];
+  const copies = new Map(sourceLinks.map((a, i) => [a, copyLinks[i]]));
+  const items = links.map((link, i) => {
+    const tick = document.createElement("span");
+    tick.dataset.index = pad(i + 1);
+    tick.style.setProperty("--i", String(Math.min(i, 16)));
+    tick.toggleAttribute("data-nested", link.matches("li li > a"));
+    rail.append(tick);
+    return { tick, links: [link, copies.get(link)!] };
   });
-}
+  document.getElementById("rl-main")!.append(dock);
 
-function bindToc(reader: HTMLElement, signal: AbortSignal) {
-  prepareToc(reader);
-  const strip = reader.querySelector<HTMLElement>(".rl-toc-strip");
-  if (!strip) return;
-  const roots = [...strip.querySelectorAll<HTMLAnchorElement>("a")];
-  if (!roots.length) return;
-  let active = roots.find(link => link.hasAttribute("data-active")) ?? roots[0];
-  active.setAttribute("data-active", "");
-  const indicator = document.createElement("li");
-  indicator.className = "rl-toc-indicator";
-  indicator.setAttribute("aria-hidden", "true");
-  strip.append(indicator);
-
-  const edges = () => {
-    strip.toggleAttribute("data-overflow-left", strip.scrollLeft > 1);
-    strip.toggleAttribute("data-overflow-right", strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1);
-  };
-  const align = () => {
-    edges();
-    const stripRect = strip.getBoundingClientRect();
-    const activeRect = active.getBoundingClientRect();
-    const left = activeRect.left - stripRect.left + strip.scrollLeft;
-    indicator.style.width = `${activeRect.width}px`;
-    indicator.style.transform = `translateX(${left}px)`;
-  };
-  const reveal = (link: Element) => {
-    const bounds = strip.getBoundingClientRect();
-    const box = link.getBoundingClientRect();
-    strip.scrollLeft += box.left < bounds.left + 16 || box.width > bounds.width - 32 ? box.left - bounds.left - 16 :
-      Math.max(0, box.right - bounds.right + 16);
-  };
-  const observer = new ResizeObserver(align);
-  for (const element of [strip, ...roots]) observer.observe(element);
-  const mutations = new MutationObserver(records => {
-    if (records.some(record => record.target !== indicator)) align();
-  });
-  mutations.observe(strip, { subtree: true, childList: true, characterData: true });
-  document.fonts?.ready.then(() => { if (!signal.aborted) align(); });
-  align();
-  // Paint the measured underline once before allowing animated tab changes.
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(() => indicator.setAttribute("data-ready", ""));
-  });
-  signal.addEventListener("abort", () => {
-    cancelAnimationFrame(frame);
-    observer.disconnect();
-    mutations.disconnect();
-    indicator.remove();
-  }, { once: true });
-  strip.addEventListener("scroll", edges, { signal });
-  strip.addEventListener("wheel", event => {
-    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey ||
-        Math.abs(event.deltaY) <= Math.abs(event.deltaX) || strip.scrollWidth <= strip.clientWidth + 1) return;
-    event.preventDefault();
-    strip.scrollLeft += event.deltaY;
-  }, { passive: false, signal });
-  strip.addEventListener("click", event => {
-    if (event.defaultPrevented || event.button || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
-    const target = (event.target as Element).closest("a");
-    if (!target || target === active) return;
-    const nav = strip.parentElement!;
-    const height = nav.offsetHeight;
-    active.removeAttribute("data-active");
-    active = target;
-    active.setAttribute("data-active", "");
-    align();
-    reveal(active);
-    event.preventDefault();
-    for (const root of roots) {
-      const id = root.getAttribute("aria-controls");
-      if (!id) continue;
-      root.setAttribute("aria-expanded", String(root === target));
-      document.getElementById(id)!.hidden = root !== target;
-    }
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches && document.documentElement.dataset.rlMotion !== "reduced") {
-      const timing = { duration: 200, easing: "cubic-bezier(.22,1,.36,1)" };
-      nav.getAnimations().forEach(animation => animation.cancel());
-      nav.animate([{ height: height + "px" }, { height: nav.offsetHeight + "px" }], timing);
-      nav.querySelector(".rl-toc-panel:not([hidden])")?.animate([
-        { opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" },
-      ], timing);
+  let active = -1, timer = 0, suppressed = false;
+  const opened = () => dock.hasAttribute("data-open");
+  function reveal() {
+    if (active < 0 || !opened()) return;
+    const box = items[active].links[1].getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    list.scrollTop += box.top < bounds.top ? box.top - bounds.top : Math.max(0, box.bottom - bounds.bottom);
+  }
+  function setOpen(open: boolean) {
+    clearTimeout(timer);
+    if (opened() === open) return;
+    dock.toggleAttribute("data-open", open);
+    for (const button of [rail, trigger]) button.setAttribute("aria-expanded", String(open));
+    if (open) reveal();
+    schedule();
+  }
+  function enter() {
+    if (desktop.matches && !suppressed) setOpen(true);
+  }
+  function leave() {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      if (!dock.matches(":hover, :focus-within")) setOpen(false);
+    }, 80);
+  }
+  dock.addEventListener("pointerenter", enter, { signal });
+  dock.addEventListener("pointermove", () => {
+    if (suppressed) { suppressed = false; enter(); }
+  }, { signal });
+  dock.addEventListener("pointerleave", event => {
+    suppressed = false;
+    if (desktop.matches) {
+      if (event.pointerType === "mouse" && dock.contains(document.activeElement)) {
+        (document.activeElement as HTMLElement).blur();
+      }
+      leave();
     }
   }, { signal });
-  strip.addEventListener("keydown", event => {
-    const current = roots.indexOf(event.target as HTMLAnchorElement);
-    if (current < 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const next = { ArrowLeft: current - 1, ArrowRight: current + 1, Home: 0, End: roots.length - 1 }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    roots[(next + roots.length) % roots.length].focus({ preventScroll: true });
+  dock.addEventListener("focusin", enter, { signal });
+  dock.addEventListener("focusout", () => { if (desktop.matches) leave(); }, { signal });
+  trigger.addEventListener("click", () => setOpen(!opened()), { signal });
+  close.addEventListener("click", () => setOpen(false), { signal });
+  document.addEventListener("click", event => {
+    const target = event.target as Element;
+    if (opened() && (!dock.contains(target) || (!desktop.matches && target.closest("a")))) setOpen(false);
   }, { signal });
-  strip.addEventListener("focusin", event => reveal(event.target as Element), { signal });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !opened()) return;
+    event.preventDefault();
+    suppressed = dock.matches(":hover");
+    dock.querySelector<HTMLElement>(":focus")?.blur();
+    setOpen(false);
+  }, { capture: true, signal });
+  desktop.addEventListener("change", () => setOpen(false), { signal });
+  fold.addEventListener("toggle", schedule, { signal });
+  signal.addEventListener("abort", () => { clearTimeout(timer); dock.remove(); }, { once: true });
+
+  return (line: number, index: number) => {
+    const hidden = !fold.open || inline.getBoundingClientRect().bottom <= line + 8;
+    const bar = !desktop.matches && !opened() && actions?.getBoundingClientRect();
+    const collision = bar && bar.top < innerHeight - 24 && bar.bottom > innerHeight - 140;
+    const visible = (hidden && !collision) || (desktop.matches && opened());
+    if (!visible && opened()) setOpen(false);
+    dock.toggleAttribute("data-visible", visible);
+    if (index === active) return;
+    for (const i of [active, index]) {
+      if (i < 0) continue;
+      items[i].tick.toggleAttribute("data-active", i === index);
+      for (const link of items[i].links) {
+        link.classList.toggle("rl-active", i === index);
+        if (i === index) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      }
+    }
+    active = index;
+    progress.textContent = pad(index + 1) + " / " + pad(items.length);
+    trigger.querySelector("b")!.textContent = pad(index + 1);
+    reveal();
+  };
 }
 
 // First heading below the reading line. Only probe O(log n) boxes per scroll frame.
@@ -253,9 +266,10 @@ function nextHeading(headings: HTMLElement[], line: number) {
 }
 
 function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settings) {
-  bindToc(reader, signal);
+  document.querySelector(".rl-toc-dock")?.remove();
+  const nav = reader.querySelector<HTMLElement>("[data-rl-toc]");
   const links = new Map<HTMLElement, HTMLAnchorElement>();
-  for (const link of reader.querySelectorAll<HTMLAnchorElement>(".rl-toc a[href*='#']")) {
+  for (const link of nav?.querySelectorAll<HTMLAnchorElement>("a[href*='#']") ?? []) {
     try {
       const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
       if (target) links.set(target, link);
@@ -265,8 +279,7 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
   const headings = anchors.filter(heading => links.has(heading));
   const dossier = reader.closest<HTMLElement>(".rl-post--dossier");
   const readout = dossier && dossierReadout(dossier, settings, signal);
-  let parent: Element | null = null;
-  let active: HTMLAnchorElement | undefined;
+
   let anchor: HTMLElement | undefined;
   let offset = 0, width = innerWidth, frame = 0;
   const stage = document.querySelector<HTMLElement>("#rl-scene");
@@ -303,20 +316,9 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
       if (stage.style.getPropertyValue("--rl-stage-alpha") !== alpha) stage.style.setProperty("--rl-stage-alpha", alpha);
     }
     width = innerWidth;
-    const next = nextHeading(headings, line + 1);
-    const current = links.get(headings[Math.max(0, next - 1)]);
-    if (active !== current) {
-      active?.classList.remove("rl-active");
-      active?.removeAttribute("aria-current");
-      parent?.classList.remove("rl-current-group");
-      const panel = current?.closest(".rl-toc-panel");
-      parent = panel ? reader.querySelector(`[aria-controls="${panel.id}"]`) : null;
-      parent?.classList.add("rl-current-group");
-      active = current;
-      active?.classList.add("rl-active");
-      active?.setAttribute("aria-current", "location");
-    }
-    readout?.(Math.max(0, next - 1), headings.length);
+    const current = Math.max(0, nextHeading(headings, line + 1) - 1);
+    updateDock?.(line, current);
+    readout?.(current, headings.length);
     anchor = undefined;
     if (!scrollY || !reader.dataset.rlLayout) return;
     const index = nextHeading(anchors, line + 1);
@@ -330,6 +332,8 @@ function trackReading(reader: HTMLElement, signal: AbortSignal, settings: Settin
     if (anchor) offset = anchor.getBoundingClientRect().top - line;
   };
   const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+  const updateDock = nav && headings.length
+    ? mountDock(nav, headings.map(h => links.get(h)!), signal, settings, schedule) : undefined;
   addEventListener("scroll", schedule, { passive: true, signal });
   const reflow = () => { dirty = true; schedule(); };
   addEventListener("resize", reflow, { signal });
